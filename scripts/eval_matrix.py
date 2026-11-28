@@ -103,6 +103,33 @@ def _copy_live_credentials(home: Path) -> None:
             shutil.copyfile(src, home / name)
 
 
+def _scrub_secrets(home: Path) -> None:
+    """Zero the run home's .env once the run's process is done.
+
+    The seeded throwaway home carries the operator's real keys only for the
+    length of a run; after the process has exited, nothing anywhere needs
+    them, and "inspectable as-is" must never mean "the operator's .env". The
+    masked names stay, so a reviewer can still see WHICH secrets the run saw
+    without seeing any secret.
+    """
+    target = home / ".env"
+    if not target.is_file():
+        return
+    try:
+        lines = target.read_text(encoding="utf-8", errors="replace").splitlines()
+        out_lines = []
+        for line in lines:
+            if "=" in line and not line.strip().startswith("#"):
+                key = line.split("=", 1)[0].strip()
+                if key.upper().endswith(("_API_KEY", "_KEY", "_TOKEN", "_SECRET")):
+                    out_lines.append(f"{key}=SCRUBBED")
+                    continue
+            out_lines.append(line)
+        target.write_text("\n".join(out_lines) + "\n", encoding="utf-8")
+    except Exception:  # noqa: BLE001
+        target.unlink(missing_ok=True)
+
+
 def run_task(task: dict, *, mode: str, out_dir: Path, model: str = "",
              profile: str | None = None) -> dict:
     """One isolated run of one task. Returns its report row."""
@@ -150,6 +177,7 @@ def run_task(task: dict, *, mode: str, out_dir: Path, model: str = "",
     finally:
         if fp is not None:
             fp.stop()
+        _scrub_secrets(home)
     result = {}
     try:
         result = json.loads(row_path.read_text(encoding="utf-8"))
