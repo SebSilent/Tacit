@@ -15,3 +15,25 @@ DESIGN.md
 PLAN.md
 
 .backups/
+# local virtualenv, caches and editor droppings
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+node_modules/
+.playwright-mcp/
+
+# scratch: palette lab, headless probes, throwaway scripts
+.shots/
+
+# design notes and the local safety-net folder are working copies, not shipped
+# artefacts
+DESIGN.md
+PLAN.md
+
+.backups/
+
+# Per-run evaluation artifacts carry the run's isolated home, which
+# includes the real provider .env. Only the aggregate report is
+# tracked, by explicit force-add after each run.
+eval-artifacts/
