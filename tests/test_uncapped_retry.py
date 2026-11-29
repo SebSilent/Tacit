@@ -1,4 +1,4 @@
-import os
+﻿import os
 import sys
 import tempfile
 import unittest
@@ -225,7 +225,7 @@ class TestDeliveryOff(Isolated):
         asks = []
 
         def fake_stream(msgs, **k):
-            last = str(next((m for m in reversed(msgs) if m.get("role") == "user"), {})
+            last = str(next((m for m in reversed(msgs) if m.get("role") in ("user", "system")), {})
                        .get("content") or "")
             asks.append(last)
             n = len(asks)
@@ -299,7 +299,7 @@ class TestProseExtraction(Isolated):
         runs = []
 
         def fake_stream(msgs, **k):
-            last = str(next((m for m in reversed(msgs) if m.get("role") == "user"), {})
+            last = str(next((m for m in reversed(msgs) if m.get("role") in ("user", "system")), {})
                        .get("content") or "")
             if "Write it now" in last:
                 return iter([{"type": "text", "delta": salvage_reply},
@@ -375,7 +375,7 @@ class TestVerifyPresentFile(Isolated):
         asks, runs = [], []
 
         def fake_stream(msgs, **k):
-            last = str(next((m for m in reversed(msgs) if m.get("role") == "user"), {})
+            last = str(next((m for m in reversed(msgs) if m.get("role") in ("user", "system")), {})
                        .get("content") or "")
             asks.append(last)
             if "never executed" in last:
@@ -458,7 +458,7 @@ class TestMidTurnDemand(Isolated):
         asks, runs = [], []
 
         def fake_stream(msgs, **k):
-            last = str(next((m for m in reversed(msgs) if m.get("role") == "user"), {})
+            last = str(next((m for m in reversed(msgs) if m.get("role") in ("user", "system")), {})
                        .get("content") or "")
             asks.append(last)
             ordered = "nothing is on disk yet" in last

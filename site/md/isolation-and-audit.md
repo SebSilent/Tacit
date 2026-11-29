@@ -190,7 +190,7 @@ capability is not told the password exists at all.
 
 ## The audit ledger
 
-One line per important action, in `~/.tacit/audit.jsonl` (`backend/config.py:116`,
+One line per important action, in `~/.tacit/audit.jsonl` (`backend/config.py:118`,
 `backend/audit.py:62-64`). The point is not debugging: a claim about what a system did should be
 checkable afterwards, so each row records which backend ran something, under which mode, how much it
 cost, and whether it was blocked (`backend/audit.py:3-10`).
@@ -222,8 +222,8 @@ the server checkpoints the workspace (`backend/agent.py:964-968`, `:1061-1087`, 
 capture per turn rather than per step, and the result says a snapshot was taken.
 
 A snapshot copies the project tree into `~/.tacit/checkpoints/<stamp>-<id>` (`backend/extras.py:425-450`,
-`backend/config.py:102`), skipping paths whose project-relative parts are in `SNAPSHOT_SKIP`
-(`backend/extras.py:433-444`, defined at `backend/config.py:320-321`) and files larger than
+`backend/config.py:104`), skipping paths whose project-relative parts are in `SNAPSHOT_SKIP`
+(`backend/extras.py:433-444`, defined at `backend/config.py:322-323`) and files larger than
 `TACIT_SNAPSHOT_MAX_FILE` (`backend/extras.py:445-446`). The skip test looks only at parts inside the
 project, because testing absolute parts would skip everything whenever the project itself sat in a
 folder named `build/` or `checkpoints/` (`backend/extras.py:433-444`).

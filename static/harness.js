@@ -205,6 +205,18 @@ async function renderProviders() {
   const data = await api('/api/providers');
   const providers = data.providers || {};
   const defaultModel = data.default || '';
+  // The published list from models.dev: picking a provider by name fills its
+  // endpoint and key variable, and each provider's known models fill the
+  // numbers the blank form would otherwise leave at zero.
+  const cat = await api('/api/catalog/providers').catch(() => ({ providers: [] }));
+  const knownProviders = cat.providers || [];
+  const knownProvider = {};
+  for (const p of knownProviders) knownProvider[p.id] = p;
+  const catModels = await api('/api/catalog/models').catch(() => ({ models: [] }));
+  const suggested = {};
+  for (const m of (catModels.models || [])) {
+    (suggested[m.provider] = suggested[m.provider] || []).push(m);
+  }
 
   let html = `
     <div class="ho-toolbar">
@@ -215,8 +227,11 @@ async function renderProviders() {
       <span class="ho-sub">Registry: <code>~/.tacit/models.json</code></span>
     </div>
     <div class="ho-form" id="pvForm" hidden>
+      <datalist id="pvKnown">
+        ${knownProviders.map(p => `<option value="${esc(p.id)}">${esc(p.name || p.id)}</option>`).join('')}
+      </datalist>
       <div class="ho-form-grid">
-        <label>Name <input id="pvName" placeholder="my-lan" spellcheck="false"></label>
+        <label>Name <input id="pvName" list="pvKnown" placeholder="openai, anthropic, deepseek…" spellcheck="false"></label>
         <label>Base URL <input id="pvBase" placeholder="http://192.168.x.x:8100/v1" spellcheck="false"></label>
         <label>API key <input id="pvKey" placeholder="noop (or ENV_VAR_NAME)" spellcheck="false"></label>
         <label>API
@@ -251,15 +266,20 @@ async function renderProviders() {
         <div class="prov-meta"><code>${esc(p.baseUrl || '')}</code> · ${esc(p.api || '')}</div>
         <div class="model-list">`;
     const models = p.models || [];
+    const knownModels = suggested[name] || [];
+    const modelList = knownModels.length
+      ? `<datalist id="ml-${esc(name)}">${knownModels.map(m => `<option value="${esc(m.id)}">${esc(m.name || m.id)}${m.contextWindow ? ' · ' + Math.round(m.contextWindow / 1024) + 'k' : ''}</option>`).join('')}</datalist>`
+      : '';
     if (!models.length) {
       html += '<div class="ho-empty sm">No models discovered, hit Re-scan to pull the live list from the endpoint.</div>';
     }
     for (const m of models) {
       const fullId = `${name}/${m.id}`;
       const isDefault = fullId === defaultModel;
+      const think = m.reasoning ? ' <span class="badge">think</span>' : '';
       html += `
         <div class="model-row ${isDefault ? 'is-default' : ''}" data-model="${esc(m.id)}">
-          <span class="model-id">${esc(m.id)}</span>
+          <span class="model-id">${esc(m.id)}${think}</span>
           <span class="model-ctx">${m.contextWindow ? Math.round(m.contextWindow / 1024) + 'k' : ''}</span>
           <span class="model-spacer"></span>
           ${isDefault ? '<span class="badge default">default</span>' : `<button class="ho-btn small" data-act="set-default">Set default</button>`}
@@ -268,7 +288,8 @@ async function renderProviders() {
     }
     html += `</div>
         <div class="model-add">
-          <input class="model-add-id" placeholder="model id, e.g. qwen2.5-coder:7b" spellcheck="false">
+          ${modelList}
+          <input class="model-add-id" list="ml-${esc(name)}" placeholder="model id, e.g. gpt-6-sol" spellcheck="false">
           <input class="model-add-name" placeholder="display name (optional)" spellcheck="false">
           <input class="model-add-ctx" placeholder="context window (tokens)" spellcheck="false">
           <label class="chk"><input type="checkbox" class="model-add-reason" checked> reasoning</label>
@@ -283,6 +304,14 @@ async function renderProviders() {
   // ── wiring ──
   $('#pvAddBtn').addEventListener('click', () => { $('#pvForm').hidden = false; $('#pvName').focus(); });
   $('#pvCancel').addEventListener('click', () => { $('#pvForm').hidden = true; });
+  const fillProvider = () => {
+    const hit = knownProvider[$('#pvName').value.trim()];
+    if (!hit) return;
+    if (!$('#pvBase').value.trim()) $('#pvBase').value = hit.baseUrl || '';
+    if (hit.api) $('#pvApi').value = hit.api;
+    if (!$('#pvKey').value.trim() && hit.env) $('#pvKey').value = hit.env;
+  };
+  $('#pvName').addEventListener('change', fillProvider);
   $('#pvCreate').addEventListener('click', async () => {
     const body = {
       name: $('#pvName').value.trim(),
@@ -345,6 +374,21 @@ async function renderProviders() {
       const r = await post(`/api/providers/${encodeURIComponent(prov)}/models`, { id, name, reasoning, contextWindow });
       if (r.ok) { setNote(`Model "${id}" added to ${prov}`); renderProviders(); refreshSidebar(); }
       else setNote(r.error || 'Add failed', true);
+    });
+
+    // Picking a model whose numbers are published fills the form instead of
+    // asking the person to remember them a second time.
+    const idInput = card.querySelector('.model-add-id');
+    const ctxInput = card.querySelector('.model-add-ctx');
+    const nameInput = card.querySelector('.model-add-name');
+    const reasonBox = card.querySelector('.model-add-reason');
+    idInput.addEventListener('change', () => {
+      const want = idInput.value.trim().toLowerCase();
+      const hit = knownModels.find(m => String(m.id).toLowerCase() === want);
+      if (!hit) return;
+      if (ctxInput) ctxInput.value = hit.contextWindow || '';
+      if (reasonBox) reasonBox.checked = !!hit.reasoning;
+      if (nameInput && !nameInput.value.trim()) nameInput.value = hit.name || hit.id;
     });
 
     card.querySelectorAll('.model-row').forEach(row => {

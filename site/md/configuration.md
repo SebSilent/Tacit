@@ -10,19 +10,19 @@ Four settings are consulted in that order rather than stored as a plain constant
 
 | Setting | Environment | Preference | Decided at |
 |---|---|---|---|
-| Delegation model | `TACIT_DELEGATE_MODEL` | `delegateModel` | `backend/config.py:474-485` |
-| Fallback model | `TACIT_FALLBACK_MODEL` | `fallbackModel` | `backend/config.py:488-501` |
-| Turn worker shape | `TACIT_TURN_WORKER` | none | `backend/config.py:504-518` |
-| Delivery guarantee | `TACIT_DELIVER_GUARANTEE` | `deliverGuarantee` | `backend/config.py:658-673` |
-| Shell overlap | `TACIT_SHELL_OVERLAP` | `shellOverlap` | `backend/config.py:689-706` |
+| Delegation model | `TACIT_DELEGATE_MODEL` | `delegateModel` | `backend/config.py:476-487` |
+| Fallback model | `TACIT_FALLBACK_MODEL` | `fallbackModel` | `backend/config.py:490-503` |
+| Turn worker shape | `TACIT_TURN_WORKER` | none | `backend/config.py:506-520` |
+| Delivery guarantee | `TACIT_DELIVER_GUARANTEE` | `deliverGuarantee` | `backend/config.py:660-675` |
+| Shell overlap | `TACIT_SHELL_OVERLAP` | `shellOverlap` | `backend/config.py:691-708` |
 
 The shell overlap case is the one the interface has to show, because a pinned environment variable
-makes the switch in **Skills & Tools** do nothing. `backend/config.py:546-553` exists to answer that
-question so the switch can say so instead of lying (`backend/config.py:623-630`).
+makes the switch in **Skills & Tools** do nothing. `backend/config.py:548-555` exists to answer that
+question so the switch can say so instead of lying (`backend/config.py:625-632`).
 
 `TACIT_TEMPERATURE` is the exception to "environment always wins": it is a person typing a number,
 so a per-model `temperature` in the catalog beats it for that model
-(`backend/config.py:856-859`, `backend/ai/engine.py:21`).
+(`backend/config.py:862-865`, `backend/ai/engine.py:21`).
 
 ## Environment variables
 
@@ -33,9 +33,9 @@ the README.
 
 | Variable | Default | Read at |
 |---|---|---|
-| `TACIT_HOME` | `~/.tacit` | `backend/config.py:82` |
-| `TACIT_USER_HOME` | your home directory | `backend/config.py:82` |
-| `TACIT_PROJECTS_ROOTS` | none | `backend/config.py:881` |
+| `TACIT_HOME` | `~/.tacit` | `backend/config.py:84` |
+| `TACIT_USER_HOME` | your home directory | `backend/config.py:84` |
+| `TACIT_PROJECTS_ROOTS` | none | `backend/config.py:887` |
 
 `TACIT_USER_HOME` moves where `~/.tacit` is looked for without moving the state directory itself,
 which is what the tests use to keep a run off your real data.
@@ -44,8 +44,8 @@ which is what the tests use to keep a run off your real data.
 
 | Variable | Default | Read at |
 |---|---|---|
-| `TACIT_HOST` | `0.0.0.0` | `backend/config.py:126` |
-| `TACIT_PORT` | `8550` | `backend/config.py:127` |
+| `TACIT_HOST` | `0.0.0.0` | `backend/config.py:128` |
+| `TACIT_PORT` | `8550` | `backend/config.py:129` |
 
 The default bind is reachable from your network. `127.0.0.1` is a choice you make, not the starting
 point.
@@ -54,24 +54,24 @@ point.
 
 | Variable | Default | Read at |
 |---|---|---|
-| `TACIT_MAX_STEPS` | `24` | `backend/config.py:133` |
-| `TACIT_SUBAGENT_STEPS` | `12` | `backend/config.py:157` |
-| `TACIT_ASSISTANT_STEPS` | `16` | `backend/config.py:162` |
-| `TACIT_SUBAGENT_RESULT_LIMIT` | `4000` | `backend/config.py:163` |
-| `TACIT_SUBAGENT_DEPTH` | `1` | `backend/config.py:164` |
-| `TACIT_DELEGATE_MODEL` | session model | `backend/config.py:293`, `:485` |
-| `TACIT_FALLBACK_MODEL` | none | `backend/config.py:501` |
-| `TACIT_TURN_TOKEN_BUDGET` | `0`, no ceiling | `backend/config.py:245` |
-| `TACIT_COST_WARN` | `0.25,0.5,0.75` | `backend/config.py:240` |
-| `TACIT_TEMPERATURE` | `0.2` | `backend/config.py:140` |
-| `TACIT_DELIVER_GUARANTEE` | on | `backend/config.py:669` |
-| `TACIT_TURN_WORKER` | `process` | `backend/config.py:518` |
+| `TACIT_MAX_STEPS` | `24` | `backend/config.py:135` |
+| `TACIT_SUBAGENT_STEPS` | `12` | `backend/config.py:159` |
+| `TACIT_ASSISTANT_STEPS` | `16` | `backend/config.py:164` |
+| `TACIT_SUBAGENT_RESULT_LIMIT` | `4000` | `backend/config.py:165` |
+| `TACIT_SUBAGENT_DEPTH` | `1` | `backend/config.py:166` |
+| `TACIT_DELEGATE_MODEL` | session model | `backend/config.py:295`, `:487` |
+| `TACIT_FALLBACK_MODEL` | none | `backend/config.py:503` |
+| `TACIT_TURN_TOKEN_BUDGET` | `0`, no ceiling | `backend/config.py:247` |
+| `TACIT_COST_WARN` | `0.25,0.5,0.75` | `backend/config.py:242` |
+| `TACIT_TEMPERATURE` | `0.2` | `backend/config.py:142` |
+| `TACIT_DELIVER_GUARANTEE` | on | `backend/config.py:671` |
+| `TACIT_TURN_WORKER` | `process` | `backend/config.py:520` |
 | `TACIT_WORKER_MAX_S` | `3600` | `backend/turn_worker.py:60` |
 | `TACIT_DISABLE_JOB_OBJECTS` | off | `backend/proctools.py:129` |
-| `TACIT_MANIFEST` | off | `backend/config.py:567` |
-| `TACIT_TURN_POOL` | `12` | `backend/config.py:235` |
-| `TACIT_TERM_POOL` | `8` | `backend/config.py:236` |
-| `TACIT_ARCHIVE_TOOL` | on, pins the archive reader | `backend/config.py:556` |
+| `TACIT_MANIFEST` | off | `backend/config.py:569` |
+| `TACIT_TURN_POOL` | `12` | `backend/config.py:237` |
+| `TACIT_TERM_POOL` | `8` | `backend/config.py:238` |
+| `TACIT_ARCHIVE_TOOL` | on, pins the archive reader | `backend/config.py:558` |
 
 A turn's start, a compaction's summariser call, and terminal commands run on two dedicated pools
 rather than the default executor, which `asyncio.to_thread` shares with git operations and the
@@ -92,26 +92,26 @@ instead of only testing the happy path (`backend/proctools.py:118-130`).
 
 | Variable | Default | Read at |
 |---|---|---|
-| `TACIT_TOOL_OUTPUT_LIMIT` | `6000` | `backend/config.py:145` |
-| `TACIT_READ_OUTPUT_LIMIT` | `48000` | `backend/config.py:154` |
-| `TACIT_FETCH_LIMIT` | `6000` | `backend/config.py:298` |
-| `TACIT_BROWSER_TEXT_LIMIT` | `6000` | `backend/config.py:274` |
-| `TACIT_BROWSER_TIMEOUT` | `90` | `backend/config.py:273` |
-| `TACIT_BROWSER_SEARCH_TIMEOUT` | `120` | `backend/config.py:275` |
-| `TACIT_SHELL_TIMEOUT` | `180` | `backend/config.py:155` |
-| `TACIT_SHELL_OVERLAP` | `block` | `backend/config.py:646` |
-| `TACIT_SHELL` | bash, or `COMSPEC` | `backend/config.py:58` |
+| `TACIT_TOOL_OUTPUT_LIMIT` | `6000` | `backend/config.py:147` |
+| `TACIT_READ_OUTPUT_LIMIT` | `48000` | `backend/config.py:156` |
+| `TACIT_FETCH_LIMIT` | `6000` | `backend/config.py:300` |
+| `TACIT_BROWSER_TEXT_LIMIT` | `6000` | `backend/config.py:276` |
+| `TACIT_BROWSER_TIMEOUT` | `90` | `backend/config.py:275` |
+| `TACIT_BROWSER_SEARCH_TIMEOUT` | `120` | `backend/config.py:277` |
+| `TACIT_SHELL_TIMEOUT` | `180` | `backend/config.py:157` |
+| `TACIT_SHELL_OVERLAP` | `block` | `backend/config.py:648` |
+| `TACIT_SHELL` | bash, or `COMSPEC` | `backend/config.py:60` |
 | `TACIT_DEBUG` | off | `backend/debuglog.py:36-49` |
-| `TACIT_PLAYWRIGHT_PATH` | auto-detected | `backend/config.py:250` |
-| `TACIT_SKILL_INDEX_LIMIT` | `24` | `backend/config.py:296` |
+| `TACIT_PLAYWRIGHT_PATH` | auto-detected | `backend/config.py:252` |
+| `TACIT_SKILL_INDEX_LIMIT` | `24` | `backend/config.py:298` |
 
 `read_file` has its own, much larger ceiling because a file is the one result the agent may have to
-reproduce whole (`backend/config.py:145`, `:154`).
+reproduce whole (`backend/config.py:147`, `:156`).
 
 `TACIT_SHELL` overrides the shell every tool runs through: the sandbox, the terminal panel,
 background jobs and `sudo` commands all run through this one binary with `-c`, so its
 syntax is what commands get. It is resolved once at startup, deliberately set apart from the login shell:
-`fish -c` reads a person's whole `config.fish` on every spawn (`backend/config.py:11-54`), so an
+`fish -c` reads a person's whole `config.fish` on every spawn (`backend/config.py:13-56`), so an
 interactive plugin crash took down agent commands along with it. Left alone, it resolves to bash where
 bash exists and `/bin/sh` where it does not, which is the shell the standing prompt has always
 named. Set it to choose a different POSIX syntax such as zsh or dash. On Linux and macOS an
@@ -129,9 +129,9 @@ Use it when a terminal reports a shell crash and the question is whose signal it
 
 | Variable | Default | Read at |
 |---|---|---|
-| `TACIT_RESEARCH_ASPECTS` | `3` | `backend/config.py:276` |
-| `TACIT_RESEARCH_STEPS` | `6` | `backend/config.py:286` |
-| `TACIT_RESEARCH_TIMEOUT` | `240` | `backend/config.py:290` |
+| `TACIT_RESEARCH_ASPECTS` | `3` | `backend/config.py:278` |
+| `TACIT_RESEARCH_STEPS` | `6` | `backend/config.py:288` |
+| `TACIT_RESEARCH_TIMEOUT` | `240` | `backend/config.py:292` |
 
 These three are quoted inside the `research` tool's own description, read from the config rather
 than written out, so the sentence cannot drift away from the caps (`backend/agent.py:910-915`).
@@ -140,28 +140,28 @@ than written out, so the sentence cannot drift away from the caps (`backend/agen
 
 | Variable | Default | Read at |
 |---|---|---|
-| `TACIT_COMPACT_AT` | `0` | `backend/config.py:166` |
-| `TACIT_CONTEXT_RESERVE` | `33000` | `backend/config.py:174` |
-| `TACIT_CONTEXT_FILL_FLOOR` | `0.5` | `backend/config.py:180` |
-| `TACIT_COMPACT_TAIL_TOKENS` | `200000`, a backstop | `backend/config.py:190` |
-| `TACIT_COMPACT_TAIL_MIN` | `4` | `backend/config.py:191` |
-| `TACIT_COMPACT_TAIL_MAX` | `40` | `backend/config.py:192` |
-| `TACIT_COMPACT_TAIL_SHARE` | `0.4` | `backend/config.py:197` |
-| `TACIT_COMPACT_PRUNE_KEEP` | `400` | `backend/config.py:200` |
-| `TACIT_COMPACT_PRUNE_MIN` | `1200` | `backend/config.py:201` |
-| `TACIT_SUMMARY_INPUT_MAX` | `160000` | `backend/config.py:209` |
-| `TACIT_COMPACT_KEEP` | `6` | `backend/config.py:210` |
-| `TACIT_COMPACT_MID_TURN` | `1` | `backend/config.py:214` |
-| `TACIT_STORE_COMPACT_FACTOR` | `2.0` | `backend/config.py:226` |
-| `TACIT_CONTEXT_BUDGET` | `120000` | `backend/config.py:134` |
-| `TACIT_CONTEXT_BUDGET_MIN` | `24000` | `backend/config.py:138` |
-| `TACIT_CONTEXT_BUDGET_MAX` | `2000000` | `backend/config.py:139` |
+| `TACIT_COMPACT_AT` | `0` | `backend/config.py:168` |
+| `TACIT_CONTEXT_RESERVE` | `33000` | `backend/config.py:176` |
+| `TACIT_CONTEXT_FILL_FLOOR` | `0.5` | `backend/config.py:182` |
+| `TACIT_COMPACT_TAIL_TOKENS` | `200000`, a backstop | `backend/config.py:192` |
+| `TACIT_COMPACT_TAIL_MIN` | `4` | `backend/config.py:193` |
+| `TACIT_COMPACT_TAIL_MAX` | `40` | `backend/config.py:194` |
+| `TACIT_COMPACT_TAIL_SHARE` | `0.4` | `backend/config.py:199` |
+| `TACIT_COMPACT_PRUNE_KEEP` | `400` | `backend/config.py:202` |
+| `TACIT_COMPACT_PRUNE_MIN` | `1200` | `backend/config.py:203` |
+| `TACIT_SUMMARY_INPUT_MAX` | `160000` | `backend/config.py:211` |
+| `TACIT_COMPACT_KEEP` | `6` | `backend/config.py:212` |
+| `TACIT_COMPACT_MID_TURN` | `1` | `backend/config.py:216` |
+| `TACIT_STORE_COMPACT_FACTOR` | `2.0` | `backend/config.py:228` |
+| `TACIT_CONTEXT_BUDGET` | `120000` | `backend/config.py:136` |
+| `TACIT_CONTEXT_BUDGET_MIN` | `24000` | `backend/config.py:140` |
+| `TACIT_CONTEXT_BUDGET_MAX` | `2000000` | `backend/config.py:141` |
 
 `TACIT_COMPACT_AT` stays at `0` because `0` means "use the reserve model", which is the behavior the
-code argues for at `backend/config.py:173` and `:306-352`. Setting it to a fraction opts out of that
+code argues for at `backend/config.py:175` and `:308-354`. Setting it to a fraction opts out of that
 model deliberately.
 
-The stored transcript's own trigger gets headroom over the wire's (`backend/config.py:216-226`): the
+The stored transcript's own trigger gets headroom over the wire's (`backend/config.py:218-228`): the
 *billed* measure fires at the plain fill target, the *stored* measure at the target times
 `TACIT_STORE_COMPACT_FACTOR`, because a store somewhat over the target makes elision stub rows rather
 than make the request over budget; folding the store at the plain target summarised records whose
@@ -170,7 +170,7 @@ old behaviour.
 
 The tail is sized by `TACIT_COMPACT_TAIL_SHARE` of the fill target, not by the token ceiling: an
 absolute 8,000-token tail bound on every window over 20k tokens and collapsed a 967,000-token
-transcript to a summary plus 8k rows (`backend/config.py:182-189`), which is the loss compaction
+transcript to a summary plus 8k rows (`backend/config.py:184-191`), which is the loss compaction
 exists to prevent. The token ceiling is now only a backstop for a window so small the share would
 swallow it.
 
@@ -178,53 +178,53 @@ swallow it.
 
 | Variable | Default | Read at |
 |---|---|---|
-| `TACIT_SNAPSHOT_MAX_FILE` | 2 MB | `backend/config.py:301` |
-| `TACIT_SNAPSHOT_MAX_FILES` | `3000` | `backend/config.py:302` |
-| `TACIT_PLAN_TASKS` | `4` | `backend/config.py:247` |
-| `TACIT_PLAN_QUESTIONS` | `4` | `backend/config.py:248` |
+| `TACIT_SNAPSHOT_MAX_FILE` | 2 MB | `backend/config.py:303` |
+| `TACIT_SNAPSHOT_MAX_FILES` | `3000` | `backend/config.py:304` |
+| `TACIT_PLAN_TASKS` | `4` | `backend/config.py:249` |
+| `TACIT_PLAN_QUESTIONS` | `4` | `backend/config.py:250` |
 | `TACIT_VCS_TIMEOUT` | `120` | `backend/vcs.py:26` |
 | `TACIT_VCS_NAME` | none | `backend/vcs.py:177` |
 | `TACIT_VCS_EMAIL` | none | `backend/vcs.py:178` |
-| `TACIT_PROMPT_CACHE` | `auto` | `backend/config.py:1127` |
-| `TACIT_ANTHROPIC_MAX_TOKENS` | `8192` | `backend/config.py:1129` |
-| `TACIT_ANTHROPIC_VERSION` | `2023-06-01` | `backend/config.py:1130` |
-| `TACIT_ANTHROPIC_THINKING` | `4096` | `backend/config.py:1131` |
+| `TACIT_PROMPT_CACHE` | `auto` | `backend/config.py:1138` |
+| `TACIT_ANTHROPIC_MAX_TOKENS` | `8192` | `backend/config.py:1140` |
+| `TACIT_ANTHROPIC_VERSION` | `2023-06-01` | `backend/config.py:1141` |
+| `TACIT_ANTHROPIC_THINKING` | `4096` | `backend/config.py:1142` |
 
 The two git identity variables work only as a pair (`backend/vcs.py:176-180`), and they are read
 before the values stored in **Settings**, not after.
 
 `TACIT_PROMPT_CACHE=auto` marks cache breakpoints only on endpoints known to understand them,
 because an OpenAI-compatible server that has never seen `cache_control` may reject the request
-outright (`backend/config.py:1065-1070`).
+outright (`backend/config.py:1076-1081`).
 
 ### Test and portability hooks
 
 `TACIT_OS` and `TACIT_PLATFORM` let a test report a different operating system to the harness
-(`backend/config.py:11`, `:71`). They exist because the shell tool's description states the platform
+(`backend/config.py:13`, `:73`). They exist because the shell tool's description states the platform
 it runs on (`backend/agent.py:907-908`), and that sentence has to be testable.
 
 ## prefs.json
 
-Plain JSON at `~/.tacit/prefs.json` (`backend/config.py:86`), written through
-`backend/config.py:653`. These are the keys the backend reads:
+Plain JSON at `~/.tacit/prefs.json` (`backend/config.py:88`), written through
+`backend/config.py:655`. These are the keys the backend reads:
 
 | Key | Read at | Notes |
 |---|---|---|
-| `model` | `backend/routers/api.py:752` | the session default when no ref is given |
-| `thinking` | `backend/routers/api.py:72`, `:778` | reasoning level, written at `:794` |
-| `delegateModel` | `backend/config.py:485` | overridden by `TACIT_DELEGATE_MODEL` |
-| `fallbackModel` | `backend/config.py:501` | the model a session runs on when its own is gone; without it the turn fails and says so |
-| `deliverGuarantee` | `backend/config.py:672` | overridden by `TACIT_DELIVER_GUARANTEE` |
-| `shellOverlap` | `backend/config.py:689-706` | overridden by `TACIT_SHELL_OVERLAP` |
-| `turnSound` | `backend/config.py:522` | on by default |
-| `alertSound` | `backend/config.py:575` | off by default |
-| `reportMode` | `backend/config.py:601` | off by default. On, the standing prompt gains 317 characters, asked last, for the answer under a `## Report` heading, and the transcript folds everything above it away; a reply with no such heading is shown as working with the card stating that no report was written. Off, those characters are not in the prompt at all and the heading, if a model writes one anyway, is just a heading |
-| `allowVersionControl` | `backend/config.py:659` | absent means the agent may not run git |
+| `model` | `backend/routers/api.py:795` | the session default when no ref is given |
+| `thinking` | `backend/routers/api.py:72`, `:821` | reasoning level, written at `:837` |
+| `delegateModel` | `backend/config.py:487` | overridden by `TACIT_DELEGATE_MODEL` |
+| `fallbackModel` | `backend/config.py:503` | the model a session runs on when its own is gone; without it the turn fails and says so |
+| `deliverGuarantee` | `backend/config.py:674` | overridden by `TACIT_DELIVER_GUARANTEE` |
+| `shellOverlap` | `backend/config.py:691-708` | overridden by `TACIT_SHELL_OVERLAP` |
+| `turnSound` | `backend/config.py:524` | on by default |
+| `alertSound` | `backend/config.py:577` | off by default |
+| `reportMode` | `backend/config.py:603` | off by default. On, the standing prompt gains 317 characters, asked last, for the answer under a `## Report` heading, and the transcript folds everything above it away; a reply with no such heading is shown as working with the card stating that no report was written. Off, those characters are not in the prompt at all and the heading, if a model writes one anyway, is just a heading |
+| `allowVersionControl` | `backend/config.py:661` | absent means the agent may not run git |
 | `sudoEnabled` | `backend/sudo.py:341` | absent means no elevation; honoured only where `sudo` exists |
 | `disabledTools` | `backend/agent.py:1091-1101`, `backend/profiles.py:236` | tool names removed from the registry |
-| `archiveTool` | `backend/config.py:553` | the archive reader's switch; absent means on |
-| `projectRoots` | `backend/config.py:873` | folders the workspace picker offers |
-| `noContextFiles` | `backend/routers/api.py:825`, `:831` | stop reading `AGENTS.md` and friends |
+| `archiveTool` | `backend/config.py:555` | the archive reader's switch; absent means on |
+| `projectRoots` | `backend/config.py:879` | folders the workspace picker offers |
+| `noContextFiles` | `backend/routers/api.py:868`, `:874` | stop reading `AGENTS.md` and friends |
 | `memoryBudget` | `backend/memory_store.py:142` | startup memory ceiling in tokens |
 | `memoryBudgetOverride` | `backend/memory_store.py:147` | lifts the 500 ceiling to 100,000 |
 
@@ -236,8 +236,8 @@ silent.
 
 | File | Written by | Holds |
 |---|---|---|
-| `~/.tacit/models.json` | `backend/config.py:759`, seeded at `:395-396` | providers, models, the default ref |
-| `~/.tacit/.env` | `backend/config.py:85` | API keys, masked in the interface |
+| `~/.tacit/models.json` | `backend/config.py:761`, seeded at `:397-398` | providers, models, the default ref |
+| `~/.tacit/.env` | `backend/config.py:87` | API keys, masked in the interface |
 | `~/.tacit/secrets.json` | `backend/secrets.py:175`, read at `:192` | encrypted values, one per name; the sudo password is the only one today |
 | `~/.tacit/secret.key` | `backend/secrets.py:63` | the key the store is encrypted under, hex, written `0600` |
 | `~/.tacit/capabilities.json` | `backend/providers.py:195`, `:214` | the sandbox, memory and learning selections |
@@ -247,6 +247,8 @@ silent.
 | `~/.tacit/learning.json` | `backend/learning.py:63`, read at `:51`, bounded at 200 rows (`:38`) | proposals as artifacts |
 | `~/.tacit/audit.jsonl` | `backend/audit.py:62-64` | one line per important action |
 | `~/.tacit/evidence.jsonl` | `backend/evidence.py:36-37` | citable facts recorded during a turn |
+
+The bundled `backend/model_catalog.json` is not user state. It is a dated snapshot of the models.dev catalog, refreshed with `scripts/refresh_model_catalog.py`, and it is only consulted to fill numbers `models.json` does not state.
 
 Container settings live in `capabilities.json` rather than in the environment because they are a
 capability choice: `container_image`, `container_auto_pull` and `container_pids_limit` are read at

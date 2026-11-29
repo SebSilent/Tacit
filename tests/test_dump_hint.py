@@ -1,4 +1,4 @@
-import os
+﻿import os
 import sys
 import tempfile
 import unittest
@@ -124,7 +124,7 @@ class TestSeveredToolCall(Isolated):
 
         def fake_stream(msgs, **k):
             caps.append(k.get("max_tokens"))
-            ask = str(next((m for m in reversed(msgs) if m.get("role") == "user"), {})
+            ask = str(next((m for m in reversed(msgs) if m.get("role") in ("user", "system")), {})
                       .get("content") or "")
             if "Out of steps" not in ask:
                 calls["n"] += 1

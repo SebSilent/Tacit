@@ -6,8 +6,8 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
 from .. import (agent, anthropic, config, folders, hosting, mcp_registry, memory_modes,
-                memory_store, metrics, plugin_manager, project_context, session_runtime,
-                session_state, skills, store, sudo, vcs)
+                memory_store, metrics, model_catalog, plugin_manager, project_context,
+                session_runtime, session_state, skills, store, sudo, vcs)
 from .. import tokens as token_mod
 from ..ai import engine, prompts
 
@@ -90,9 +90,36 @@ async def providers():
             "apiKey": ({"kind": "env", "env": key, "env_set": bool(config.key_for(spec))}
                        if isinstance(key, str) and key.isupper() else
                        {"kind": "value", "set": bool(config.key_for(spec))}),
-            "models": spec.get("models") or [],
+            "models": [model_catalog.enrich(pid, m) for m in (spec.get("models") or [])],
         }
     return {"default": reg.get("default", ""), "providers": out}
+
+
+@router.get("/api/catalog/providers")
+async def catalog_providers():
+    """The known endpoints, so adding one is picking a name.
+
+    This is data, not a probe: `baseUrl` and `api` are the vendor's published
+    values. A person can still type any endpoint in the form; the list only
+    removes the remembering.
+    """
+    return {"source": model_catalog.SOURCE, "fetched": model_catalog.FETCHED,
+            "providers": model_catalog.provider_list()}
+
+
+@router.get("/api/catalog/models")
+async def catalog_models(provider: str = "", q: str = ""):
+    """Known models with their published numbers, optionally per provider."""
+    rows = model_catalog.models_for(provider) if provider else model_catalog.all_models(q)
+    if provider and q:
+        needle = q.strip().lower()
+        rows = [m for m in rows
+                if needle in str(m.get("id", "")).lower()
+                or needle in str(m.get("name", "")).lower()]
+    for m in rows:
+        m["provider"] = provider or m.get("provider")
+    return {"source": model_catalog.SOURCE, "fetched": model_catalog.FETCHED,
+            "models": rows}
 
 
 @router.post("/api/providers")
@@ -100,13 +127,16 @@ async def add_provider(request: Request):
     body = await request.json()
     name = (body.get("name") or "").strip()
     base = (body.get("baseUrl") or "").strip().rstrip("/")
+    known = model_catalog.provider(name) or {}
+    if not base:
+        base = str(known.get("baseUrl") or "").rstrip("/")
     if not name or not base:
         return _fail("name and baseUrl are required")
     reg = config.registry()
     reg.setdefault("providers", {})[name] = {
         "baseUrl": base,
-        "api": body.get("api") or "openai-completions",
-        "apiKey": body.get("apiKey") or "",
+        "api": body.get("api") or known.get("api") or "openai-completions",
+        "apiKey": body.get("apiKey") or known.get("env") or "",
         "models": body.get("models") or [],
     }
     config.save_registry(reg)
@@ -117,10 +147,10 @@ async def add_provider(request: Request):
         for d in details:
             mid = d["id"]
             if mid not in have:
-                reg["providers"][name]["models"].append(
-                    {"id": mid, "name": mid,
-                     "contextWindow": d.get("contextWindow") or 0,
-                     "maxTokens": d.get("maxTokens") or 0})
+                reg["providers"][name]["models"].append(model_catalog.enrich(
+                    name, {"id": mid, "name": mid,
+                           "contextWindow": d.get("contextWindow") or 0,
+                           "maxTokens": d.get("maxTokens") or 0}))
                 found.append(mid)
         config.save_registry(reg)
     except engine.EngineError as e:
@@ -171,12 +201,24 @@ async def add_model(name: str, request: Request):
     spec.setdefault("models", [])
     if any(m.get("id") == mid for m in spec["models"]):
         return _fail("model already present")
-    spec["models"].append({"id": mid, "name": body.get("name") or mid,
-                           "reasoning": bool(body.get("reasoning")),
-                           "contextWindow": _int(body.get("contextWindow")),
-                           "maxTokens": _int(body.get("maxTokens"))})
+    row = model_catalog.add_defaults(name, mid)
+    if not model_catalog.find(name, mid):
+        row = {"id": mid, "name": body.get("name") or mid,
+               "reasoning": bool(body.get("reasoning")),
+               "contextWindow": _int(body.get("contextWindow")),
+               "maxTokens": _int(body.get("maxTokens"))}
+    else:
+        # A typed display name and a typed number still win over the published
+        # ones; only the fields the form left blank are the catalog's.
+        if body.get("name"):
+            row["name"] = body["name"]
+        if _int(body.get("contextWindow")):
+            row["contextWindow"] = _int(body.get("contextWindow"))
+        if _int(body.get("maxTokens")):
+            row["maxTokens"] = _int(body.get("maxTokens"))
+    spec["models"].append(row)
     config.save_registry(reg)
-    return _ok(added=mid)
+    return _ok(added=mid, model=row)
 
 
 @router.post("/api/providers/{name}/models/remove")
@@ -262,9 +304,10 @@ async def import_models(name: str, request: Request):
     for mid in ids:
         if mid and mid not in have:
             d = meta.get(mid) or {}
-            spec["models"].append({"id": mid, "name": mid,
-                                   "contextWindow": d.get("contextWindow") or 0,
-                                   "maxTokens": d.get("maxTokens") or 0})
+            spec["models"].append(model_catalog.enrich(
+                name, {"id": mid, "name": mid,
+                       "contextWindow": d.get("contextWindow") or 0,
+                       "maxTokens": d.get("maxTokens") or 0}))
             added.append(mid)
     config.save_registry(reg)
     # Published thinking controls are attached for free where the provider exposes

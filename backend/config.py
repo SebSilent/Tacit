@@ -8,6 +8,8 @@ import sys
 import time
 from pathlib import Path
 
+from . import model_catalog
+
 OS = os.environ.get("TACIT_OS") or _platform.system()
 
 
@@ -848,6 +850,10 @@ def model_list() -> list[dict]:
     out = []
     for pid, spec in (reg.get("providers") or {}).items():
         for m in spec.get("models") or []:
+            # A registry written before the catalog existed states zeros for the
+            # numbers the picker draws. The catalog fills them for display here,
+            # without writing anything back to the person's file.
+            m = model_catalog.enrich(pid, m)
             out.append({
                 "id": f"{pid}/{m.get('id')}",
                 "name": m.get("name") or m.get("id"),
@@ -900,6 +906,11 @@ def resolve_model(ref: str | None = None) -> dict | None:
     if not spec:
         return None
     meta = next((m for m in (spec.get("models") or []) if m.get("id") == mid), {})
+    # A row that states nothing about its numbers is a name typed into the blank
+    # form; the catalog supplies what the vendor publishes. A row that states
+    # them (provider-reported or typed) is left alone, and a saved thinking
+    # ladder always outranks the catalog's.
+    meta = model_catalog.enrich(pid, meta)
     return {
         "ref": chosen,
         "provider": pid,

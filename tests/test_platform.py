@@ -1,4 +1,4 @@
-"""Tests for the token accounting, plugin manager, MCP client and durable memory.
+﻿"""Tests for the token accounting, plugin manager, MCP client and durable memory.
 
 Every test runs against a throwaway home directory, so nothing here touches the
 user's real ~/.tacit state. The MCP tests drive a real subprocess speaking the
@@ -58,7 +58,7 @@ class Isolated(unittest.TestCase):
             setattr(config, key, value)
 
 
-# ── 1. token estimator ─────────────────────────────────────────────────────
+# â”€â”€ 1. token estimator â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 class TestTokenEstimator(unittest.TestCase):
     def test_stable_and_monotonic(self):
         text = "def greet(name):\n    return f'hello {name}'\n"
@@ -87,7 +87,7 @@ class TestTokenEstimator(unittest.TestCase):
         self.assertTrue(tokens.label(1234).endswith("1.2k"))
 
 
-# ── 2. plugin manager ──────────────────────────────────────────────────────
+# â”€â”€ 2. plugin manager â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 class TestPluginManager(Isolated):
     def test_listing_and_toggle(self):
         rows = {p["id"]: p for p in plugin_manager.list_plugins()}
@@ -126,7 +126,7 @@ class TestPluginManager(Isolated):
         self.assertFalse(plugin_manager.enable("nope")["ok"])
 
 
-# ── 3-6. MCP ───────────────────────────────────────────────────────────────
+# â”€â”€ 3-6. MCP â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 class TestMcp(Isolated):
     def _add(self):
         return mcp_registry.add_server({
@@ -356,7 +356,7 @@ class TestMcpOffSwitch(Isolated):
                          "the figure labelled saved grew when more was injected")
 
 
-# ── 6c. the way out of a pile of pins ──────────────────────────────────────
+# â”€â”€ 6c. the way out of a pile of pins â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 class TestMcpUnpinAll(Isolated):
     """`unpin_all` drops every pin on one server and reports what that took off
     the prompt.
@@ -438,7 +438,7 @@ class TestMcpUnpinAll(Isolated):
         self.assertEqual(res["unpinned"], 3)
 
 
-# ── 6d. the set the model is actually handed ───────────────────────────────
+# â”€â”€ 6d. the set the model is actually handed â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 class TestMcpOfferedToTheAgent(Isolated):
     """`tools_for` is the list of names a model can call this turn.
 
@@ -534,7 +534,7 @@ class TestMcpOfferedToTheAgent(Isolated):
         self.assertNotIn("mcp_call", names)
 
 
-# ── 7-8. Durable memory ────────────────────────────────────────────────────
+# â”€â”€ 7-8. Durable memory â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 class TestMemoryStore(Isolated):
     def test_crud_and_token_estimate(self):
         added = memory_store.add("The user prefers tabs over spaces.",
@@ -616,7 +616,7 @@ class TestMemoryStore(Isolated):
         self.assertEqual(memory_store.startup_selection()["used"], [])
 
 
-# ── 9. snapshots still work ────────────────────────────────────────────────class TestSnapshots(Isolated):
+# â”€â”€ 9. snapshots still work â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€class TestSnapshots(Isolated):
     def test_snapshot_and_restore(self):
         from backend import extras
 
@@ -641,7 +641,7 @@ class TestMemoryStore(Isolated):
         self.assertEqual((project / "a.txt").read_text(encoding="utf-8"), "original")
 
 
-# ── 10. secrets never leak ─────────────────────────────────────────────────
+# â”€â”€ 10. secrets never leak â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 class TestSecretHygiene(Isolated):
     SECRET = "sk-do-not-leak-me-1234567890"
 
@@ -672,7 +672,7 @@ class TestSecretHygiene(Isolated):
         self.assertNotIn(self.SECRET, redact(f"token={self.SECRET}", [self.SECRET]))
 
 
-# ── metrics / dashboard ────────────────────────────────────────────────────
+# â”€â”€ metrics / dashboard â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 class TestMetrics(unittest.TestCase):
     def test_bump_and_dashboard(self):
         rec = {}
@@ -1216,7 +1216,7 @@ class TestTurnSoundSetting(Isolated):
         self.assertIn("post('/api/harness/sound', { turn_sound: enable })", plat)
 
 
-    # ── the second switch, and the merge that keeps the first one honest ──
+    # â”€â”€ the second switch, and the merge that keeps the first one honest â”€â”€
 
     def _post_sound(self, payload):
         """Call the real route the way the panel does; one key at a time."""
@@ -2584,7 +2584,7 @@ class TestRepeatGuard(Isolated):
         def fake_stream(msgs, **k):
             # The turn now ends early when it is stuck, so the closing rounds get asked too.
             # Answering those with another probe would put a third execution in `runs`.
-            ask = next((m for m in reversed(msgs) if m.get("role") == "user"), {})
+            ask = next((m for m in reversed(msgs) if m.get("role") in ("user", "system")), {})
             if "Out of steps" in str(ask.get("content") or ""):
                 return iter([{"type": "text", "delta": "reported"},
                              {"type": "done", "model": None}])
@@ -2670,7 +2670,7 @@ class TestRepeatGuard(Isolated):
             + [[{"type": "text", "delta": "done"}, {"type": "done", "model": None}]])
 
         def fake_stream(msgs, **k):
-            ask = str(next((m for m in reversed(msgs) if m.get("role") == "user"), {})
+            ask = str(next((m for m in reversed(msgs) if m.get("role") in ("user", "system")), {})
                       .get("content") or "")
             if "Out of steps" in ask:
                 return iter([{"type": "text", "delta": "done"}, {"type": "done", "model": None}])
@@ -2717,7 +2717,7 @@ class TestRepeatGuard(Isolated):
             + [[{"type": "text", "delta": "done"}, {"type": "done", "model": None}]])
 
         def fake_stream(msgs, **k):
-            ask = str(next((m for m in reversed(msgs) if m.get("role") == "user"), {})
+            ask = str(next((m for m in reversed(msgs) if m.get("role") in ("user", "system")), {})
                       .get("content") or "")
             if "Out of steps" in ask:
                 return iter([{"type": "text", "delta": "done"}, {"type": "done", "model": None}])
@@ -2825,7 +2825,7 @@ class TestDeliverables(Isolated):
 
         def fake_stream(msgs, **k):
             if "Out of steps" in str(next((m for m in reversed(msgs)
-                                           if m.get("role") == "user"), {}).get("content") or ""):
+                                           if m.get("role") in ("user", "system")), {}).get("content") or ""):
                 return iter([{"type": "text", "delta": "done"}, {"type": "done", "model": None}])
             blocks.append([m.get("content") or "" for m in msgs
                            if m.get("role") == "system"
@@ -2946,7 +2946,7 @@ class TestStuckTurnExit(Isolated):
 
         def fake_stream(msgs, **k):
             offered.append([t["function"]["name"] for t in (k.get("tools") or [])])
-            ask = str(next((m for m in reversed(msgs) if m.get("role") == "user"), {})
+            ask = str(next((m for m in reversed(msgs) if m.get("role") in ("user", "system")), {})
                       .get("content") or "")
             if "Write it now with write_file" in ask:
                 return iter([{"type": "tool_calls", "calls": [
@@ -3021,7 +3021,7 @@ class TestStuckTurnExit(Isolated):
         calls = {"n": 0}
 
         def fake_stream(msgs, **k):
-            ask = str(next((m for m in reversed(msgs) if m.get("role") == "user"), {})
+            ask = str(next((m for m in reversed(msgs) if m.get("role") in ("user", "system")), {})
                       .get("content") or "")
             asked.append(ask)
             calls["n"] += 1
@@ -3148,7 +3148,7 @@ class TestStuckTurnExit(Isolated):
                          and "wrote attack.py" in str(m.get("content"))])
 
 
-# ── 7. autonomous assistant: state, persistence, and the pane's wiring ──────
+# â”€â”€ 7. autonomous assistant: state, persistence, and the pane's wiring â”€â”€â”€â”€â”€â”€
 class TestAutonomyState(unittest.TestCase):
     """The autonomy contract in assistant.py. No run, no I/O, no clock.
 
@@ -3464,7 +3464,7 @@ class TestAutonomyPersistence(Isolated):
             self.assertIn(field, store.PRESERVED)
 
 
-# ── 7c. the launch gate: the one moment the loop can spend a person's budget ──
+# â”€â”€ 7c. the launch gate: the one moment the loop can spend a person's budget â”€â”€
 class TestAutonomyLaunchGate(Isolated):
     """``_autonomy_after_assistant`` against the real store, with the agent stubbed.
 

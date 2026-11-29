@@ -1,4 +1,4 @@
-"""Repeat identity, evidence, and salvage-history contracts (Phase 2.5/2.6).
+﻿"""Repeat identity, evidence, and salvage-history contracts (Phase 2.5/2.6).
 
 The behaviors pinned here were measured failure modes: long arguments that
 differ only at the tail were merged into one repeat key; a cached read answered
@@ -42,7 +42,7 @@ class EvidenceDrive(unittest.TestCase):
 
         def fake_stream(msgs, **k):
             offered.append([t["function"]["name"] for t in (k.get("tools") or [])])
-            ask = str(next((m for m in reversed(msgs) if m.get("role") == "user"), {})
+            ask = str(next((m for m in reversed(msgs) if m.get("role") in ("user", "system")), {})
                       .get("content") or "")
             asked.append(ask)
             return iter(scripted(ask, len(asked), msgs))
