@@ -13,6 +13,8 @@ node_modules/
 # artefacts
 DESIGN.md
 PLAN.md
+COMPACTION_ANALYSIS.md
+HANDOFF.md
 
 .backups/
 # local virtualenv, caches and editor droppings
