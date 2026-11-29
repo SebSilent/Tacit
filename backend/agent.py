@@ -2845,7 +2845,8 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
         schemas = [t for t in tools if t["function"]["name"] in SALVAGE_TOOLS]
         if not schemas or chat:
             return
-        extra = [{"role": "user",
+        # P3.2: the salvage directive speaks in the harness voice.
+        extra = [{"role": "system",
                   "content": (guidance.verify(names) if run_check
                               else guidance.salvage(names))}]
         if capsule_on:
@@ -3063,7 +3064,8 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
                     break
             if not closing:
                 return
-        extra = [{"role": "user", "content": guidance.closing()}]
+        # P3.2: the closing directive speaks in the harness voice.
+        extra = [{"role": "system", "content": guidance.closing()}]
         if capsule_on:
             ask = _capsule.view(caps.get("standing"), caps["goal"],
                                 caps.get("state") or "",
@@ -3366,7 +3368,9 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
                     and forced < 2 and i + 1 < steps):
                 forced += 1
                 messages.append({"role": "assistant", "content": narration})
-                messages.append({"role": "user", "content": guidance.nudge()})
+                # P3.2: the harness addresses the model in the harness voice;
+                # a synthetic "user" row is a lie about who spoke.
+                messages.append({"role": "system", "content": guidance.nudge()})
                 if trace is not None:
                     trace.append({"text": narration, "reason": thinking, "tools": []})
                 yield {"type": "notify", "level": "info",
@@ -3651,7 +3655,7 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
                     or (left is not None and left <= guidance.EMERGENCY_S))
             if (due or late) and demanded[0] < (2 if late else 1):
                 demanded[0] += 1
-                messages.append({"role": "user",
+                messages.append({"role": "system",
                                  "content": guidance.advisory(pending, f"{i + 1} of {steps} steps",
                                                               demanded[0])})
                 yield {"type": "notify", "level": "info",
