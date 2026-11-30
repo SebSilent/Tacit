@@ -24,7 +24,7 @@ Five of the optional systems default to off, and the code is the source of truth
 |---|---|---|
 | Version control tools | `allowVersionControl` absent from `prefs.json` | `backend/config.py:599` |
 | Sudo elevation | `sudoEnabled` absent from `prefs.json`, and no password stored | `backend/sudo.py:341` |
-| Plugins | empty `enabled` list | `backend/plugin_manager.py:55` |
+| Plugins | empty `enabled` list | `backend/plugin_manager.py:70` |
 | Learning | `mode = "learn-off"` | `backend/providers.py:30` |
 | Memory | `mode = "off"`, budget 120 | `backend/providers.py:26` |
 | MCP | `enabled` false on every added server | `backend/mcp_registry.py:94` |

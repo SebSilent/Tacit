@@ -22,19 +22,34 @@ State lives in ``~/.tacit/plugins.json``.
 from __future__ import annotations
 
 import importlib.util
+import json
 import re
+import shutil
+import stat
 import sys
+import tempfile
 import threading
 import traceback
-from pathlib import Path
+import zipfile
+from pathlib import Path, PurePosixPath
 
-from . import config, tokens
+from . import audit, config, tokens
 
 _LOCK = threading.Lock()
 _MODULES: dict[str, object] = {}
 _ERRORS: dict[str, str] = {}
 _LOGS: dict[str, list[dict]] = {}
 _LOG_LIMIT = 200
+
+# Archive installation is deliberately bounded. These are plugins, not release
+# bundles: a small upload and extraction ceiling stops a malicious archive from
+# turning a settings action into a disk- or memory-exhaustion problem.
+ARCHIVE_SUFFIXES = (".zip", ".rar")
+ARCHIVE_MAX_BYTES = 64 * 1024 * 1024
+ARCHIVE_MAX_FILES = 512
+ARCHIVE_MAX_FILE_BYTES = 64 * 1024 * 1024
+ARCHIVE_MAX_UNPACKED_BYTES = 256 * 1024 * 1024
+PLUGIN_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 
 REQUIRED_FIELDS = ("id", "name", "description")
 
@@ -247,6 +262,185 @@ def save_settings(plugin_id: str, values: dict) -> dict:
 
 def logs(plugin_id: str) -> list[dict]:
     return list(_LOGS.get(plugin_id, []))
+
+
+# ── archive installation ──────────────────────────────────────────────────
+class ArchiveError(ValueError):
+    """An archive that cannot safely become a user plugin."""
+
+
+def _archive_target(root: Path, name: str) -> Path | None:
+    """One member's destination, or None for a directory marker.
+
+    Validation happens before a single member is opened. Absolute paths, parent
+    traversal and Windows drive names are rejected even on another platform, so
+    an archive has the same safety properties wherever it is unpacked.
+    """
+    if not isinstance(name, str) or "\x00" in name:
+        raise ArchiveError("archive contains an invalid filename")
+    normalized = name.replace("\\", "/")
+    pure = PurePosixPath(normalized)
+    if (not normalized or normalized.startswith("/") or pure.is_absolute()
+            or re.match(r"^[A-Za-z]:", normalized) or ".." in pure.parts):
+        raise ArchiveError(f"unsafe archive path: {name[:120]}")
+    parts = [part for part in pure.parts if part not in ("", ".")]
+    if not parts:
+        return None
+    return root.joinpath(*parts)
+
+
+def _archive_size(info) -> int:
+    try:
+        size = int(getattr(info, "file_size", 0) or 0)
+    except (TypeError, ValueError):
+        raise ArchiveError("archive contains an invalid file size")
+    if size < 0 or size > ARCHIVE_MAX_FILE_BYTES:
+        raise ArchiveError("a file in the archive is too large")
+    return size
+
+
+def _safe_unpack(archive, infos: list, root: Path) -> int:
+    if len(infos) > ARCHIVE_MAX_FILES:
+        raise ArchiveError(f"archive has more than {ARCHIVE_MAX_FILES} entries")
+    total = 0
+    count = 0
+    for info in infos:
+        is_dir = bool(info.is_dir())
+        if not is_dir and hasattr(info, "is_file") and not info.is_file():
+            raise ArchiveError("archive contains a special file")
+        # ZIP records symlinks in the Unix mode bits; RAR exposes the same fact
+        # as a method. Neither is followed or materialized here.
+        if stat.S_ISLNK(int(getattr(info, "external_attr", 0) or 0) >> 16):
+            raise ArchiveError("archive links are not allowed")
+        is_link = getattr(info, "is_symlink", None)
+        if callable(is_link) and is_link():
+            raise ArchiveError("archive links are not allowed")
+        destination = _archive_target(root, info.filename)
+        if destination is None:
+            continue
+        if is_dir:
+            destination.mkdir(parents=True, exist_ok=True)
+            continue
+        size = _archive_size(info)
+        total += size
+        if total > ARCHIVE_MAX_UNPACKED_BYTES:
+            raise ArchiveError("archive expands beyond the allowed size")
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        # Never use extract/extractall: each validated member is copied as an
+        # ordinary new file, and no archive-provided metadata is honored.
+        with archive.open(info) as source, destination.open("wb") as target:
+            shutil.copyfileobj(source, target, length=1024 * 1024)
+        count += 1
+    return count
+
+
+def _open_archive(path: Path, suffix: str):
+    if suffix == ".zip":
+        try:
+            return zipfile.ZipFile(path)
+        except (OSError, zipfile.BadZipFile) as exc:
+            raise ArchiveError(f"not a valid ZIP archive: {exc}") from exc
+    try:
+        import rarfile
+    except ImportError as exc:
+        raise ArchiveError("RAR support needs the rarfile package") from exc
+    try:
+        return rarfile.RarFile(path)
+    except (OSError, rarfile.Error) as exc:
+        message = str(exc)
+        if "tool" in message.lower() or "cannot" in message.lower() or "exec" in message.lower():
+            message += "; install unrar, unar, 7-Zip or bsdtar to read RAR archives"
+        raise ArchiveError(f"not a valid RAR archive: {message}") from exc
+
+
+def _plugin_root(root: Path) -> tuple[Path, dict]:
+    candidates = []
+    for manifest in root.rglob("manifest.json"):
+        if (manifest.parent / "plugin.py").is_file():
+            candidates.append(manifest.parent)
+    if not candidates:
+        raise ArchiveError("archive needs a manifest.json and plugin.py")
+    candidates = sorted(set(candidates), key=lambda p: len(p.relative_to(root).parts))
+    if len(candidates) > 1:
+        raise ArchiveError("archive contains more than one plugin")
+    folder = candidates[0]
+    try:
+        manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise ArchiveError(f"invalid plugin manifest: {exc}") from exc
+    if not isinstance(manifest, dict):
+        raise ArchiveError("plugin manifest must be a JSON object")
+    for field in REQUIRED_FIELDS:
+        if not isinstance(manifest.get(field), str) or not manifest[field].strip():
+            raise ArchiveError(f"plugin manifest needs a non-empty {field}")
+    return folder, manifest
+
+
+def install_archive(filename: str, data: bytes) -> dict:
+    """Install a ZIP or RAR as a disabled user plugin, atomically.
+
+    Importing a plugin would execute arbitrary code, so installation only reads
+    the manifest and copies files. Nothing is imported, enabled or written to
+    plugins.json. Existing ids are never replaced; removing or upgrading plugin
+    code remains an explicit separate action.
+    """
+    suffix = Path(str(filename or "")).suffix.lower()
+    if suffix not in ARCHIVE_SUFFIXES:
+        return {"ok": False, "error": "choose a .zip or .rar plugin archive"}
+    if not isinstance(data, bytes) or not data:
+        return {"ok": False, "error": "the archive is empty"}
+    if len(data) > ARCHIVE_MAX_BYTES:
+        return {"ok": False, "error": "the archive is larger than 64 MiB"}
+
+    user = config.PLUGINS_USER_DIR
+    user.mkdir(parents=True, exist_ok=True)
+    stage = Path(tempfile.mkdtemp(prefix=".install-", dir=user))
+    try:
+        source = stage / ("plugin" + suffix)
+        source.write_bytes(data)
+        unpacked = stage / "unpacked"
+        unpacked.mkdir()
+        try:
+            with _open_archive(source, suffix) as archive:
+                count = _safe_unpack(archive, archive.infolist(), unpacked)
+        except ArchiveError:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            # RAR needs an external decoder. Name that fact rather than letting
+            # a subprocess error read as a corrupt plugin.
+            message = str(exc)
+            if suffix == ".rar" and ("tool" in message.lower()
+                                     or "exec" in message.lower()
+                                     or "cannot" in message.lower()):
+                message += "; install unrar, unar, 7-Zip or bsdtar to read RAR archives"
+            raise ArchiveError(f"could not read the archive: {message}") from exc
+        folder, manifest = _plugin_root(unpacked)
+        plugin_id = manifest["id"].strip()
+        if not PLUGIN_ID.fullmatch(plugin_id):
+            raise ArchiveError("plugin id may contain only letters, numbers, _ and -")
+        if plugin_id in RETIRED:
+            raise ArchiveError("that plugin id is retired")
+        if any(pid == plugin_id for pid, _d, _e, _m in _candidates()):
+            raise ArchiveError(f"plugin '{plugin_id}' is already installed")
+        destination = user / plugin_id
+        if destination.exists():
+            raise ArchiveError(f"plugin '{plugin_id}' is already installed")
+        # The copy and rename happen inside the real plugin directory, so the
+        # final id appears in one step and discovery never sees a partial tree.
+        candidate = stage / plugin_id
+        shutil.copytree(folder, candidate)
+        candidate.replace(destination)
+        audit.record("plugin_installed", backend="archive", status="ok",
+                     plugin=plugin_id, filename=Path(filename).name, files=count)
+        log(plugin_id, f"installed from {Path(filename).name}; disabled until enabled")
+        return {"ok": True, "id": plugin_id, "name": manifest["name"].strip(),
+                "enabled": False, "files": count}
+    except ArchiveError as exc:
+        return {"ok": False, "error": str(exc)}
+    except (OSError, shutil.Error) as exc:
+        return {"ok": False, "error": f"could not install the plugin: {exc}"}
+    finally:
+        shutil.rmtree(stage, ignore_errors=True)
 
 
 # ── contributions ──────────────────────────────────────────────────────────

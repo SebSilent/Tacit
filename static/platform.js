@@ -1673,6 +1673,8 @@
     panel.innerHTML = `
       <div class="ho-toolbar">
         <span class="ho-sub">Disabled by default. A plugin contributes nothing until you enable it.</span>
+        <button class="ho-btn small primary" id="pluginInstallBtn">Install .zip / .rar</button>
+        <input id="pluginArchive" type="file" accept=".zip,.rar" hidden>
         <span class="badge">startup impact: ${esc(fmt(impact.total))} tokens</span>
       </div>
       ${rows.map((p) => `
@@ -1695,6 +1697,21 @@
           </div>
           <div class="plug-extra" hidden></div>
         </div>`).join('')}`;
+
+    $('#pluginInstallBtn').addEventListener('click', () => $('#pluginArchive').click());
+    $('#pluginArchive').addEventListener('change', async (ev) => {
+      const file = ev.target.files && ev.target.files[0];
+      if (!file) return;
+      note(`Installing ${file.name}…`);
+      const r = await api('/api/plugins/install', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/octet-stream', 'X-Tacit-Filename': file.name },
+        body: file,
+      });
+      note(r.ok ? `${r.name} installed; enable it when you are ready` : (r.error || 'Install failed'), !r.ok);
+      ev.target.value = '';
+      renderPlugins();
+    });
 
     panel.querySelectorAll('.plug-card').forEach((card) => {
       const id = card.dataset.id;

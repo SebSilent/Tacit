@@ -79,15 +79,17 @@ Three rules shape the manager (`backend/plugin_manager.py:4-13`):
 
 A plugin contributes by defining `tools()` for schemas, `call(name, args, ctx)` to dispatch them, and
 optionally `mcp_servers()` to register external servers (`backend/plugin_manager.py:15-17`). The
-required manifest fields are `id`, `name` and `description` (`:39`). State is `~/.tacit/plugins.json`
-(`backend/config.py:106`, read at `backend/plugin_manager.py:52`, written at `:65`), and user plugins live
+required manifest fields are `id`, `name` and `description` (`:54`). State is `~/.tacit/plugins.json`
+(`backend/config.py:106`, read at `backend/plugin_manager.py:67`, written at `:80`), and user plugins live
 under `~/.tacit/plugins/` (`backend/config.py:107`). Each plugin keeps a log capped at 200 entries
-(`backend/plugin_manager.py:37`).
+(`backend/plugin_manager.py:42`).
+
+**Settings > Plugins > Install .zip / .rar** installs an archive containing `manifest.json` and `plugin.py`, either at its root or inside one folder. Installation reads the manifest and copies files only: it does not import the plugin, enable it, or replace an existing id. Absolute paths, parent traversal, links, special files and oversized archives are refused before installation, and the new plugin appears atomically, still disabled. ZIP needs no extra package. RAR is read through `rarfile`, which needs `unrar`, `unar`, 7-Zip or `bsdtar` on the host; the interface names that requirement if no decoder is available.
 
 Plugin tools are appended to the registry at request time, never baked into the base list, and a failure
 there must never break an ordinary turn (`backend/agent.py:1140-1147`). A read-only caller receives only
 plugin schemas whose `function` object declares `x-tacit-readonly: true`. Undeclared plugin tools fail
-closed at schema collection and again at dispatch (`backend/plugin_manager.py:264-284`,
+closed at schema collection and again at dispatch (`backend/plugin_manager.py:458-478`,
 `backend/agent.py:2209-2216`).
 
 ### The one bundled plugin
@@ -107,10 +109,10 @@ something in it, so an unused task list costs nothing (`:8-12`).
 ### Retired plugins
 
 `RETIRED` is `{ "memory_vault" }`, and discovery skips those ids entirely
-(`backend/plugin_manager.py:41-47`). The module may still be on disk in an existing install and a person
+(`backend/plugin_manager.py:56-62`). The module may still be on disk in an existing install and a person
 may still have it listed as enabled, so a retired feature cannot come back as a row in Settings, a tool in
 the prompt, or a line in a cost estimate. Memory moved into the backend, where one switch decides both
-what is injected and what the agent may call (`backend/plugin_manager.py:45-46`,
+what is injected and what the agent may call (`backend/plugin_manager.py:60-61`,
 `backend/agent.py:1113-1127`, `README.md:164-166`).
 
 ## What a profile does to both

@@ -21,6 +21,25 @@ async def list_plugins():
     return _ok(plugins=plugin_manager.list_plugins(), impact=plugin_manager.token_impact())
 
 
+@router.post("/api/plugins/install")
+async def install(request: Request):
+    """Install raw archive bytes without a multipart dependency.
+
+    The browser sends the selected file as the request body and its name in
+    `X-Tacit-Filename`; no temporary upload is left behind. The manager applies
+    the size limit before extraction and never imports the uploaded code here.
+    """
+    try:
+        length = int(request.headers.get("content-length") or 0)
+    except ValueError:
+        length = 0
+    if length > plugin_manager.ARCHIVE_MAX_BYTES:
+        return _fail("the archive is larger than 64 MiB")
+    filename = request.headers.get("x-tacit-filename") or request.query_params.get("filename", "")
+    res = plugin_manager.install_archive(filename, await request.body())
+    return res if res.get("ok") else _fail(res.get("error") or "install failed")
+
+
 @router.post("/api/plugins/{plugin_id}/enable")
 async def enable(plugin_id: str):
     res = plugin_manager.enable(plugin_id)
