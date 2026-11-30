@@ -3,7 +3,7 @@
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from .. import plugin_manager
+from .. import plugin_manager, profiles
 
 router = APIRouter()
 
@@ -43,12 +43,18 @@ async def install(request: Request):
 @router.post("/api/plugins/{plugin_id}/enable")
 async def enable(plugin_id: str):
     res = plugin_manager.enable(plugin_id)
+    if res.get("ok") and plugin_id == "bonsai":
+        applied = profiles.apply("bonsai")
+        res["profile"] = applied.get("active") if applied.get("ok") else None
     return res if res.get("ok") else _fail(res.get("error") or "could not enable")
 
 
 @router.post("/api/plugins/{plugin_id}/disable")
 async def disable(plugin_id: str):
     res = plugin_manager.disable(plugin_id)
+    if res.get("ok") and plugin_id == "bonsai":
+        profiles.deactivate("bonsai")
+        res["profile"] = profiles.load().get("active")
     return res if res.get("ok") else _fail(res.get("error") or "could not disable")
 
 

@@ -51,7 +51,7 @@ what is actually injected, which is what the dashboard's "saved by lazy activati
 
 **Direct MCP mode** is the escape hatch for the classic behavior of dumping every tool into the prompt.
 It is off by default (`backend/mcp_registry.py:40-41`), and a profile carries it as a choice
-(`backend/profiles.py:296`).
+(`backend/profiles.py:341`).
 
 ## Server settings
 
@@ -115,13 +115,13 @@ something in it, so an unused task list costs nothing (`:8-12`).
 may still have it listed as enabled, so a retired feature cannot come back as a row in Settings, a tool in
 the prompt, or a line in a cost estimate. Memory moved into the backend, where one switch decides both
 what is injected and what the agent may call (`backend/plugin_manager.py:60-61`,
-`backend/agent.py:1113-1127`, `README.md:164-166`).
+`backend/agent.py:1113-1127`, `README.md:169-171`).
 
 ## What a profile does to both
 
 Applying a profile enables every plugin in its bundle and disables every other known plugin
-(`backend/profiles.py:287-293`), and sets MCP direct mode (`backend/profiles.py:296`). A plugin's
+(`backend/profiles.py:332-338`), and sets MCP direct mode (`backend/profiles.py:341`). A plugin's
 contribution to the profile's price is measured from its real schemas rather than from the number it
-declares (`backend/profiles.py:119-121`).
+declares (`backend/profiles.py:143-145`).
 
 Next: [testing and benchmarks](testing-and-benchmarks.md).

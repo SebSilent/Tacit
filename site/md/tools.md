@@ -39,7 +39,7 @@ you turn them on.
 Two different numbers describe how many tools you are paying for, and the difference is the gating
 above. The profile table publishes 20 for a default install, which is the registry minus the two
 memory schemas and the archive reader, each priced in its own bucket instead
-(`backend/profiles.py:124-141`, `:201-205`). A fresh install with no MCP server configured actually
+(`backend/profiles.py:148-165`, `:226-230`). A fresh install with no MCP server configured actually
 sees 16, because the four helpers are also removed at request time (`backend/agent.py:1118-1156`). The
 published figure counts what the profile owns; the runtime figure counts what the model is offered.
 
@@ -137,7 +137,7 @@ to die, and returns an error rather than claiming success if it is still running
 handle first proves the persisted pid is still the process the record registered, by its birth
 identity; a reused pid or a record with no identity is refused, not killed
 (`backend/extras.py:183-211`). The Stop control stops every persisted job belonging to
-that session, without touching another session's jobs (`backend/session_runtime.py:1371-1421`). A
+that session, without touching another session's jobs (`backend/session_runtime.py:1372-1422`). A
 normal server exit stops all remaining jobs (`backend/extras.py:373-397`). Stopped and exited rows
 and logs remain available for later `bg_output` calls; stopping a job which has already exited does
 not claim to have killed it. Finished records and logs are kept for a week and capped at 200, pruned

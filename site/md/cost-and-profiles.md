@@ -6,20 +6,20 @@ and "everything on" is one action with a known price (`backend/profiles.py:3-9`)
 
 ## What the fixed cost is made of
 
-The standing prompt is assembled in one function (`backend/ai/prompts.py:170`-196`):
+The standing prompt is assembled in one function (`backend/ai/prompts.py:183`-196`):
 
 | Part | Source | When it appears |
 |---|---|---|
-| Base instructions | `backend/ai/prompts.py:10-26` | always, or `SUBAGENT` (`:56-63`) for a delegated run |
-| The version-control rule | `backend/ai/prompts.py:4-8`, chosen at `:166` | always, and it tracks the setting so the prompt never claims something the shell guard would refuse |
-| Project scope | `backend/ai/prompts.py:43`-37`, added at `:167-168` | when the session has a usable project (`backend/config.py:809`) |
-| Scratch-workspace notice | `backend/ai/prompts.py:49`-44`, added at `:169-174` | when there is no usable project and a session id, so the model is told where it is working |
-| Read-only or chat notice | `backend/ai/prompts.py:56`-50`, added at `:179-182` | per mode |
-| Skill index | added at `backend/ai/prompts.py:206`-195` | only when skills exist; bodies are fetched on demand by the `skill` tool |
+| Base instructions | `backend/ai/prompts.py:10-26` | always, or `SUBAGENT` (`:69-76`) for a delegated run |
+| The version-control rule | `backend/ai/prompts.py:4-8`, chosen at `:179` | always, and it tracks the setting so the prompt never claims something the shell guard would refuse |
+| Project scope | `backend/ai/prompts.py:69`-37`, added at `:167-168` | when the session has a usable project (`backend/config.py:809`) |
+| Scratch-workspace notice | `backend/ai/prompts.py:62`-44`, added at `:169-174` | when there is no usable project and a session id, so the model is told where it is working |
+| Read-only or chat notice | `backend/ai/prompts.py:69`-50`, added at `:179-182` | per mode |
+| Skill index | added at `backend/ai/prompts.py:224`-195` | only when skills exist; bodies are fetched on demand by the `skill` tool |
 
 On top of that sits the tool schemas, then plugin tools, then memory, then any eagerly injected MCP
 schemas. `cost_of` returns those five numbers separately rather than one total, so a reader can see
-which part of the bill moved (`backend/profiles.py:204-208`).
+which part of the bill moved (`backend/profiles.py:229-233`).
 
 The published figures are in the README: 974 characters of standing instructions, about 768 tokens on
 Minimal and 2,081 on Default (`README.md:19-21`). A test reads the table back out of the README and
@@ -43,11 +43,11 @@ Two rules follow from that:
   plus a 4-token envelope (`:74-89`).
 
 A plugin's cost is measured from its real schemas rather than from the number it declares
-(`backend/profiles.py:119-121`).
+(`backend/profiles.py:143-145`).
 
-## The six built-in profiles
+## The built-in profiles
 
-`BUILTIN` is the whole list (`backend/profiles.py:21-81`), and `default` is the active one until you
+`BUILTIN` is the always-visible list (`backend/profiles.py:21-81`), and `default` is the active one until you
 change it (`:83`).
 
 | Profile | Tools | Sandbox | Memory | Learning |
@@ -61,41 +61,49 @@ change it (`:83`).
 
 `CORE_TOOLS` is `read_file`, `write_file`, `edit_file`, `run_shell`, `grep_files`, `list_files` and
 `glob_files` (`backend/profiles.py:18-19`). `tools: None` means the whole registry
-(`:37`, `:129-130`). No profile turns learning on, because a profile sets cost and containment and does
-not decide what Tacit is allowed to remember on its own (`README.md:168-169`).
+(`:37`, `:153-154`). No profile turns learning on, because a profile sets cost and containment and does
+not decide what Tacit is allowed to remember on its own (`README.md:173-174`).
+
+**Bonsai** is a conditional built-in (`CONDITIONAL`), not part of `BUILTIN`: it is offered only while the
+Bonsai plugin is enabled, and enabling that plugin through the API selects it automatically. It keeps
+`tools: None` (the whole default registry) but sets `prompt: "bonsai"`, which swaps the standing prompt for
+a tiny variant. Its prompt cost is therefore below Minimal's, while its tool schemas match Default's; the
+saving is in the instructions alone, since twenty-one schemas still cost more than Minimal's seven. Disabling
+the plugin hides the profile and restores the standard prompt (`profiles.active_variant` resolves through
+`_all`, so a stale active name cannot keep the tiny prompt alive).
 
 Two numbers describe how many tools you pay for and they differ on purpose. `cost_of` publishes 20 for
 a default install, which is the registry minus the two memory schemas
-(`backend/profiles.py:128-136`, `:194-199`). At request time a fresh install with no MCP server is
+(`backend/profiles.py:152-160`, `:219-224`). At request time a fresh install with no MCP server is
 offered 16, because the four MCP helpers are also removed (`backend/agent.py:1118-1156`). The first
 figure is what the profile owns; the second is what the model sees.
 
 Memory is priced from the mode, not from a plugin, because one switch decides both what is injected and
-what the agent may call (`backend/profiles.py:164-166`). `memory_recall` is counted only for a mode that
-would actually offer it (`:173-183`), and the memory schemas are excluded from the base tool set so a
+what the agent may call (`backend/profiles.py:189-191`). `memory_recall` is counted only for a mode that
+would actually offer it (`:198-208`), and the memory schemas are excluded from the base tool set so a
 memory-off profile is not billed for tools it does not have (`:131-136`).
 
 ## What applying a profile does
 
 `apply` switches and reports honestly what it could not turn on: a profile is a bundle of choices, and
 if one cannot be honoured the rest still apply and the failed one is named with its reason, because a
-profile must never silently give you less than it claims (`backend/profiles.py:249-254`).
+profile must never silently give you less than it claims (`backend/profiles.py:294-299`).
 
 The order matters. Capabilities are applied first so the memory mode and budget are in place before the
-plugins and the toolset are decided (`backend/profiles.py:262-287`). A capability that has no adapter or
-is unavailable is skipped with the reason from the registry (`:269-275`). Then every known plugin is
+plugins and the toolset are decided (`backend/profiles.py:307-332`). A capability that has no adapter or
+is unavailable is skipped with the reason from the registry (`:314-320`). Then every known plugin is
 enabled or disabled to match the bundle (`:292-298`), the memory budget is written (`:299`), MCP direct
 mode is set (`:300-303`), the tool set becomes `disabledTools` in prefs (`:305-307`), the active name is
 saved (`:309-311`), and the whole thing is recorded as `profile_applied` with status `partial` when
 anything was skipped (`:312`).
 
 `capture` saves the live configuration under a name you choose, refusing a built-in name and resolving
-legacy aliases first so a capture cannot shadow a real profile (`backend/profiles.py:313-332`). `delete`
+legacy aliases first so a capture cannot shadow a real profile (`backend/profiles.py:358-377`). `delete`
 refuses built-ins and falls back to `default` if the deleted profile was active
 (`:335-348`). Custom names may not shadow built-ins even when listing (`:109-116`).
 
 `current()` expresses the live state in the same shape as a profile, which is what makes "save current
-as" and "what would this cost" the same computation (`backend/profiles.py:229-240`).
+as" and "what would this cost" the same computation (`backend/profiles.py:254-285`).
 
 The routes are five: list, current, apply, capture, delete (`backend/routers/profiles.py:19-48`). The
 list carries the active name, the current state, the memory budget and whether the figures are exact

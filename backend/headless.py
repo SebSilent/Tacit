@@ -31,7 +31,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import agent, audit, config, manifest, metrics, project_context, thinking
+from . import agent, audit, config, manifest, metrics, profiles, project_context, thinking
 from .ai import prompts
 
 
@@ -132,7 +132,6 @@ def run(instruction: str, workdir: str, ref: str, *, max_steps: int | None = Non
     # this process resolved, which for a benchmark run is a throwaway copy.
     prof: dict = {}
     if profile:
-        from . import profiles
         prof = profiles.apply(profile)
         if not prof.get("ok"):
             raise SystemExit(f"[tacit] profile {profile!r} could not be applied: "
@@ -151,7 +150,8 @@ def run(instruction: str, workdir: str, ref: str, *, max_steps: int | None = Non
     sent = thinking.send(config.resolve_model(ref) or {}, effort)
     messages = [{"role": "system",
                  "content": prompts.system_prompt(workdir, False, chat=False,
-                                                  policy="benchmark")}]
+                                                  policy="benchmark",
+                                                  variant=profiles.active_variant())}]
     instructions = project_context.block(workdir)
     if instructions.get("text"):
         messages.append({"role": "system", "content": instructions["text"]})

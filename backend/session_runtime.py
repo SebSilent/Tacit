@@ -40,7 +40,7 @@ import uuid
 
 from . import (agent, assistant, audit, config, extras, manifest, mcp_registry,
                memory_modes, memory_store, metrics, plugin_manager, policy as policy_mod,
-               project_context, session_state, store, turn_bus, turn_worker)
+               profiles, project_context, session_state, store, turn_bus, turn_worker)
 from . import tokens as token_mod
 from .ai import prompts
 
@@ -1183,7 +1183,8 @@ def start_turn(sid: str, rec: dict, text: str, images=None,
         messages = [{"role": "system",
                      "content": prompts.system_prompt(rec.get("project"), False, chat=chat,
                                                       session=rec.get("id") or "",
-                                                      policy=turn_policy)}]
+                                                      policy=turn_policy,
+                                                      variant=profiles.active_variant())}]
         # The project's own instructions go in the standing prefix, before the
         # transcript: they depend only on the folder, so putting them here keeps
         # the cached prefix stable across turns instead of invalidating it.

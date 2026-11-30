@@ -1720,7 +1720,8 @@
       card.querySelector('[data-act="toggle"]').addEventListener('click', async () => {
         const act = p.enabled ? 'disable' : 'enable';
         const r = await post(`/api/plugins/${encodeURIComponent(id)}/${act}`);
-        note(r.ok ? `${p.name} ${act}d` : (r.error || 'failed'), !r.ok);
+        const profileNote = r.profile ? `; ${r.profile} profile active` : '';
+        note(r.ok ? `${p.name} ${act}d${profileNote}` : (r.error || 'failed'), !r.ok);
         renderPlugins();
       });
       card.querySelector('[data-act="logs"]').addEventListener('click', async () => {

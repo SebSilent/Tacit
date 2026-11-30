@@ -183,7 +183,7 @@ person so. The missing piece was never the capability, it was the sentence. A no
 complaint in the output are both required before one is written (`backend/sudo.py:306`), so `grep sudo
 backend/` succeeding does not get told about a password nobody asked for.
 
-The prompt says elevation is armed only while it is (`backend/ai/prompts.py:28`), names the three shapes
+The prompt says elevation is armed only while it is (`backend/ai/prompts.py:41`), names the three shapes
 that get nothing, and tells the model to read the note rather than probe: a failed command whose note says
 the switch is ON was refused by sudo, not left without a password. A model that was never given the
 capability is not told the password exists at all.

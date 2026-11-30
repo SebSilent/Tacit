@@ -213,7 +213,7 @@ class BonsaiTest(unittest.TestCase):
         self.assertEqual(state["files"][0]["status"], "pending")
 
 
-def test_bonsai_is_bundled_and_enabled_on_request(self):
+    def test_bonsai_is_bundled_and_enabled_on_request(self):
         # No archive or manual install: the source ships with Tacit and appears
         # in discovery immediately, while the enabled-by-choice rule stays.
         from backend import plugin_manager
@@ -234,6 +234,51 @@ def test_bonsai_is_bundled_and_enabled_on_request(self):
         self.assertIn("Next: index.html", result)
         self.assertTrue(plugin_manager.disable("bonsai")["ok"])
         self.assertIsNone(plugin_manager.call_tool("bonsai", {"action": "status"}, self.ctx))
+
+    def test_bonsai_profile_is_hidden_until_the_plugin_is_enabled(self):
+        from backend import plugin_manager, profiles
+
+        self.assertNotIn("bonsai", {p["name"] for p in profiles.list_profiles()})
+        self.assertTrue(plugin_manager.enable("bonsai")["ok"])
+        self.assertIn("bonsai", {p["name"] for p in profiles.list_profiles()})
+        self.assertTrue(profiles.apply("bonsai")["ok"])
+        self.assertEqual(profiles.active_variant(), "bonsai")
+        self.assertTrue(plugin_manager.disable("bonsai")["ok"])
+        self.assertNotIn("bonsai", {p["name"] for p in profiles.list_profiles()})
+        self.assertEqual(profiles.active_variant(), "")
+
+    def test_bonsai_profile_keeps_all_tools_and_a_tinier_prompt(self):
+        from backend import plugin_manager, profiles
+        from backend.ai import prompts
+
+        plugin_manager.enable("bonsai")
+        rows = {p["name"]: p for p in profiles.list_profiles()}
+        bonsai, minimal, default = rows["bonsai"], rows["minimal"], rows["default"]
+        # Every default tool stays; the saving is in the standing prompt only.
+        self.assertIsNone(bonsai["tools"])
+        self.assertEqual(bonsai["cost"]["tool_count"], default["cost"]["tool_count"])
+        self.assertEqual(bonsai["cost"]["tools"], default["cost"]["tools"])
+        self.assertGreater(bonsai["cost"]["plugins"], 0)
+        tiny = prompts.system_prompt(None, False, chat=False, variant="bonsai")
+        standard = prompts.system_prompt(None, False, chat=False)
+        self.assertLess(len(tiny), len(standard))
+        self.assertLess(bonsai["cost"]["prompt"], minimal["cost"]["prompt"])
+        self.assertIn("action='design'", tiny)
+        plugin_manager.disable("bonsai")
+
+    def test_enabling_bonsai_via_the_api_activates_its_profile(self):
+        from fastapi.testclient import TestClient
+        from backend.main import app
+        from backend import profiles
+
+        client = TestClient(app)
+        r = client.post("/api/plugins/bonsai/enable")
+        self.assertEqual(r.status_code, 200, r.text[:200])
+        self.assertEqual(r.json().get("profile"), "bonsai")
+        self.assertEqual(profiles.load()["active"], "bonsai")
+        r = client.post("/api/plugins/bonsai/disable")
+        self.assertEqual(r.json().get("profile"), "default")
+        self.assertEqual(profiles.load()["active"], "default")
 
 
 if __name__ == "__main__":

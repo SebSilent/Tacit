@@ -150,7 +150,7 @@ sides: read, write, edit, shell, grep, list and glob.
 > step but takes more steps can lose. It is the term a person can control, which is why it is measured and
 > published rather than asserted.
 
-### The six built-in profiles
+### The built-in profiles
 
 | Profile | Tools | Sandbox | Memory | Learning | Fixed cost |
 |---|---|---|---|---|---|
@@ -160,6 +160,11 @@ sides: read, write, edit, shell, grep, list and glob.
 | **power-isolation** | 22 | tacit-micro | explicit | off | `default` + the memory tools + budget |
 | **power-memory** | 23 | none | full, budgeted | off | `default` + the memory tools + budget |
 | **full** | 23 | tacit-micro | full, budgeted | off | `default` + the memory tools + budget |
+
+**Bonsai** is a conditional profile: it appears only while the Bonsai plugin is enabled, and enabling that
+plugin selects it automatically. It keeps every default tool but swaps in a tiny standing prompt, so its
+prompt cost is below Minimal's while its tool schemas match Default's. Disabling the plugin hides the
+profile and restores the standard prompt.
 
 **The tool count moves with the memory mode,** because memory is a capability the profile selects rather
 than a plugin it enables: `explicit` is offered the propose tool only, `jit` and `full` also get the search

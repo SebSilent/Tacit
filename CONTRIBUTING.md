@@ -12,7 +12,7 @@ python -m unittest discover -s tests -t .
 ```
 
 The suite runs offline. It needs no network, no real model, no container daemon and no benchmark
-runner, and Tacit installs neither (`README.md:309-310`).
+runner, and Tacit installs neither (`README.md:314-315`).
 
 ## Layout
 
@@ -20,7 +20,7 @@ runner, and Tacit installs neither (`README.md:309-310`).
 |---|---|
 | `backend/` | the server, the agent loop, and every policy decision |
 | `backend/routers/` | thin HTTP and WebSocket surfaces, one per domain (`backend/main.py:14`) |
-| `backend/ai/` | provider transports and the prompt segments (`backend/ai/prompts.py:10-63`) |
+| `backend/ai/` | provider transports and the prompt segments (`backend/ai/prompts.py:10-76`) |
 | `backend/plugins/` | bundled plugins, one file each |
 | `static/` | the frontend, served as-is from `config.STATIC_DIR` (`backend/config.py:81`, `backend/main.py:196`) |
 | `tests/` | the suite, plus `tests/helpers.py` and `tests/fake_mcp_server.py` |
@@ -121,15 +121,15 @@ Node, so it is run by hand and never from `unittest`, which stays offline and in
 
 The benchmark table wants more arms on the same cells: any first-party or fp8 route for kimi and qwen,
 DeepSeek and Qwen as the model, an Apple silicon lane, and a rerun on whatever hardware you have
-(`README.md:244-247`). Tuning is welcome and is part of the point, since the profiles and prefs are the
-tuning surface (`README.md:247-248`).
+(`README.md:249-252`). Tuning is welcome and is part of the point, since the profiles and prefs are the
+tuning surface (`README.md:252-253`).
 
 One concrete port is named in the README: schemelike is graded on Linux only because its checker reads
-`os.O_NONBLOCK`, which Windows Python does not provide (`README.md:209-210`), and a Windows port of that
-checker is on the list of cells the table wants next (`README.md:246-247`).
+`os.O_NONBLOCK`, which Windows Python does not provide (`README.md:214-215`), and a Windows port of that
+checker is on the list of cells the table wants next (`README.md:251-252`).
 
 A pull request, an issue with the results file attached, or any row you can reproduce is a contribution
-(`README.md:248-249`). Every row must carry the checker's output verbatim, the byte counts and sha256
+(`README.md:253-254`). Every row must carry the checker's output verbatim, the byte counts and sha256
 digests of what it graded, and the per-call audit ledger, so that a claimed solve stays a transcript
 somebody else can re-run (`site/md/testing-and-benchmarks.md:153-155`).
 

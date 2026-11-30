@@ -82,6 +82,25 @@ BUILTIN = {
 
 DEFAULT_PROFILE = "default"
 
+# Bonsai is a conditional built-in, not an always-visible profile: its tiny
+# prompt and bundled tool are useful only while that plugin is enabled. It keeps
+# `tools=None`, the complete default registry. "Tiny" refers to the standing
+# instructions, not a false claim that twenty-one schemas cost less than
+# Minimal's seven.
+CONDITIONAL = {
+    "bonsai": {
+        "label": "Bonsai",
+        "description": "Tiny standing prompt, every default tool, and the Bonsai file-at-a-time "
+                       "workflow. Visible while the Bonsai plugin is enabled.",
+        "plugins": ["bonsai"],
+        "memory_budget": 0,
+        "mcp_direct": False,
+        "tools": None,
+        "capabilities": {"sandbox": "none", "memory": "off", "learning": "learn-off"},
+        "prompt": "bonsai",
+    },
+}
+
 # Names from earlier builds, so an existing profiles.json keeps working. "silent" was the name
 # the default profile carried before it took its current name; "default" itself needs no entry
 # because it is the canonical name now.
@@ -110,6 +129,11 @@ def _all() -> dict:
     """Built-ins plus any the user saved. Custom names may shadow nothing."""
     data = load()
     out = {name: dict(cfg, builtin=True) for name, cfg in BUILTIN.items()}
+    for name, cfg in CONDITIONAL.items():
+        # The profile is offered only while its owning plugin is enabled. A
+        # stale active name is harmless: active_variant then resolves standard.
+        if plugin_manager.is_enabled(name):
+            out[name] = dict(cfg, builtin=True)
     for name, cfg in data["profiles"].items():
         if name not in out:
             out[name] = dict(cfg, builtin=False)
@@ -156,7 +180,8 @@ def cost_of(cfg: dict) -> dict:
     try:
         from .ai import prompts
 
-        prompt_tokens = tokens.estimate_tokens(prompts.system_prompt(None, False, chat=False))
+        prompt_tokens = tokens.estimate_tokens(prompts.system_prompt(
+            None, False, chat=False, variant=str(cfg.get("prompt") or "") or None))
     except Exception:  # noqa: BLE001
         prompt_tokens = 0
 
@@ -229,6 +254,26 @@ def list_profiles() -> list[dict]:
         })
     rows.sort(key=lambda r: (not r["builtin"], r["cost"]["total"], r["name"]))
     return rows
+
+
+def active_variant() -> str:
+    """The active profile's prompt variant, or '' for the standing prompt.
+
+    Resolved through `_all`, so disabling Bonsai immediately restores the
+    standard prompt even before the stale active name is cleaned up.
+    """
+    active = load().get("active") or DEFAULT_PROFILE
+    return str((_all().get(active) or {}).get("prompt") or "")
+
+
+def deactivate(name: str) -> bool:
+    """Forget a conditional active profile when its plugin is switched off."""
+    data = load()
+    if data.get("active") != name:
+        return False
+    data["active"] = DEFAULT_PROFILE
+    save(data)
+    return True
 
 
 def current() -> dict:
@@ -322,7 +367,7 @@ def capture(name: str, label: str = "", description: str = "") -> dict:
         return {"ok": False, "error": "a profile name is required"}
     # A legacy name is an alias of a built-in, so captures under it would shadow the real one.
     clean = LEGACY_NAMES.get(clean, clean)
-    if clean in BUILTIN:
+    if clean in BUILTIN or clean in CONDITIONAL:
         return {"ok": False, "error": f"'{clean}' is a built-in profile"}
     data = load()
     state = current()
@@ -341,7 +386,7 @@ def delete(name: str) -> dict:
     # Legacy names resolve before anything else: "delete silent" targets the built-in now called
     # default, and must be refused for the same reason.
     name = LEGACY_NAMES.get(name, name)
-    if name in BUILTIN:
+    if name in BUILTIN or name in CONDITIONAL:
         return {"ok": False, "error": "built-in profiles cannot be deleted"}
     data = load()
     if name not in data["profiles"]:

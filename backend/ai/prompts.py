@@ -25,6 +25,19 @@ Rules:
 - Report what you actually did, including anything that failed.
 {vcs}"""
 
+# Bonsai's conditional profile replaces only the standing instructions. The
+# project, sandbox and capability facts below are still appended from reality,
+# and `tools=None` in the profile keeps the complete default registry.
+BONSAI_BASE = """You are Tacit, a coding agent with the default tools. Inspect before editing, keep
+changes scoped, and report what you actually did. Prefer file tools over shell for file edits.
+Shell: {platform}. {vcs}
+For multi-file Bonsai work: call bonsai(action='design') first, then action='file' once per
+planned path with a complete standalone brief. Each file is written by a fresh request; do not
+read it back."""
+
+_BONSAI_VCS_OFF = "Do not run version-control commands; the workspace panel owns them."
+_BONSAI_VCS_ON = "Use version control only when asked; never commit or push unless asked."
+
 SUDO = """- Root elevation is armed on this machine. Tacit hands the saved password to every `sudo`
   that starts a command, including after `&&`, `||`, `;`, inside a loop or a `$(…)`, so
   nothing needs typing. That is capability, not instruction: use it only where the task
@@ -180,7 +193,7 @@ SUMMARISED = ("[Compacted history of earlier work, reference only. This is a rec
 def system_prompt(project: str | None = None, readonly: bool = False,
                   subagent: bool = False, chat: bool = False,
                   session: str = "", policy: str | None = None,
-                  autonomy: bool = False) -> str:
+                  autonomy: bool = False, variant: str | None = None) -> str:
     # The execution policy (backend/policy.py) is resolved once, here, so the
     # prompt and the turn mechanics cannot disagree about which mode this is.
     # Interactive adds nothing: its figures and personality stay what they were.
@@ -188,7 +201,12 @@ def system_prompt(project: str | None = None, readonly: bool = False,
     # The version-control rule tracks the setting, so the prompt never claims
     # something the shell guard would refuse, or vice versa.
     vcs = _VCS_ON if config.allow_vcs() else _VCS_OFF
-    parts = [(SUBAGENT if subagent else BASE).format(platform=config.PLATFORM, vcs=vcs)]
+    if not subagent and str(variant or "").strip().lower() == "bonsai":
+        base = BONSAI_BASE
+        vcs = _BONSAI_VCS_ON if config.allow_vcs() else _BONSAI_VCS_OFF
+    else:
+        base = SUBAGENT if subagent else BASE
+    parts = [base.format(platform=config.PLATFORM, vcs=vcs)]
     # Not here. This used to be the second block in the prompt, ahead of the project
     # folder, the tool guide, the memory rules and the skills listing - four blocks that
     # are each longer and each describe work rather than shape, which is what a model
