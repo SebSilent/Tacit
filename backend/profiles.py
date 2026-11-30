@@ -11,6 +11,8 @@ before you apply it, using the same estimator as the dashboard.
 
 from __future__ import annotations
 
+import copy
+
 from . import audit, config, mcp_registry, memory_store, plugin_manager, providers, tokens
 
 # The seven tools a bare harness ships with: read, write, edit, shell, grep,
@@ -98,8 +100,16 @@ CONDITIONAL = {
         "tools": None,
         "capabilities": {"sandbox": "none", "memory": "off", "learning": "learn-off"},
         "prompt": "bonsai",
+        "compact": True,
     },
 }
+
+# The Bonsai workflow is file-at-a-time through the `bonsai` tool plus the core
+# file/shell tools. The profile advertises compact schemas for exactly those,
+# while every default tool stays enabled and callable (nothing is disabled the
+# way Minimal disables tools). These are the extra bonsai arguments a compact
+# schema must keep so the model can still drive the workflow.
+BONSAI_EXTRA = ("path", "prompt", "goal", "files", "conventions")
 
 # Names from earlier builds, so an existing profiles.json keeps working. "silent" was the name
 # the default profile carried before it took its current name; "default" itself needs no entry
@@ -171,6 +181,63 @@ def _tool_names() -> set[str]:
     return {t["function"]["name"] for t in agent.TOOLS}
 
 
+def _strip_desc(node) -> None:
+    if isinstance(node, dict):
+        node.pop("description", None)
+        for value in node.values():
+            _strip_desc(value)
+    elif isinstance(node, list):
+        for value in node:
+            _strip_desc(value)
+
+
+def compact_tool_schema(tool: dict, keep_extra=()) -> dict:
+    """A terse schema: name-as-description, required params only, no prose.
+
+    The dispatch boundary is unchanged — every argument a tool accepts still
+    works — so this only shrinks what the model is *shown*, not what it may call.
+    `keep_extra` retains named optional parameters a workflow needs (Bonsai's
+    path/prompt/goal/files), which a required-only reduction would otherwise drop.
+    """
+    out = copy.deepcopy(tool)
+    fn = out["function"]
+    fn["description"] = fn["name"].replace("_", " ")
+    params = fn.get("parameters") or {}
+    props = params.get("properties") or {}
+    required = list(params.get("required") or [])
+    keep_names = list(required) + [k for k in keep_extra if k in props and k not in required]
+    kept = {}
+    for key in keep_names:
+        spec = copy.deepcopy(props.get(key) or {"type": "string"})
+        _strip_desc(spec)
+        kept[key] = spec
+    if kept:
+        new_params = {"type": "object", "properties": kept}
+        if required:
+            new_params["required"] = required
+        fn["parameters"] = new_params
+    else:
+        fn.pop("parameters", None)
+    return out
+
+
+def bonsai_advertised(full_rows: list[dict]) -> list[dict]:
+    """The compact schemas the Bonsai profile puts in front of the model.
+
+    Core file/shell tools plus the Bonsai tool, each compacted. Every other
+    enabled tool remains callable; it is simply not advertised, which is what
+    keeps the standing cost near Minimal while the tool set stays default-wide.
+    """
+    out = []
+    for tool in full_rows:
+        name = tool["function"]["name"]
+        if name in CORE_TOOLS:
+            out.append(compact_tool_schema(tool))
+        elif name == "bonsai":
+            out.append(compact_tool_schema(tool, keep_extra=BONSAI_EXTRA))
+    return out
+
+
 def cost_of(cfg: dict) -> dict:
     """Estimated fixed prompt cost of a profile, split by source.
 
@@ -185,11 +252,24 @@ def cost_of(cfg: dict) -> dict:
     except Exception:  # noqa: BLE001
         prompt_tokens = 0
 
-    chosen = _tool_set(cfg)
-    tool_tokens = tokens.estimate_tools_tokens(chosen)
-
     enabled = list(cfg.get("plugins") or [])
-    plugin_tokens = sum(_plugin_tool_tokens(pid) for pid in enabled)
+    compact_plugin_count = 0
+    if cfg.get("compact"):
+        # Bonsai advertises compact core schemas plus the compact Bonsai tool.
+        # The price follows what the model is shown, not the full registry that
+        # stays callable underneath.
+        chosen = [compact_tool_schema(t) for t in _tool_set(cfg)
+                  if t["function"]["name"] in CORE_TOOLS]
+        tool_tokens = tokens.estimate_tools_tokens(chosen)
+        plug = [compact_tool_schema(t, keep_extra=BONSAI_EXTRA)
+                for pid in enabled for t in plugin_manager.tool_schemas(pid)
+                if t["function"]["name"] == "bonsai"]
+        plugin_tokens = tokens.estimate_tools_tokens(plug)
+        compact_plugin_count = len(plug)
+    else:
+        chosen = _tool_set(cfg)
+        tool_tokens = tokens.estimate_tools_tokens(chosen)
+        plugin_tokens = sum(_plugin_tool_tokens(pid) for pid in enabled)
 
     # Memory is priced from the mode the profile selects, not from a plugin:
     # one switch decides both what is injected and what the agent may call, so
@@ -227,7 +307,7 @@ def cost_of(cfg: dict) -> dict:
     # base set plus the memory schemas its mode offers. That is the number the
     # README's profile table publishes (20 default, 21 explicit, 22 full).
     return {"prompt": prompt_tokens, "tools": tool_tokens,
-            "tool_count": len(chosen) + len(memory_tools),
+            "tool_count": len(chosen) + len(memory_tools) + compact_plugin_count,
             "plugins": plugin_tokens, "memory": memory_tokens, "mcp": mcp_tokens,
             "total": prompt_tokens + tool_tokens + plugin_tokens + memory_tokens + mcp_tokens,
             "exact": tokens.exact()}

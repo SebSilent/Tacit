@@ -247,23 +247,53 @@ class BonsaiTest(unittest.TestCase):
         self.assertNotIn("bonsai", {p["name"] for p in profiles.list_profiles()})
         self.assertEqual(profiles.active_variant(), "")
 
-    def test_bonsai_profile_keeps_all_tools_and_a_tinier_prompt(self):
-        from backend import plugin_manager, profiles
-        from backend.ai import prompts
+    def test_bonsai_profile_costs_less_than_minimal_and_keeps_tools_callable(self):
+        from backend import agent, plugin_manager, profiles
 
         plugin_manager.enable("bonsai")
+        profiles.apply("bonsai")
         rows = {p["name"]: p for p in profiles.list_profiles()}
-        bonsai, minimal, default = rows["bonsai"], rows["minimal"], rows["default"]
-        # Every default tool stays; the saving is in the standing prompt only.
-        self.assertIsNone(bonsai["tools"])
-        self.assertEqual(bonsai["cost"]["tool_count"], default["cost"]["tool_count"])
-        self.assertEqual(bonsai["cost"]["tools"], default["cost"]["tools"])
-        self.assertGreater(bonsai["cost"]["plugins"], 0)
-        tiny = prompts.system_prompt(None, False, chat=False, variant="bonsai")
-        standard = prompts.system_prompt(None, False, chat=False)
-        self.assertLess(len(tiny), len(standard))
+        bonsai, minimal = rows["bonsai"], rows["minimal"]
+        # The whole standing cost is below Minimal's, prompt included.
+        self.assertLess(bonsai["cost"]["total"], minimal["cost"]["total"])
         self.assertLess(bonsai["cost"]["prompt"], minimal["cost"]["prompt"])
-        self.assertIn("action='design'", tiny)
+        # Advertised set is the compact core plus Bonsai.
+        self.assertEqual(bonsai["cost"]["tool_count"], len(profiles.CORE_TOOLS) + 1)
+        # Every default tool stays enabled and callable; only the advertisement
+        # is compact. `fetch` is enabled but not advertised.
+        full = agent.tools_for(False, 0)
+        advertised = profiles.bonsai_advertised(full)
+        full_names = {t["function"]["name"] for t in full}
+        adv_names = {t["function"]["name"] for t in advertised}
+        self.assertIn("bonsai", full_names)
+        self.assertIn("fetch", full_names)
+        self.assertIn("fetch", full_names - adv_names)
+        self.assertLess(len(advertised), len(full))
+        plugin_manager.disable("bonsai")
+
+    def test_bonsai_turn_advertises_compact_tools_on_the_wire(self):
+        from backend import agent, plugin_manager, profiles
+
+        plugin_manager.enable("bonsai")
+        profiles.apply("bonsai")
+        seen = {}
+        orig = agent.engine.stream_chat
+
+        def fake(msgs, **kwargs):
+            seen["tools"] = kwargs.get("tools")
+            return iter([{"type": "text", "delta": "ok"},
+                         {"type": "done", "model": None, "finish": "stop"}])
+
+        agent.engine.stream_chat = fake
+        try:
+            list(agent.run_turn([{"role": "user", "content": "hi"}],
+                                project=None, max_steps=2))
+        finally:
+            agent.engine.stream_chat = orig
+        names = {t["function"]["name"] for t in (seen.get("tools") or [])}
+        self.assertIn("bonsai", names)
+        self.assertIn("read_file", names)
+        self.assertNotIn("fetch", names)
         plugin_manager.disable("bonsai")
 
     def test_enabling_bonsai_via_the_api_activates_its_profile(self):

@@ -229,7 +229,7 @@ Plain JSON at `~/.tacit/prefs.json` (`backend/config.py:88`), written through
 | `reportMode` | `backend/config.py:603` | off by default. On, the standing prompt gains 317 characters, asked last, for the answer under a `## Report` heading, and the transcript folds everything above it away; a reply with no such heading is shown as working with the card stating that no report was written. Off, those characters are not in the prompt at all and the heading, if a model writes one anyway, is just a heading |
 | `allowVersionControl` | `backend/config.py:661` | absent means the agent may not run git |
 | `sudoEnabled` | `backend/sudo.py:341` | absent means no elevation; honoured only where `sudo` exists |
-| `disabledTools` | `backend/agent.py:1091-1101`, `backend/profiles.py:281` | tool names removed from the registry |
+| `disabledTools` | `backend/agent.py:1091-1101`, `backend/profiles.py:361` | tool names removed from the registry |
 | `archiveTool` | `backend/config.py:555` | the archive reader's switch; absent means on |
 | `projectRoots` | `backend/config.py:879` | folders the workspace picker offers |
 | `noContextFiles` | `backend/routers/api.py:868`, `:874` | stop reading `AGENTS.md` and friends |
@@ -249,7 +249,7 @@ silent.
 | `~/.tacit/secrets.json` | `backend/secrets.py:175`, read at `:192` | encrypted values, one per name; the sudo password is the only one today |
 | `~/.tacit/secret.key` | `backend/secrets.py:63` | the key the store is encrypted under, hex, written `0600` |
 | `~/.tacit/capabilities.json` | `backend/providers.py:195`, `:214` | the sandbox, memory and learning selections |
-| `~/.tacit/profiles.json` | `backend/profiles.py:124-125`, read at `:112-121` | your saved profiles and which is active |
+| `~/.tacit/profiles.json` | `backend/profiles.py:134-135`, read at `:122-131` | your saved profiles and which is active |
 | `~/.tacit/mcp.json` | `backend/mcp_registry.py:62`, read at `:51` | servers, allow and deny lists, MCP settings |
 | `~/.tacit/plugins.json` | `backend/plugin_manager.py:80`, read at `:67` | which plugins are enabled |
 | `~/.tacit/learning.json` | `backend/learning.py:63`, read at `:51`, bounded at 200 rows (`:38`) | proposals as artifacts |

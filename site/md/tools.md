@@ -39,7 +39,7 @@ you turn them on.
 Two different numbers describe how many tools you are paying for, and the difference is the gating
 above. The profile table publishes 20 for a default install, which is the registry minus the two
 memory schemas and the archive reader, each priced in its own bucket instead
-(`backend/profiles.py:148-165`, `:226-230`). A fresh install with no MCP server configured actually
+(`backend/profiles.py:158-175`, `:306-310`). A fresh install with no MCP server configured actually
 sees 16, because the four helpers are also removed at request time (`backend/agent.py:1118-1156`). The
 published figure counts what the profile owns; the runtime figure counts what the model is offered.
 
@@ -147,7 +147,7 @@ on the next start; running jobs are never pruned (`backend/extras.py:303-340`).
 
 `MUTATING` is `write_file`, `edit_file` and `run_shell` (`backend/agent.py:964-968`). The first use
 of any of them in a turn takes a snapshot of the workspace before it runs, and the result says so
-(`backend/agent.py:1061-1087`, `:3402-3407`). `run_shell` is in that set because a command can rewrite
+(`backend/agent.py:1061-1087`, `:3411-3416`). `run_shell` is in that set because a command can rewrite
 the tree, and the sandbox layer reports every file a command changed regardless of which tool ran it.
 
 Snapshots are not agent tools. The agent cannot save its own work or rewind it; the undo belongs to
@@ -158,7 +158,7 @@ the person using Tacit (`backend/agent.py:793-816`).
 The same call with the same arguments runs three times in a turn, and after that it is answered from
 cache instead (`backend/agent.py:983-1012`). Four blocked repeats in a row ends the turn early and
 spends the last round on the deliverable rather than counting down to the step cap
-(`backend/agent.py:3671-3681`).
+(`backend/agent.py:3680-3690`).
 
 `write_file` and `edit_file` are exempt from caching, because a repeated write may be a recovery and
 silently skipping a mutation the model asked for would make the harness lie about what it did to the

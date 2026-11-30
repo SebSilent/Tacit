@@ -162,9 +162,9 @@ sides: read, write, edit, shell, grep, list and glob.
 | **full** | 23 | tacit-micro | full, budgeted | off | `default` + the memory tools + budget |
 
 **Bonsai** is a conditional profile: it appears only while the Bonsai plugin is enabled, and enabling that
-plugin selects it automatically. It keeps every default tool but swaps in a tiny standing prompt, so its
-prompt cost is below Minimal's while its tool schemas match Default's. Disabling the plugin hides the
-profile and restores the standard prompt.
+plugin selects it automatically. Every default tool stays enabled and callable, but the wire advertises compact
+schemas for the core tools plus Bonsai under a tiny standing prompt, so its whole cost falls below Minimal's.
+Disabling the plugin hides the profile and restores the standard prompt.
 
 **The tool count moves with the memory mode,** because memory is a capability the profile selects rather
 than a plugin it enables: `explicit` is offered the propose tool only, `jit` and `full` also get the search
@@ -237,7 +237,7 @@ That column is what a token table cannot show.
 
 - **The delivery guarantee,** on by default, finishes a write the turn started and missed when it is about
   to end with nothing on disk, gives the salvage phase three rounds rather than one, and spends the last
-  minutes of wall budget landing it (`backend/config.py:660-675`, `backend/agent.py:1020-2840`): on, a failed
+  minutes of wall budget landing it (`backend/config.py:660-675`, `backend/agent.py:1020-2849`): on, a failed
   cell is still a graded artifact, and `TACIT_DELIVER_GUARANTEE=0` is the raw mode for interactive turns;
   autonomous and benchmark policies keep the guarantee on (`backend/policy.py`).
 - **The repeat guard** answers an identical call from cache after three runs and ends a turn after four
