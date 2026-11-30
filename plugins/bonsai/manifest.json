@@ -1,0 +1,9 @@
+{
+  "id": "bonsai",
+  "name": "Bonsai Low Context",
+  "description": "Design a multi-file task, then generate each planned file with a fresh standalone model brief. Synchronous, sequential, and without source read-back.",
+  "version": "1.0",
+  "permissions": ["model", "filesystem", "storage"],
+  "token_budget": 600,
+  "settings": []
+}
