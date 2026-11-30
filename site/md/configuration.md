@@ -15,6 +15,14 @@ Four settings are consulted in that order rather than stored as a plain constant
 | Turn worker shape | `TACIT_TURN_WORKER` | none | `backend/config.py:506-520` |
 | Delivery guarantee | `TACIT_DELIVER_GUARANTEE` | `deliverGuarantee` | `backend/config.py:660-675` |
 | Shell overlap | `TACIT_SHELL_OVERLAP` | `shellOverlap` | `backend/config.py:691-708` |
+| Execution policy | `TACIT_POLICY` | none (the caller chooses) | `backend/policy.py` |
+
+The execution policy is not a preference because it is not a personal taste: it names
+what the turn is for. `interactive` is a person at the keyboard and follows the delivery
+guarantee switch; `autonomous` is an unattended chain and forces completion;
+`benchmark` is graded after the process exits and forces the same machinery. An explicit
+choice from the caller outranks `TACIT_POLICY`, an autonomy chain implies `autonomous`,
+and an unrecognised value reads as `interactive` so a typo cannot stop a turn.
 
 The shell overlap case is the one the interface has to show, because a pinned environment variable
 makes the switch in **Skills & Tools** do nothing. `backend/config.py:548-555` exists to answer that
@@ -83,7 +91,7 @@ terminal one.
 
 `TACIT_WORKER_MAX_S` is the worker's own hard ceiling, the backstop for a turn that has lost its
 parent entirely; a watchdog reports and exits the worker when it is reached
-(`backend/turn_worker.py:408-435`). `TACIT_DISABLE_JOB_OBJECTS=1` forces Windows job-object
+(`backend/turn_worker.py:412-439`). `TACIT_DISABLE_JOB_OBJECTS=1` forces Windows job-object
 assignment to fail, an escape hatch in the same shape as `TACIT_TURN_WORKER`: it exists so the
 conformance suite can measure what the shell supervisor reports when containment is unavailable,
 instead of only testing the happy path (`backend/proctools.py:118-130`).

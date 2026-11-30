@@ -146,7 +146,8 @@ class RunManifest:
 
     def __init__(self, *, session: str, model: str, project: str = "",
                  kind: str = "interactive", profile: str = "", reasoning: str = "",
-                 prompt_text: str = "", max_steps=None, context_mode: str = ""):
+                 prompt_text: str = "", max_steps=None, context_mode: str = "",
+                 policy: str = "interactive"):
         self.id = uuid.uuid4().hex[:12]
         self._pending: dict = {}
         self._totals = {"input": 0, "output": 0, "total": 0,
@@ -168,6 +169,7 @@ class RunManifest:
             "id": self.id,
             "kind": kind,
             "context_mode": str(context_mode or ""),
+            "execution_policy": str(policy or "interactive"),
             "session": str(session or ""),
             "started": round(time.time(), 3),
             "tacit_version": version,

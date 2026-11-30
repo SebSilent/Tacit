@@ -1116,11 +1116,16 @@ class TestDeliverGuaranteeSetting(Isolated):
         """Off means no salvage, no verify, no mid-turn demand."""
         import inspect
         from backend import agent as agent_mod
+        from backend import policy as policy_mod
         source = inspect.getsource(agent_mod.run_turn)
         config.save_prefs({"deliverGuarantee": False})
-        # The loop reads the switch once per turn; the guarantee paths are gated on it.
-        self.assertIn("config.deliver_guarantee()", source)
+        # The loop resolves the execution policy once per turn (P3.1) and gates
+        # every guarantee path on that answer. For an interactive turn the
+        # answer is this switch, unchanged; the autonomous and benchmark
+        # policies force it in backend/policy.py.
+        self.assertIn("policy_mod.deliver(", source)
         self.assertIn("guarantee and", source)
+        self.assertFalse(policy_mod.deliver(policy_mod.INTERACTIVE))
 
     def test_the_router_round_trips(self):
         import asyncio

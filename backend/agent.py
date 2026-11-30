@@ -14,7 +14,7 @@ import threading
 from pathlib import Path
 
 from . import (archive, audit, budget as budget_mod, config, extras, guidance, mcp_registry, memory_modes,
-               memory_store, metrics, model_settings, plugin_manager, sandbox,
+               memory_store, metrics, model_settings, plugin_manager, policy as policy_mod, sandbox,
                skills, store, sudo, thinking)
 from . import tokens as token_mod
 from .ai import engine, prompts
@@ -2731,12 +2731,18 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
              depth: int = 0, nested: bool = False, chat: bool = False,
              stop=None, steer=None, reasoning=None, trace: list | None = None,
              session: str = "", has_instructions: bool = False, deadline: float | None = None,
-             work=None):
+             work=None, policy: str | None = None):
     """`work` is the caller's WorkBudget (backend/budget.py): a nested run
     derives its slice from it, shares its deadline, cancellation and token
     pool, and everything it spends is charged to the caller. A turn driven
     from the server, the terminal or headless passes nothing and carries the
-    default allowances - unbounded except by its own step and context caps."""
+    default allowances - unbounded except by its own step and context caps.
+
+    `policy` is backend/policy.py: which of interactive, autonomous or
+    benchmark this turn is. The delivery guarantee is the one behaviour it
+    decides here; autonomous and benchmark force it on, interactive follows
+    the person's switch."""
+    mode = policy_mod.active(policy)
     work = work or budget_mod.WorkBudget()
     # The budget caps the model rounds BEFORE the loop starts: a nested worker
     # cannot be granted more calls than its slice carries.
@@ -2793,7 +2799,7 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
     failures_warned = False
     # Only what this turn actually did: the basenames that landed, and the paths whose own write
     # attempt did not. Neither is inferred from the wording of the task, which is the whole point.
-    guarantee = config.deliver_guarantee()
+    guarantee = policy_mod.deliver(mode)
     written: set = set()
     pending: list = []
     # Verification evidence, not a boolean: every successful shell run records
@@ -3051,7 +3057,7 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
                     break
             if not closing:
                 return
-        if unfinished and config.deliver_guarantee():
+        if unfinished and guarantee:
             names = list(unfinished)
             # Landing the file does not end the phase. It ends when the file has landed AND
             # something has been run inside it - otherwise a syntactically broken deliverable

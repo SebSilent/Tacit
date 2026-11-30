@@ -22,7 +22,7 @@ The router list is complete and short because a router is a thin HTTP surface. T
 exposes lives in the module it calls. The evidence layer is what makes a claim about a run checkable
 afterwards: the ledger records every action as it happens, and a run manifest collects one evaluated
 run's requests, tools, mutations, costs and terminal status into one inspectable JSON artifact
-(`backend/manifest.py:139-155`; see [testing and benchmarks](testing-and-benchmarks.md)).
+(`backend/manifest.py:139-156`; see [testing and benchmarks](testing-and-benchmarks.md)).
 
 ## A session id is the anchor
 
@@ -60,16 +60,16 @@ The lifecycle is three steps (`backend/turn_worker.py:9-21`):
    and nothing secret anywhere in the environment it did not already have.
 2. The worker runs the same `agent.run_turn` the in-process path ran, and streams events to the
    parent as JSON lines on stdout. The parent tracks the terminal `done` event: a clean exit without
-   one is an error, not a silently successful turn (`backend/turn_worker.py:240-280`).
+   one is an error, not a silently successful turn (`backend/turn_worker.py:244-284`).
 3. Stop is two-stage. The parent first sends `{"cancel": true}` on stdin, so the worker stops between
    events, closes its model stream, kills its own shell trees and exits with the partial transcript
    preserved. If it has not exited within the grace period the parent kills the process tree outright,
-   `taskkill /T /F` on Windows, `killpg` on POSIX (`backend/turn_worker.py:322-382`).
+   `taskkill /T /F` on Windows, `killpg` on POSIX (`backend/turn_worker.py:326-386`).
 
 The worker also bounds itself when no cancel can reach it: a watchdog exits it after `WORKER_MAX_S`
 (an infrastructure failure, reported before exit), and EOF on the control pipe without a cancel means
 the parent is gone, which starts the cooperative wind-down with a hard exit after a short grace
-(`backend/turn_worker.py:408-453`). On POSIX the worker runs in its own session, so this is what keeps
+(`backend/turn_worker.py:412-457`). On POSIX the worker runs in its own session, so this is what keeps
 a dead parent from leaving a live worker behind.
 
 `TACIT_TURN_WORKER=thread` restores the in-process path. It exists for the tests that fake the model
@@ -104,7 +104,7 @@ other's registrations, and a shell row carries the process's birth identity (cre
 Windows, `/proc` start time on Linux): a persisted pid is only killed after that identity proves it
 is still the process that was registered, never on a reused pid (`backend/proctools.py:295-320`,
 `:581-628`). When a worker dies, the parent settles the shell groups and containers it registered
-(`backend/turn_worker.py:212-237`, `backend/proctools.py:746-788`).
+(`backend/turn_worker.py:216-241`, `backend/proctools.py:746-788`).
 
 ## Blocking code does not run on the event loop
 

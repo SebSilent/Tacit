@@ -149,7 +149,8 @@ class TurnWorker:
 
     def start(self, *, project: str | None, ref: str | None, chat: bool,
               session: str, has_instructions: bool, reasoning: str | None,
-              max_steps: int | None, messages: list[dict], trace: list) -> bool:
+              max_steps: int | None, messages: list[dict], trace: list,
+              policy: str = "") -> bool:
         """Spawn the agent turn's worker process. False when the mode is not
         process, or the worker could not be started."""
         if worker_mode() != "process":
@@ -164,6 +165,9 @@ class TurnWorker:
             "--instructions", "1" if has_instructions else "0",
             "--reasoning", reasoning or "",
             "--max-steps", str(max_steps or 0),
+            # P3.1: the policy is fixed by the parent before the spawn, so the
+            # prompt and the delivery gates inside the worker cannot disagree.
+            "--policy", policy or "",
         ]
         if not self._spawn_proc(proctools.ROLE_WORKER, argv, session):
             return False
@@ -472,6 +476,7 @@ def _run_worker(argv: list[str]) -> int:
     has_instructions = arg("--instructions") == "1"
     reasoning = arg("--reasoning") or None
     max_steps = int(arg("--max-steps", "0") or 0) or None
+    policy = arg("--policy") or None
 
     config.ensure_home()
     config.load_env()
@@ -532,7 +537,7 @@ def _run_worker(argv: list[str]) -> int:
                                  has_instructions=has_instructions,
                                  stop=stop, steer=steer,
                                  reasoning=config.reasoning_for(reasoning) if reasoning else None,
-                                 max_steps=max_steps, trace=trace):
+                                 max_steps=max_steps, trace=trace, policy=policy):
             # No accounting here. The parent owns the usage meter, the tool
             # counter and the metrics for both paths, doing it in the worker
             # too would bill every turn twice. The worker's only job is to

@@ -1,4 +1,5 @@
 from .. import config
+from .. import policy as _policy_mod
 
 _VCS_OFF = """- Version control is a human action here. Do not run version-control commands; the workspace
   provides a panel for them."""
@@ -178,7 +179,12 @@ SUMMARISED = ("[Compacted history of earlier work, reference only. This is a rec
 
 def system_prompt(project: str | None = None, readonly: bool = False,
                   subagent: bool = False, chat: bool = False,
-                  session: str = "") -> str:
+                  session: str = "", policy: str | None = None,
+                  autonomy: bool = False) -> str:
+    # The execution policy (backend/policy.py) is resolved once, here, so the
+    # prompt and the turn mechanics cannot disagree about which mode this is.
+    # Interactive adds nothing: its figures and personality stay what they were.
+    mode = _policy_mod.active(policy, autonomy=autonomy) if not subagent else ""
     # The version-control rule tracks the setting, so the prompt never claims
     # something the shell guard would refuse, or vice versa.
     vcs = _VCS_ON if config.allow_vcs() else _VCS_OFF
@@ -221,6 +227,13 @@ def system_prompt(project: str | None = None, readonly: bool = False,
         note = _sandbox.prompt_note()
         if note:
             parts.append(note)
+    # The policy line is the only prompt difference between a person at the
+    # keyboard and an unattended turn. Benchmark keeps the interactive prompt
+    # byte for byte; its grader pressure is the existing delivery machinery.
+    if not chat and not subagent:
+        directive = _policy_mod.directive(mode)
+        if directive:
+            parts.append(directive)
     if not chat:
         from .. import skills as _skills
         listing = _skills.index()

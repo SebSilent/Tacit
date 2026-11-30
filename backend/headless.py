@@ -150,7 +150,8 @@ def run(instruction: str, workdir: str, ref: str, *, max_steps: int | None = Non
     # twice would let headless disagree with the request that is actually going out.
     sent = thinking.send(config.resolve_model(ref) or {}, effort)
     messages = [{"role": "system",
-                 "content": prompts.system_prompt(workdir, False, chat=False)}]
+                 "content": prompts.system_prompt(workdir, False, chat=False,
+                                                  policy="benchmark")}]
     instructions = project_context.block(workdir)
     if instructions.get("text"):
         messages.append({"role": "system", "content": instructions["text"]})
@@ -175,6 +176,7 @@ def run(instruction: str, workdir: str, ref: str, *, max_steps: int | None = Non
     man = manifest.RunManifest(session=rec["id"], model=ref, project=workdir,
                                kind="benchmark", profile=profile or "", reasoning=level,
                                prompt_text=messages[0]["content"], max_steps=max_steps,
+                               policy="benchmark",
                                context_mode=("small" if config.small_context_mode(
                                    int((config.resolve_model(ref) or {})
                                        .get("contextWindow") or 0))
@@ -198,7 +200,8 @@ def run(instruction: str, workdir: str, ref: str, *, max_steps: int | None = Non
                                  session=rec["id"],
                                  has_instructions=bool(instructions.get("text")),
                                  reasoning=effort,
-                                 max_steps=max_steps, trace=trace, deadline=deadline):
+                                 max_steps=max_steps, trace=trace, deadline=deadline,
+                                 policy="benchmark"):
             kind = ev.get("type")
             man.event(ev)
             if kind == "usage":

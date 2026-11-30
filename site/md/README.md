@@ -232,9 +232,9 @@ That column is what a token table cannot show.
 
 - **The delivery guarantee,** on by default, finishes a write the turn started and missed when it is about
   to end with nothing on disk, gives the salvage phase three rounds rather than one, and spends the last
-  minutes of wall budget landing it (`backend/config.py:660-675`, `backend/agent.py:1020-2834`): on, a failed
-  cell is still a graded artifact, and `TACIT_DELIVER_GUARANTEE=0` is the raw mode where the turn ends when
-  the agent ends it.
+  minutes of wall budget landing it (`backend/config.py:660-675`, `backend/agent.py:1020-2840`): on, a failed
+  cell is still a graded artifact, and `TACIT_DELIVER_GUARANTEE=0` is the raw mode for interactive turns;
+  autonomous and benchmark policies keep the guarantee on (`backend/policy.py`).
 - **The repeat guard** answers an identical call from cache after three runs and ends a turn after four
   blocked repeats (`backend/agent.py:1004-1010`), because one cell spent 26 of its 29 shell calls on refused
   repeats and ended with nothing written.

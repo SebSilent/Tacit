@@ -39,8 +39,8 @@ import time
 import uuid
 
 from . import (agent, assistant, audit, config, extras, manifest, mcp_registry,
-               memory_modes, memory_store, metrics, plugin_manager, project_context,
-               session_state, store, turn_bus, turn_worker)
+               memory_modes, memory_store, metrics, plugin_manager, policy as policy_mod,
+               project_context, session_state, store, turn_bus, turn_worker)
 from . import tokens as token_mod
 from .ai import prompts
 
@@ -679,7 +679,7 @@ def _title(text: str) -> str:
 # ── the turn's driver: the thread that owns a running turn ─────────────────
 def _drive_turn(sid: str, rec: dict, messages: list[dict], *, project, ref, chat: bool,
                 has_instructions: bool, reasoning, trace: list, run: dict,
-                bus: "turn_bus.TurnBus") -> None:
+                bus: "turn_bus.TurnBus", policy: str = "") -> None:
     """Consume one turn's worker events, account for them, publish them.
 
     This thread belongs to the runtime, not to the socket that asked for the
@@ -724,6 +724,7 @@ def _drive_turn(sid: str, rec: dict, messages: list[dict], *, project, ref, chat
         man = manifest.RunManifest(
             session=sid, model=ref or "", project=project or "", kind="interactive",
             prompt_text=str((messages[0].get("content") if messages else "") or ""),
+            policy=policy,
             context_mode=("small" if config.small_context_mode(
                 int((config.resolve_model(ref) or {}).get("contextWindow") or 0))
             else "standard"))
@@ -752,7 +753,7 @@ def _drive_turn(sid: str, rec: dict, messages: list[dict], *, project, ref, chat
                   agent.run_turn(messages, project=project, ref=ref, chat=chat,
                                  session=sid, has_instructions=has_instructions,
                                  stop=stop, steer=steer_q, reasoning=reasoning,
-                                 trace=trace))
+                                 trace=trace, policy=policy))
         for ev in stream:
             kind = ev.get("type")
             if man is not None:
@@ -1172,9 +1173,17 @@ def start_turn(sid: str, rec: dict, text: str, images=None,
         if disk.get("mode"):
             rec["mode"] = disk["mode"]
         chat = (rec.get("mode") or "agent") == "chat"
+        # P3.1: the policy is fixed for the whole turn, from the same record the
+        # prompt and the worker read. An autonomy chain is an unattended turn,
+        # so it does not inherit the person's delivery switch; an ordinary turn
+        # does, which is why interactive is the default here rather than a
+        # second special case.
+        turn_policy = policy_mod.active(
+            autonomy=bool((assistant.autonomy_of(rec) or {}).get("enabled")))
         messages = [{"role": "system",
                      "content": prompts.system_prompt(rec.get("project"), False, chat=chat,
-                                                      session=rec.get("id") or "")}]
+                                                      session=rec.get("id") or "",
+                                                      policy=turn_policy)}]
         # The project's own instructions go in the standing prefix, before the
         # transcript: they depend only on the folder, so putting them here keeps
         # the cached prefix stable across turns instead of invalidating it.
@@ -1273,7 +1282,8 @@ def start_turn(sid: str, rec: dict, text: str, images=None,
         use_process = worker.start(
             project=project, ref=ref, chat=chat, session=sid,
             has_instructions=bool(instructions.get("text")),
-            reasoning=reasoning, max_steps=None, messages=messages, trace=trace)
+            reasoning=reasoning, max_steps=None, messages=messages, trace=trace,
+            policy=turn_policy)
         run["worker"] = worker if use_process else None
     except Exception as exc:  # noqa: BLE001
         # The turn never got its driver: the bus, the busy mark and the run
@@ -1287,7 +1297,8 @@ def start_turn(sid: str, rec: dict, text: str, images=None,
     t = _spawn(_drive_turn, (sid, rec, messages),
                {"project": project, "ref": ref, "chat": chat,
                 "has_instructions": bool(instructions.get("text")),
-                "reasoning": reasoning, "trace": trace, "run": run, "bus": bus})
+                "reasoning": reasoning, "trace": trace, "run": run, "bus": bus,
+                "policy": turn_policy})
     run["thread"] = t
     return {"ok": True, "sid": sid}
 

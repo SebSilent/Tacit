@@ -20,7 +20,7 @@ runner, and Tacit installs neither (`README.md:309-310`).
 |---|---|
 | `backend/` | the server, the agent loop, and every policy decision |
 | `backend/routers/` | thin HTTP and WebSocket surfaces, one per domain (`backend/main.py:14`) |
-| `backend/ai/` | provider transports and the prompt segments (`backend/ai/prompts.py:9-62`) |
+| `backend/ai/` | provider transports and the prompt segments (`backend/ai/prompts.py:10-63`) |
 | `backend/plugins/` | bundled plugins, one file each |
 | `static/` | the frontend, served as-is from `config.STATIC_DIR` (`backend/config.py:81`, `backend/main.py:196`) |
 | `tests/` | the suite, plus `tests/helpers.py` and `tests/fake_mcp_server.py` |
@@ -92,7 +92,7 @@ writer, and a session switch, a reconnect or any idle report clears it, so it ca
 turn is using; `openCard` is the record that does (`static/app.js:53`). Adopting "the last assistant bubble"
 instead put a new turn's deltas inside the previous answer, and only a reload drew it correctly, because
 the stored rows were never the problem. The ordering that makes it happen is in the runtime: the session is
-marked busy (`backend/session_runtime.py:1086-1107`) before the prompt is published (`:1142-1159`), so a view that arms
+marked busy (`backend/session_runtime.py:1087-1108`) before the prompt is published (`:1143-1160`), so a view that arms
 itself on the busy signal is holding the turn that just ended. `tests/test_transcript_card_flow.py` pins
 the structure, for the same reason the listener rule does.
 

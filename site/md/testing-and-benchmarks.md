@@ -136,19 +136,19 @@ dirty flag where a checkout exists), hashes of the configuration and the standin
 provider, endpoint class and reasoning effort, every model call's normalized usage (nested sub-agent
 calls charged to the parent), every tool call with its argument hash, duration, outcome and a bounded
 result excerpt, file mutations with before/after content hashes, compactions, delegations, steering,
-cancellation, and the terminal status (`backend/manifest.py:1-23`, `:139-275`).
+cancellation, and the terminal status (`backend/manifest.py:1-23`, `:139-277`).
 
 Secrets never land in a manifest: arguments pass the audit ledger's masker, free text is additionally
 redacted against the registry's actual key values, and configuration and prompts are recorded as
-hashes, never content (`backend/manifest.py:106-131`, `:278-308`). Usage goes through
+hashes, never content (`backend/manifest.py:106-131`, `:280-310`). Usage goes through
 `metrics.normalize_usage`, the one parser the live meter and the headless runner already share, so a
 manifest and a benchmark row cannot disagree about what a token is (`backend/metrics.py:42-69`).
 
 Interactive recording is opt-in with `TACIT_MANIFEST=on` (`backend/config.py:562-570`); the turn
 driver feeds the same event stream it already consumes, in both worker modes
-(`backend/session_runtime.py:722-731`). A headless benchmark run always records, whatever the
+(`backend/session_runtime.py:722-732`). A headless benchmark run always records, whatever the
 interactive setting says, because a comparison without manifests is exactly the unverifiable claim
-the manifest exists to prevent (`backend/headless.py:169-182`).
+the manifest exists to prevent (`backend/headless.py:170-184`).
 
 ### The scripted provider
 
@@ -238,10 +238,10 @@ order, and only the sentence says which; a turn that wrote nothing and attempted
 nudge and the closing summary, and the nudge names no file. The salvage phase gets three rounds rather than
 one, because writing the file is step one and the model then needs to run it and fix what the run shows; it
 is bounded, because an unbounded "one more chance" is how a turn becomes two turns
-(`backend/agent.py:1020-2834`).
+(`backend/agent.py:1020-2840`).
 
 **The repeat guard** runs an identical call three times and answers from cache afterwards, and four
-blocked repeats in a row ends the turn early (`backend/agent.py:989-998`, `:3624-3675`). It exists
+blocked repeats in a row ends the turn early (`backend/agent.py:989-998`, `:3630-3681`). It exists
 because one cell spent 26 of its 29 shell calls on refused repeats and ended with nothing written
 (`backend/agent.py:976-1007`, `:989-1007`).
 
@@ -249,10 +249,10 @@ because one cell spent 26 of its 29 shell calls on refused repeats and ended wit
 canonical argument hash covering every character, so two long calls that differ only in their tail stay
 distinct (`backend/agent.py:1300-1309`). A mutation clears the repeat cache while keeping the
 mutating call's own entry, so an identical read after a write executes again instead of quoting the
-bytes it replaced (`backend/agent.py:3463-3492`). What counts as verification is structural: a run
+bytes it replaced (`backend/agent.py:3469-3498`). What counts as verification is structural: a run
 verifies only when it followed this turn's most recent successful write,
 its exit comes from the structured result rather than the text, and it did not fail
-(`backend/agent.py:2753-2776`), and the run and write are ordered by a logical sequence because a
+(`backend/agent.py:2759-2782`), and the run and write are ordered by a logical sequence because a
 fast turn's write and run can land on the same clock tick. A failing check earns the bounded verify
 rounds; a pass ends the phase the moment it lands.
 
@@ -261,7 +261,7 @@ deadline's last minute (`backend/agent.py:999-1008`, the severed-call check in t
 wall of consecutive failures warns once after six and stops the turn past twelve
 (`backend/agent.py:992-998`). Salvage extraction refuses to pair fenced blocks with files when the
 counts disagree (`backend/agent.py:1299-1303`), and an extracted write is recorded as a synthetic
-tool call so the replayed history stays provider-valid (`backend/agent.py:2806-2870`): a bare tool
+tool call so the replayed history stays provider-valid (`backend/agent.py:2812-2876`): a bare tool
 message after a plain assistant used to be rejected by the provider's own shape check.
 
 **The uncapped retry** re-asks a round that our own output ceiling destroyed, so the model's thinking is

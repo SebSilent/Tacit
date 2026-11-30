@@ -183,7 +183,7 @@ person so. The missing piece was never the capability, it was the sentence. A no
 complaint in the output are both required before one is written (`backend/sudo.py:306`), so `grep sudo
 backend/` succeeding does not get told about a password nobody asked for.
 
-The prompt says elevation is armed only while it is (`backend/ai/prompts.py:27`), names the three shapes
+The prompt says elevation is armed only while it is (`backend/ai/prompts.py:28`), names the three shapes
 that get nothing, and tells the model to read the note rather than probe: a failed command whose note says
 the switch is ON was refused by sudo, not left without a password. A model that was never given the
 capability is not told the password exists at all.
@@ -218,7 +218,7 @@ append-only, and nothing in it is ever edited or removed (`backend/audit.py:116-
 ## Snapshots
 
 The undo half of the same promise. Before the first `write_file`, `edit_file` or `run_shell` of a turn,
-the server checkpoints the workspace (`backend/agent.py:964-968`, `:1061-1087`, `:3396-3401`), one
+the server checkpoints the workspace (`backend/agent.py:964-968`, `:1061-1087`, `:3402-3407`), one
 capture per turn rather than per step, and the result says a snapshot was taken.
 
 A snapshot copies the project tree into `~/.tacit/checkpoints/<stamp>-<id>` (`backend/extras.py:425-450`,

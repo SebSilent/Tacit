@@ -31,6 +31,12 @@ Five of the optional systems default to off, and the code is the source of truth
 
 Cost and containment are separate switches. Turning plugins on does not turn learning on, and a profile that moves the sandbox does not touch either.
 
+## Execution policies
+
+Three policies decide what a turn is allowed to force, and only one of them is a preference. An **interactive** turn follows the delivery guarantee switch, because the person can finish or redirect the work themselves. An **autonomous** turn, one launched by the Assistant's loop with nobody watching, forces the completion contract: the deliverable, the change, or a stated blocker, backed by evidence. A **benchmark** turn is graded after the process exits, so it forces the same machinery regardless of the switch. The resolved policy travels with the turn into its worker and is written into the run manifest, so an artifact names the policy it was produced under.
+
+The autonomous prompt is the only one that differs from the interactive prompt; interactive and benchmark are byte for byte the standing prompt, and new benchmark wording has to earn its place through an ablation before it ships.
+
 ## General
 
 The profile selector is here, not on a tab of its own. It shows each profile's measured starting cost against your live configuration, and applying one writes the tools, sandbox, memory and learning choices it carries. "Save current as a profile" takes what you have configured and names it.
