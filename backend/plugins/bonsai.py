@@ -24,6 +24,17 @@ from pathlib import PurePosixPath
 from backend import agent, config
 from backend.ai import engine
 
+PLUGIN = {
+    "id": "bonsai",
+    "name": "Bonsai Low Context",
+    "description": "Design a multi-file task, then generate each planned file with a fresh "
+                   "standalone model brief. Synchronous, sequential, and without source read-back.",
+    "version": "1.0",
+    "permissions": ["model", "filesystem", "storage"],
+    "token_budget": 600,
+    "settings": [],
+}
+
 MAX_BRIEF_CHARS = 12000
 MAX_FILES = 64
 # Bonsai's local plain mode decodes slowly by design. A long source file is

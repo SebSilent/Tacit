@@ -8,14 +8,11 @@ The response is written and its content is not returned to the parent or read
 back; the parent receives only path, size, progress and the next planned path.
 """
 
-import hashlib
 import importlib.util
-import io
 import json
 import sys
 import tempfile
 import unittest
-import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -27,7 +24,7 @@ from tests.helpers import state_paths  # noqa: E402
 
 def load_plugin():
     spec = importlib.util.spec_from_file_location(
-        "tacit_test_bonsai", ROOT / "plugins" / "bonsai" / "plugin.py")
+        "tacit_test_bonsai", ROOT / "backend" / "plugins" / "bonsai.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -216,18 +213,17 @@ class BonsaiTest(unittest.TestCase):
         self.assertEqual(state["files"][0]["status"], "pending")
 
 
-def test_the_source_tree_installs_and_dispatches_as_a_user_plugin(self):
-        # This is the real distribution path, not just an import from plugins/:
-        # archive -> disabled discovery -> explicit enable -> schema dispatch.
+def test_bonsai_is_bundled_and_enabled_on_request(self):
+        # No archive or manual install: the source ships with Tacit and appears
+        # in discovery immediately, while the enabled-by-choice rule stays.
         from backend import plugin_manager
 
-        out = io.BytesIO()
-        with zipfile.ZipFile(out, "w") as z:
-            for name in ("manifest.json", "plugin.py"):
-                z.writestr(f"bonsai/{name}", (ROOT / "plugins" / "bonsai" / name).read_bytes())
-        installed = plugin_manager.install_archive("plugin.zip", out.getvalue())
-        self.assertTrue(installed["ok"], installed)
-        self.assertFalse(installed["enabled"])
+        row = plugin_manager.get("bonsai")
+        self.assertIsNotNone(row)
+        self.assertEqual(row["source"], "bundled")
+        self.assertFalse(row["enabled"])
+        self.assertNotIn("bonsai", [t["function"]["name"]
+                                   for t in plugin_manager.collect_tools()])
         self.assertTrue(plugin_manager.enable("bonsai")["ok"])
         self.assertIn("bonsai", [t["function"]["name"]
                                 for t in plugin_manager.collect_tools()])
