@@ -565,7 +565,7 @@ def compacting_notice(bus, sid: str):
     return notice
 
 
-def compact_now(rec: dict, *, force: bool = False, notice=None) -> dict | None:
+def compact_now(rec: dict, *, force: bool = False, notice=None, stop=None) -> dict | None:
     """Compact the stored record and account for it, in one place.
 
     Two callers need exactly this: the turn start, and the interface's forced
@@ -579,8 +579,15 @@ def compact_now(rec: dict, *, force: bool = False, notice=None) -> dict | None:
     call and the caller waits on it. Nothing ever set that flag before, so the
     interface's "compacting…" pulse could not fire and a turn that paused for
     seconds to write a handover note read as a turn that had hung.
+
+    ``stop`` is the new turn's cancellation event. A person who cancels at the
+    start must not wait out a summariser call nobody wants any more: the fold
+    is skipped and the record is left intact, instead of spending the note's
+    tokens on a turn that never runs.
     """
     if not force and not agent.should_compact(rec):
+        return None
+    if stop is not None and stop.is_set():
         return None
     ref = rec.get("model") or None
     u = rec.setdefault("usage", {})
@@ -588,7 +595,7 @@ def compact_now(rec: dict, *, force: bool = False, notice=None) -> dict | None:
     if notice:
         notice(True)
     try:
-        info = agent.compact_history(rec, ref=ref, force=force)
+        info = agent.compact_history(rec, ref=ref, force=force, stop=stop)
     finally:
         u["compacting"] = False
         if notice:
@@ -1115,7 +1122,8 @@ def start_turn(sid: str, rec: dict, text: str, images=None,
         if not rec.get("model"):
             rec["model"] = config.registry().get("default") or ""
             ref = rec["model"] or None
-        info = compact_now(rec, notice=compacting_notice(bus, sid))
+        info = compact_now(rec, notice=compacting_notice(bus, sid),
+                          stop=run["stop"])
         if info and info.get("compacted"):
             # Before the record is written, so a session that is reloaded
             # mid-compaction does not come back showing the old fill.

@@ -1186,23 +1186,30 @@ def _size(msg: dict) -> int:
 
 
 def _pinned(messages: list[dict]) -> list[dict]:
-    """The leading prefix that must survive elision: standing prompt, then task.
+    """The leading prefix that must survive elision: standing prompt, task, summaries.
 
     Pinning only ``messages[0]`` is what lost a sub-agent its instructions. For a
     sub-agent [0] is the system prompt and [1] is the task, so elision kept the
     persona and dropped the question; the report that came back said in terms
     that it no longer knew what it had been asked. A compaction summary lands in
     the same prefix and is kept for the same reason: it is the only surviving
-    record of the work the elision just removed.
+    record of the work the elision just removed, and the layout that results from
+    a fold is ``[standing rows, first user row, summary rows, tail]``, so the
+    pin has to reach past the first user row to hold the summary. An ordinary
+    post-task system row is still a tail member; only fold notes are pinned.
     """
-    out, seen_user = [], False
-    for m in messages:
+    out: list = []
+    seen_user = False
+    i = 0
+    for i, m in enumerate(messages):
         role = m.get("role")
-        if role == "system" and not seen_user:
-            out.append(m)
-        elif role == "user" and not seen_user:
+        if role == "user" and not seen_user:
             out.append(m)
             seen_user = True
+        elif role == "system" and (not seen_user
+                                   or str(m.get("content") or "").startswith(
+                                       prompts.SUMMARISED)):
+            out.append(m)
         else:
             break
     return out
@@ -1714,7 +1721,12 @@ def _chunk_digest(transcript: str, cap: int) -> list[str]:
     return parts
 
 
-def _summarise_region(digest: str, ref: str | None = None) -> tuple[str, str]:
+class _CompactionCancelled(RuntimeError):
+    """Startup compaction aborted before paying a model call."""
+
+
+def _summarise_region(digest: str, ref: str | None = None,
+                      stop=None) -> tuple[str, str]:
     """Summarise a folded region: one call when it fits, in parts when not.
 
     A digest wider than one call used to be sliced to its newest end, and
@@ -1724,7 +1736,13 @@ def _summarise_region(digest: str, ref: str | None = None) -> tuple[str, str]:
     fallback instead of its note, and the merge still runs if any part
     answered; when every part failed the fallbacks are returned as they are,
     since another model call would fail the same way.
+
+    ``stop`` is a turn's cancellation event: a cancelled turn skips the fold
+    instead of waiting out a summariser call nobody wants, and the record is
+    left untouched rather than half-folded.
     """
+    if stop is not None and stop.is_set():
+        raise _CompactionCancelled("compaction cancelled")
     cap = config.SUMMARY_INPUT_MAX_CHARS
     parts = _chunk_digest(digest, cap)
     if len(parts) > _SUMMARY_PARTS_MAX:
@@ -1800,7 +1818,8 @@ def _stored_pin(msgs: list[dict]) -> int:
     return n
 
 
-def compact_history(rec: dict, ref: str | None = None, force: bool = False) -> dict | None:
+def compact_history(rec: dict, ref: str | None = None, force: bool = False,
+                    stop=None) -> dict | None:
     msgs = rec.get("messages") or []
     if not force and not should_compact(rec):
         return None
@@ -1850,7 +1869,8 @@ def compact_history(rec: dict, ref: str | None = None, force: bool = False) -> d
         return {"compacted": 0, "kept": len(tail), "chars_before": before,
                 "chars_after": _chars(pruned), "pruned_chars": reclaimed,
                 "archived": archived, "pruned_only": True, "error": ""}
-    summary, err = _summarise_region("\n\n".join(_digest_row(m) for m in old), ref)
+    summary, err = _summarise_region("\n\n".join(_digest_row(m) for m in old), ref,
+                                     stop=stop)
     rec["messages"] = (list(msgs[:pin])
                        + [{"role": "summary", "content": summary}] + tail)
     return {"compacted": len(old), "kept": len(tail), "chars_before": before,

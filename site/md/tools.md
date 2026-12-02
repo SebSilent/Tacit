@@ -53,9 +53,9 @@ published figure counts what the profile owns; the runtime figure counts what th
 `mcp_activate_tools` and `memory_add` (`backend/agent.py:818-826`). `evidence` keeps its read actions
 but refuses `add`; `browser` keeps `open`, `text` and `links`, but refuses the mutating `click`,
 `type`, `screenshot` and `close` actions (`backend/agent.py:831-857`). Hiding a schema does not stop a
-call, so `readonly_guard` runs again at dispatch (`backend/agent.py:934-2184`). Every caller also
+call, so `readonly_guard` runs again at dispatch (`backend/agent.py:934-2204`). Every caller also
 gets an `allowed_tools` set built from the exact schemas offered for that turn, and dispatch refuses
-any other name, including every tool in chat (`backend/agent.py:2694-2713`, `:2180-2208`).
+any other name, including every tool in chat (`backend/agent.py:2714-2733`, `:2200-2228`).
 
 **3. The MCP helpers appear only when a server is configured.** With nothing in `mcp.json` the four
 helpers are four dead ends that cost tokens and invite calls that can only fail
@@ -70,7 +70,7 @@ injects what you approved and retrieves nothing, so the tool could only ever ans
 **5. The archive reader follows its own switch.** `session_archive` is removed when the archive
 switch is off (`backend/agent.py:1124-1128`), and the same gate is enforced again at dispatch, because
 a model that remembers the name from an earlier turn can still emit it and a refusal it can read is
-the honest answer (`backend/agent.py:2227-2230`). The switch lives in Settings > Tools and its
+the honest answer (`backend/agent.py:2247-2250`). The switch lives in Settings > Tools and its
 default is on: a fold the model cannot read back is the loss the person feels, and the reader is
 what makes a fold a reorganisation instead of a deletion (`backend/config.py:617-634`). It shipped
 off and paid nothing for it, which was the problem: the fold still happened. `TACIT_ARCHIVE_TOOL=0`
@@ -137,7 +137,7 @@ to die, and returns an error rather than claiming success if it is still running
 handle first proves the persisted pid is still the process the record registered, by its birth
 identity; a reused pid or a record with no identity is refused, not killed
 (`backend/extras.py:183-211`). The Stop control stops every persisted job belonging to
-that session, without touching another session's jobs (`backend/session_runtime.py:1372-1422`). A
+that session, without touching another session's jobs (`backend/session_runtime.py:1380-1430`). A
 normal server exit stops all remaining jobs (`backend/extras.py:373-397`). Stopped and exited rows
 and logs remain available for later `bg_output` calls; stopping a job which has already exited does
 not claim to have killed it. Finished records and logs are kept for a week and capped at 200, pruned
@@ -147,7 +147,7 @@ on the next start; running jobs are never pruned (`backend/extras.py:303-340`).
 
 `MUTATING` is `write_file`, `edit_file` and `run_shell` (`backend/agent.py:964-968`). The first use
 of any of them in a turn takes a snapshot of the workspace before it runs, and the result says so
-(`backend/agent.py:1061-1087`, `:3411-3416`). `run_shell` is in that set because a command can rewrite
+(`backend/agent.py:1061-1087`, `:3431-3436`). `run_shell` is in that set because a command can rewrite
 the tree, and the sandbox layer reports every file a command changed regardless of which tool ran it.
 
 Snapshots are not agent tools. The agent cannot save its own work or rewind it; the undo belongs to
@@ -158,7 +158,7 @@ the person using Tacit (`backend/agent.py:793-816`).
 The same call with the same arguments runs three times in a turn, and after that it is answered from
 cache instead (`backend/agent.py:983-1012`). Four blocked repeats in a row ends the turn early and
 spends the last round on the deliverable rather than counting down to the step cap
-(`backend/agent.py:3680-3690`).
+(`backend/agent.py:3700-3710`).
 
 `write_file` and `edit_file` are exempt from caching, because a repeated write may be a recovery and
 silently skipping a mutation the model asked for would make the harness lie about what it did to the
