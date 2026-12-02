@@ -26,8 +26,9 @@ CARDS = {
                  "text. To create a new file use write_file.",
     "write_file": "write_file replaces the whole file. To change an existing file, use edit_file on "
                   "the specific lines rather than retyping the file.",
-    "glob_files": "glob_files is bounded: pass a base path so the walk stays in the project instead "
-                  "of matching the entire home directory.",
+    "glob_files": "glob_files takes a pattern that may include a directory: 'src/*.py' or "
+                  "docs/**/*.md'. Put the path inside the pattern; the schema has no separate "
+                  "directory argument.",
     "grep_files": "grep_files searches contents. Pattern plus a likely path beats reading the "
                   "project one file at a time; pass a file to search that file only.",
     "run_shell": "run_shell is stateless: each call starts fresh, so cd does not persist. Use absolute "
@@ -41,8 +42,8 @@ CARDS = {
             "still yours to make.",
     "fetch": "fetch caps the response and may truncate. Ask for a narrower URL than you think you "
              "need.",
-    "browser": "browser: navigate first, then extract. Extract returns a chunk, so advance the "
-               "cursor rather than re-reading the same span.",
+    "browser": "browser: navigate first, then inspect. action=text returns the whole page text; "
+               "action=links returns the links. No paging, no chunked reads.",
 
 }
 
