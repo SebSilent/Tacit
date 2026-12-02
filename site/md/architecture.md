@@ -126,14 +126,14 @@ frontend with no build step (`backend/main.py:183`).
 [tools](tools.md). Three things happen around every turn rather than inside the model call:
 
 - **Compaction.** `should_compact` decides whether the transcript is over budget, answering
-  to the larger of the last billed prompt and the stored record itself (`backend/agent.py:1400-1433`,
-  `stored_tokens` at `backend/agent.py:1430`): a mid-turn compaction shrinks the prompt on
+  to the larger of the last billed prompt and the stored record itself (`backend/agent.py:1418-1451`,
+  `stored_tokens` at `backend/agent.py:1448`): a mid-turn compaction shrinks the prompt on
   purpose, so the prompt alone cannot be the measure. `compact_history` writes the summary
-  between turns (`backend/agent.py:1808-1864`) and `compact_messages` does it inside a growing turn
-  (`backend/agent.py:1945-1992`), which is what `TACIT_COMPACT_MID_TURN` controls
+  between turns (`backend/agent.py:1826-1882`) and `compact_messages` does it inside a growing turn
+  (`backend/agent.py:1963-2010`), which is what `TACIT_COMPACT_MID_TURN` controls
   (`backend/config.py:234-237`). A turn runs in its own process while its parent writes the
   transcript, so a note written mid-turn has to cross that boundary or nothing was reclaimed:
-  `apply_stored_summary` folds it into the record when the turn ends (`backend/agent.py:1861-1911`),
+  `apply_stored_summary` folds it into the record when the turn ends (`backend/agent.py:1879-1929`),
   keeping a tail at least as wide as the one the worker kept. `compact_now` owns the
   accounting for both the turn start and the forced command
   (`backend/session_runtime.py:568-617`), because a hand compaction that moves neither the meter
@@ -162,7 +162,7 @@ frontend with no build step (`backend/main.py:183`).
   gets its own bounded call count, and bills the caller's pool by reference;
   research shares the clock and can only ever shrink it. A turn whose slice is
   spent refuses the next fan-out with a reason the model can act on
-  (`backend/agent.py:2028-2042`, `:680-700`).
+  (`backend/agent.py:2046-2060`, `:696-716`).
 - **Project context.** `AGENTS.md` and friends are indexed by name and fetched on demand, and
   `backend/project_context.py:50` chooses between `off`, `index` and `inline`, with a 1200-token
   inline budget (`backend/project_context.py:52`).

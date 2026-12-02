@@ -65,11 +65,27 @@ def _rel(p: Path, project: str | None, session: str = "") -> str:
         return str(p).replace("\\", "/")
 
 
-def _clip(text: str, limit: int | None = None) -> str:
+def _clip(text: str, limit: int | None = None, ctx: dict | None = None,
+          label: str = "") -> str:
+    """Trim a result to its wire limit; oversize it and the whole result is
+    spooled to a managed file the model can read back.
+
+    Without a `ctx` there is nowhere to spool to (test fakes, prompt estimates
+    and the old callers that bounded already-bounded reads): the plain cut is
+    returned and the caller's own recovery hint does the rest. With one, the
+    note names the file, because a result the model only knows was long is a
+    re-derivation waiting to happen.
+    """
     limit = limit or config.TOOL_OUTPUT_LIMIT
     if len(text) <= limit:
         return text
-    return text[:limit] + f"\n…(truncated, {len(text)} chars total)"
+    clipped = text[:limit] + f"\n…(truncated, {len(text)} chars total)"
+    if ctx:
+        spooled = _spool(label, text, ctx)
+        if spooled:
+            clipped += (f"\n(full output: {len(text)} chars spooled to {spooled}; "
+                        f"call read_file(path='{spooled}') for the rest)")
+    return clipped
 
 
 # Commands whose only job is to print a file. Piping or grepping disqualifies a
@@ -460,7 +476,7 @@ def t_run_shell(command: str, project: str | None = None, timeout: int | None = 
         body += ("\n[sudo] Tacit supplied no password: the switch is off, or it is on with "
                  "nothing saved. If this failed asking for one, that is why. Settings > "
                  "Tools, Sudo.")
-    clipped = _clip(body)
+    clipped = _clip(body, ctx={"session": session, "project": project}, label="run_shell")
     hint = _dump_hint(cmd, clipped)
     # A clipped file dump already gets a precise sentence naming read_file and the
     # file; a second line saying the same thing is the bloat this exists to remove.
@@ -797,13 +813,15 @@ def t_mcp_activate_tools(tool_keys=None, ttl_turns: int = 3) -> str:
 
 
 def t_mcp_call(server_id: str = "", tool_name: str = "", arguments=None,
-               confirm: bool = False) -> str:
+               confirm: bool = False, project: str | None = None,
+               session: str = "") -> str:
     if not server_id or not tool_name:
         return "ERROR: server_id and tool_name are required"
     res = mcp_registry.call(server_id, tool_name, arguments or {}, confirmed=bool(confirm))
     if not res.get("ok"):
         return f"ERROR: {res.get('error')}"
-    return _clip(res.get("result") or "", config.TOOL_OUTPUT_LIMIT)
+    return _clip(res.get("result") or "", config.TOOL_OUTPUT_LIMIT,
+                 ctx={"session": session, "project": project}, label="mcp_call")
 
 
 MCP_HELPER_NAMES = ("mcp_list_servers", "mcp_search_tools", "mcp_activate_tools", "mcp_call")
@@ -2355,6 +2373,36 @@ def call_tool(name: str, args: dict, ctx: dict, out: dict, call: dict | None = N
         # facts keeps the text rule it always had.
         if "meta" in params:
             _tool_meta(name, out, str(out.get("result") or ""))
+
+
+def _spool_dir(ctx: dict):
+    session = str((ctx or {}).get("session") or "none")
+    safe = re.sub(r"[^0-9A-Za-z_-]", "_", session)[:64] or "none"
+    return config.HOME / "spool" / safe
+
+
+def _spool(name: str, result: str, ctx: dict) -> str:
+    """Write an oversized tool result to a managed file; return its readable path.
+
+    The spool is per session and bounded: past `_SPOOL_KEEP` files the oldest
+    are deleted, so a long session cannot grow an unbounded dump of tool output
+    the model never asked to keep. Failure to spool degrades to the old clipped
+    text only - a missing note is not a new error.
+    """
+    _SPOOL_KEEP = 20
+    d = _spool_dir(ctx)
+    try:
+        d.mkdir(parents=True, exist_ok=True)
+        stamp = time.strftime("%H%M%S")
+        path = d / f"{re.sub(r'[^A-Za-z0-9_-]', '_', name)[:40]}-{stamp}.txt"
+        path.write_text(result, encoding="utf-8", errors="replace")
+        rows = sorted(d.glob("*.txt"), key=lambda p: p.stat().st_mtime)
+        while len(rows) > _SPOOL_KEEP:
+            rows.pop(0).unlink(missing_ok=True)
+        rel = _rel(path, (ctx or {}).get("project"), (ctx or {}).get("session") or "")
+        return rel
+    except OSError:
+        return ""
 
 
 def _run_parallel(specs: list[tuple], ctx: dict, results: dict):
