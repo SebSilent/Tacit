@@ -61,14 +61,14 @@ def _ask(system: str, user: str, ref: str | None, max_tokens: int = 4000) -> str
 
 
 def _delegate_ref(explicit: str | None) -> str | None:
-    """The model delegated work runs on: the call's own ref, else the setting.
+    """The model delegated work runs on: the setting first, then the caller's.
 
-    `explicit` is what the caller passed, for a tool call that is the session's
-    model, which used to be the end of it. The setting exists because a session
-    model at thinking=max is a poor default for fetch-and-grep work, and the
-    choice has to be reachable from the interface.
+    `explicit` is the ref the caller passed (the session's model, usually). The
+    setting outranks it: a session model at thinking=max is a poor default for
+    fetch-and-grep work, and the choice has to be reachable from the interface.
+    With no setting, delegated work still runs on the parent's ref.
     """
-    return str(explicit or "").strip() or config.delegate_model() or None
+    return str(config.delegate_model() or "").strip() or str(explicit or "").strip() or None
 
 
 def _note(level: str, message: str, aspect: str = "", budget: dict | None = None) -> dict:

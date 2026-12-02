@@ -2005,6 +2005,18 @@ def _clip_report(text: str, limit: int) -> str:
             + (text[-tail:] if tail > 0 else ""))
 
 
+def delegate_ref(explicit) -> str | None:
+    """The model delegated work runs on: the setting first, then the caller's.
+
+    The parent's ref is the fallback, not the rule: a session model at
+    thinking=max is a poor default for fetch-and-grep work, and the setting
+    exists precisely because that choice has to be reachable from the interface.
+    An absent setting resolves back to the parent's ref, which is why delegated
+    work still runs when nobody nominated a cheaper model.
+    """
+    return str(config.delegate_model() or "").strip() or str(explicit or "").strip() or None
+
+
 def run_subagent(task: str, ctx: dict, out: dict, parent_call_id: str = ""):
     depth = int(ctx.get("depth") or 0)
     if depth >= config.SUBAGENT_MAX_DEPTH:
@@ -2026,8 +2038,10 @@ def run_subagent(task: str, ctx: dict, out: dict, parent_call_id: str = ""):
     # Delegated work runs on the delegation model when one is set, else the
     # session's. The parent's ref is the fallback, not the rule: a session model
     # at thinking=max is a poor default for fetch-and-grep work, and the choice
-    # has to be reachable from the interface.
-    ref = str(ctx.get("ref") or "").strip() or config.delegate_model() or None
+    # has to be reachable from the interface. The code used to read the parent
+    # first and silently ignore the setting; the comment above is what it meant
+    # to do, so the helper is the one place both callers share.
+    ref = delegate_ref(ctx.get("ref"))
     messages = [
         {"role": "system", "content": prompts.system_prompt(ctx.get("project"), False,
                                                              subagent=True,
