@@ -56,7 +56,8 @@ class SpooledShellOutput(Isolated):
         from backend import agent
 
         ctx = _ctx("spool-a", str(self.project))
-        out = agent.t_run_shell('python -c "print(\'x\' * 20000)"',
+        # sys.executable, not `python`: the WSL runner has no bare `python` on PATH.
+        out = agent.t_run_shell(f'"{sys.executable}" -c "print(\'x\' * 20000)"',
                                 project=str(self.project),
                                 session="spool-a", meta={})
         self.assertIn("spooled to", out)
