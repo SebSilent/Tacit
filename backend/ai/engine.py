@@ -266,12 +266,22 @@ def _chat_anthropic(model: dict, messages: list[dict], tools, temperature,
             raise EngineError(f"connection error: {e}") from e
 
         text_parts, thinking_parts, calls = [], [], []
+        signed = []
         for block in data.get("content") or []:
             kind = block.get("type")
             if kind == "text":
                 text_parts.append(block.get("text") or "")
             elif kind in ("thinking", "redacted_thinking"):
                 thinking_parts.append(block.get("thinking") or block.get("data") or "")
+                # The signature rides with the block, so a tool-use continuation
+                # can replay the signed thinking exactly as issued.
+                if kind == "thinking" and block.get("signature"):
+                    signed.append({"type": "thinking",
+                                   "thinking": block.get("thinking") or "",
+                                   "signature": block.get("signature")})
+                elif kind == "redacted_thinking" and block.get("data"):
+                    signed.append({"type": "redacted_thinking",
+                                   "data": block.get("data")})
             elif kind == "tool_use":
                 calls.append({"id": block.get("id") or "", "type": "function",
                               "function": {"name": block.get("name") or "",
@@ -279,6 +289,8 @@ def _chat_anthropic(model: dict, messages: list[dict], tools, temperature,
         msg = {"role": "assistant", "content": "".join(text_parts)}
         if thinking_parts:
             msg["reasoning_content"] = "".join(thinking_parts)
+        if signed:
+            msg["thinking_blocks"] = signed
         if calls:
             msg["tool_calls"] = calls
         return {"message": msg, "content": msg["content"], "tool_calls": calls,
@@ -406,6 +418,9 @@ def _stream_anthropic(model: dict, messages: list[dict], tools, temperature,
         break
 
     calls = state.tool_calls()
+    blocks = state.thinking_blocks()
+    if blocks:
+        yield {"type": "thinking_blocks", "blocks": blocks}
     if calls:
         yield {"type": "tool_calls", "calls": calls}
     yield {"type": "usage", "usage": state.usage}

@@ -1307,6 +1307,11 @@ def _drain(stream, got: list, why: list, state: dict):
             yield {"type": "reason", "delta": ev["delta"]}
         elif kind == "tool_calls":
             state["calls"] = ev["calls"]
+        elif kind == "thinking_blocks":
+            # Anthropic's signed thinking blocks, captured verbatim. They are
+            # replayed on the tool-use continuation row: the API requires the
+            # signed block back before the tool_use it precedes.
+            state["thinking_blocks"] = ev.get("blocks") or []
         elif kind == "usage":
             u = ev.get("usage") or {}
             state["tokens"] = int(state.get("tokens") or 0) + int(u.get("input") or 0) \
@@ -1371,16 +1376,31 @@ def _relevant_check(command: str, artifacts) -> tuple[bool, list]:
     return False, []
 
 
-def _severed(calls: list) -> set:
-    """ids of calls whose argument JSON cannot be parsed - they never arrived complete."""
+def _severed(calls: list, required: dict | None = None) -> set:
+    """ids of calls that must not run: malformed JSON, or empty arguments a
+    tool's schema cannot work with.
+
+    A arguments string that never arrived ("" or "{}") used to be skipped, so a
+    dispatch ran the call with an empty dict — the write_file-with-no-path
+    failure mode. A call is severed when its JSON cannot parse, or when it
+    carries no arguments for a tool whose schema requires some. A tool with no
+    required parameters (mcp_list_servers) keeps accepting empty arguments, and
+    an unknown name fails closed.
+    """
     bad = set()
     for c in calls or []:
+        name = str(c.get("name") or "")
         raw = str(c.get("arguments") or "").strip()
-        if not raw or raw == "{}":
-            continue
-        try:
-            json.loads(raw)
-        except Exception:
+        if raw and raw != "{}":
+            try:
+                json.loads(raw)
+                continue
+            except Exception:
+                bad.add(c.get("id"))
+                continue
+        # Empty or bare-object arguments: severed unless the tool needs none.
+        needs = (required or {}).get(name)
+        if needs is None or needs:
             bad.add(c.get("id"))
     return bad
 
@@ -2797,6 +2817,12 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
            # Schemas advertise intent; this set is the dispatch-time boundary.
            # Chat therefore carries an empty set rather than merely tools=None.
            "allowed_tools": frozenset(t["function"]["name"] for t in full_tools)}
+    # Severed-call detection needs the schema's required list per turn: an
+    # arguments string that never arrived must not run against a tool that
+    # needs arguments.
+    required = {t["function"]["name"]:
+                t["function"].get("parameters", {}).get("required") or []
+                for t in full_tools}
     # One budget for the whole turn, derived from the model's real window rather
     # than a flat constant that suits neither a 1M-token model nor an 8k one.
     budget = config.AGENT_CONTEXT_BUDGET if chat else context_budget(ref)
@@ -3001,6 +3027,8 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
             {"id": c["id"], "type": "function",
              "function": {"name": c["name"], "arguments": c["arguments"] or "{}"}}
             for c in calls]})
+        if state.get("thinking_blocks"):
+            messages[-1]["thinking_blocks"] = state["thinking_blocks"]
         step_tools: list[dict] = []
         for c in calls:
             args = parse_args(c["arguments"])
@@ -3009,7 +3037,7 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
             # this take" is a fact about the tool. A severed call never executes, so
             # it honestly reads ~0ms rather than the time the model spent inventing it.
             _t0 = time.monotonic()
-            if c.get("id") in _severed(calls):
+            if c.get("id") in _severed(calls, required):
                 out = {"result": SEVERED}
                 yield {"type": "notify", "level": "info",
                        "message": f"discarded a {c['name']} call cut off mid-arguments"}
@@ -3492,7 +3520,7 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
         # serial and in the order the model asked for it, because each result has to
         # pair back up with the call that requested it.
         parsed = [(c, parse_args(c["arguments"])) for c in calls]
-        broken = _severed(calls)
+        broken = _severed(calls, required)
         batch = [(c["id"], c["name"], a) for c, a in parsed if c["name"] == SUBTASK]
         parallel: dict = {}
         if len(batch) > 1 and depth == 0 and not readonly:

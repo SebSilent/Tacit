@@ -163,6 +163,15 @@ def translate(messages: list[dict]) -> tuple[list[dict], list[dict]]:
             continue
         if role == "assistant":
             blocks: list[dict] = []
+            # Signed thinking blocks captured on the streamed round go back
+            # exactly as the model issued them: the API requires the thinking
+            # block (with its signature) before the tool_use it precedes, and
+            # unsigned replays are a 400. No signature, no block: inventing one
+            # is worse than the round the API then rejects honestly.
+            for block in (m.get("thinking_blocks") or []):
+                if isinstance(block, dict) and block.get("type") in (
+                        "thinking", "redacted_thinking"):
+                    blocks.append(dict(block))
             body = m.get("content")
             if isinstance(body, list):
                 blocks.extend(_user_blocks(body))
@@ -234,12 +243,22 @@ def payload(model: dict, messages: list[dict], stream: bool, tools=None,
     # Anthropic requires max_tokens; without it the request is rejected outright.
     budget = int(max_tokens or (model or {}).get("maxTokens")
                  or config.ANTHROPIC_MAX_TOKENS)
-    thinking = _thinking(reasoning_effort, budget)
+    # Native output ceilings are normalized onto the common budget basis: a
+    # card window smaller than the requested cap is a 400 at the provider, and
+    # the honest clamp keeps the same truncation outcome the OpenAI path gets
+    # from its own maxTokens cap.
+    window = int((model or {}).get("contextWindow") or 0)
+    if window > 2048:
+        budget = max(1024, min(budget, window - 1024))
+    thinking = _thinking(reasoning_effort, budget, model)
     if thinking:
         body["thinking"] = thinking
         # Temperature must be unset (it defaults to 1) while extended thinking is on;
         # sending another value is a 400.
-        body["max_tokens"] = max(budget, int(thinking["budget_tokens"]) + 1024)
+        raised = max(budget, int(thinking.get("budget_tokens") or 0) + 1024)
+        if window > 2048:
+            raised = max(1024, min(raised, window - 1024))
+        body["max_tokens"] = raised
     else:
         body["max_tokens"] = budget
         temp = config.TEMPERATURE if temperature is None else temperature
@@ -249,11 +268,21 @@ def payload(model: dict, messages: list[dict], stream: bool, tools=None,
     return body
 
 
-def _thinking(reasoning_effort, budget: int) -> dict | None:
-    """Map Tacit's thinking level onto Anthropic's extended-thinking switch."""
+def _thinking(reasoning_effort, budget: int, model: dict | None = None) -> dict | None:
+    """Map Tacit's thinking level onto Anthropic's extended-thinking switch.
+
+    The switch itself is selected from what the model's card says it accepts
+    (``thinkingValues``): a model that advertises ``adaptive`` gets the adaptive
+    switch, and everything else keeps the explicit budget mapping, which is the
+    shape every budget-listed model honours. Nothing is guessed from a name.
+    """
     level = str(reasoning_effort or "").strip().lower()
     if not level or level in ("none", "off", "default"):
         return None
+    values = [(model or {}).get("thinkingValues") or []]
+    advertised = [v for entry in values for v in (entry if isinstance(entry, list) else [entry])]
+    if any(str(v).strip().lower() == "adaptive" for v in advertised):
+        return {"type": "adaptive"}
     base = max(1024, min(int(config.ANTHROPIC_THINKING_BUDGET), max(1024, budget - 1024)))
     scale = {"minimal": 0.25, "low": 0.5, "medium": 1.0, "high": 2.0,
              "xhigh": 4.0, "max": 4.0}
@@ -325,7 +354,11 @@ class StreamState:
             block = ev.get("content_block") or {}
             self.blocks[int(ev.get("index") or 0)] = {
                 "type": block.get("type") or "text", "id": block.get("id") or "",
-                "name": block.get("name") or "", "text": "", "json": ""}
+                "name": block.get("name") or "", "text": "", "json": "",
+                # Extended thinking blocks carry a signature the API requires
+                # back on replay; redacted blocks carry their sealed data whole.
+                "signature": block.get("signature") or "",
+                "data": block.get("data") or ""}
             return
         if kind == "content_block_delta":
             block = self.blocks.get(int(ev.get("index") or 0))
@@ -334,7 +367,7 @@ class StreamState:
             if block is None:
                 block = self.blocks.setdefault(int(ev.get("index") or 0),
                                                {"type": "text", "id": "", "name": "",
-                                                "text": "", "json": ""})
+                                                "text": "", "json": "", "signature": ""})
             if dtype == "text_delta":
                 block["text"] += delta.get("text") or ""
                 if delta.get("text"):
@@ -344,6 +377,8 @@ class StreamState:
                 block["text"] += piece
                 if piece:
                     yield {"type": "reason", "delta": piece}
+            elif dtype == "signature_delta":
+                block["signature"] += delta.get("signature") or ""
             elif dtype == "input_json_delta":
                 block["json"] += delta.get("partial_json") or ""
             return
@@ -362,13 +397,32 @@ class StreamState:
             block = self.blocks[index]
             if block["type"] != "tool_use":
                 continue
-            try:
-                arguments = block["json"] or "{}"
-                json.loads(arguments)
-            except json.JSONDecodeError:
-                arguments = "{}"
+            # The raw arguments string is preserved exactly as it streamed, even
+            # when it is malformed: the caller's severed-call detection parses
+            # it, and swapping in "{}" here is what let a cut-off tool call
+            # execute with empty arguments.
             out.append({"id": block["id"] or f"call_{index}",
-                        "name": block["name"], "arguments": arguments})
+                        "name": block["name"], "arguments": block["json"]})
+        return out
+
+    def thinking_blocks(self) -> list[dict]:
+        """The signed thinking blocks, in stream order, ready for replay.
+
+        Empty when the model did not think (or the signature never arrived): a
+        block without a signature is not resent, because sending an unsigned
+        thinking block back is a rejection the retry cannot fix.
+        """
+        out = []
+        for index in sorted(self.blocks):
+            block = self.blocks[index]
+            if block["type"] == "thinking" and block.get("text") \
+                    and block.get("signature"):
+                out.append({"type": "thinking", "thinking": block["text"],
+                            "signature": block["signature"]})
+            elif block["type"] == "redacted_thinking":
+                data = block.get("data") or block.get("signature") or block.get("text") or ""
+                if data:
+                    out.append({"type": "redacted_thinking", "data": data})
         return out
 
 

@@ -19,7 +19,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from backend import anthropic, config, thinking  # noqa: E402
+from backend import agent, anthropic, config, thinking  # noqa: E402
 from backend.ai import engine  # noqa: E402
 from tests.helpers import drain_turns, state_paths  # noqa: E402
 
@@ -1002,9 +1002,13 @@ class TestAnthropicPayload(unittest.TestCase):
         self.assertEqual(body["tool_choice"], {"type": "auto"})
 
     def test_max_tokens_is_always_present(self):
-        # Anthropic rejects the request outright without it.
+        # Anthropic rejects the request outright without it. The native cap is
+        # normalized onto the common basis: the 1024 output floor, and a clamp
+        # to the card window so a big request truncates like every other
+        # provider instead of 400ing.
         self.assertEqual(self._body()["max_tokens"], config.ANTHROPIC_MAX_TOKENS)
-        self.assertEqual(self._body(max_tokens=1000)["max_tokens"], 1000)
+        self.assertEqual(self._body(max_tokens=1000)["max_tokens"], 1024)
+        self.assertEqual(self._body(max_tokens=500000)["max_tokens"], 200000 - 1024)
 
     def test_consecutive_tool_results_merge_into_one_user_turn(self):
         # A tool result is not a role of its own; an unmerged run is a 400.
@@ -1143,14 +1147,19 @@ class TestAnthropicStream(unittest.TestCase):
         self.assertEqual(calls[0]["name"], "read_file")
         self.assertEqual(json.loads(calls[0]["arguments"]), {"path": "a.py"})
 
-    def test_broken_tool_json_is_not_passed_on_as_valid(self):
+    def test_broken_tool_json_is_preserved_and_severed(self):
         state = anthropic.StreamState()
         for ev in ({"type": "content_block_start", "index": 0,
                     "content_block": {"type": "tool_use", "id": "tu", "name": "x"}},
                    {"type": "content_block_delta", "index": 0,
                     "delta": {"type": "input_json_delta", "partial_json": "{trunc"}}):
             list(state.feed(ev))
-        self.assertEqual(json.loads(state.tool_calls()[0]["arguments"]), {})
+        # The raw malformed arguments ride to the dispatch boundary untouched:
+        # the agent's severed-call detection refutes them there, instead of the
+        # old swap-to-{} that let a cut-off call execute with empty arguments.
+        self.assertEqual(state.tool_calls()[0]["arguments"], "{trunc")
+        self.assertIn("tu", agent._severed(state.tool_calls(),
+                                           {"x": ["path"]}))
 
     def test_usage_is_merged_across_message_start_and_message_delta(self):
         # Input arrives first, output at the end; neither alone is the total.
