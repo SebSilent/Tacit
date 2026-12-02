@@ -55,7 +55,7 @@ but refuses `add`; `browser` keeps `open`, `text` and `links`, but refuses the m
 `type`, `screenshot` and `close` actions (`backend/agent.py:831-857`). Hiding a schema does not stop a
 call, so `readonly_guard` runs again at dispatch (`backend/agent.py:934-2204`). Every caller also
 gets an `allowed_tools` set built from the exact schemas offered for that turn, and dispatch refuses
-any other name, including every tool in chat (`backend/agent.py:2714-2733`, `:2200-2228`).
+any other name, including every tool in chat (`backend/agent.py:2714-2733`, `:2255-2263`).
 
 **3. The MCP helpers appear only when a server is configured.** With nothing in `mcp.json` the four
 helpers are four dead ends that cost tokens and invite calls that can only fail
@@ -65,12 +65,12 @@ still gets them, because listing and searching are how the model learns what it 
 **4. Memory tools follow the memory mode.** Both are removed when the mode is off
 (`backend/agent.py:1123-1127`). `memory_recall` is removed again in `explicit` mode, because that mode
 injects what you approved and retrieves nothing, so the tool could only ever answer "not enabled"
-(`backend/agent.py:1118-1156-1001`, `backend/memory_modes.py:26-29`).
+(`backend/agent.py:1118-1156`, `backend/memory_modes.py:26-29`).
 
 **5. The archive reader follows its own switch.** `session_archive` is removed when the archive
 switch is off (`backend/agent.py:1124-1128`), and the same gate is enforced again at dispatch, because
 a model that remembers the name from an earlier turn can still emit it and a refusal it can read is
-the honest answer (`backend/agent.py:2247-2250`). The switch lives in Settings > Tools and its
+the honest answer (`backend/agent.py:2255-2258`). The switch lives in Settings > Tools and its
 default is on: a fold the model cannot read back is the loss the person feels, and the reader is
 what makes a fold a reorganisation instead of a deletion (`backend/config.py:617-634`). It shipped
 off and paid nothing for it, which was the problem: the fold still happened. `TACIT_ARCHIVE_TOOL=0`

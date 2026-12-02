@@ -1,4 +1,4 @@
-# Cost and profiles
+﻿# Cost and profiles
 
 Tacit's cost per turn is made of parts you choose, and every one of them is measured before you
 choose it. A profile is those choices captured under a name, so moving between "as small as possible"
@@ -128,7 +128,7 @@ machine, not from their documentation.
 | Standing prompt | **974 chars** | large + CLAUDE.md | 23,367 chars | 7,747 chars | 6,195 chars |
 | Tool schemas | **5.2 KB / 16** (6.6 KB / 20 once an MCP server is configured) | all sent every turn | 52.5 KB / 32 | 10.4 KB / ~29 | 26.7 KB / 25 |
 | External tools | **lazy, 4 helpers** | direct | direct | direct | direct |
-| Compaction trigger | **window − 33K reserve** | window − ~33K reserve | 50% (75% under 512K) | delegated | delegated |
+| Compaction trigger | **window âˆ’ 33K reserve** | window âˆ’ ~33K reserve | 50% (75% under 512K) | delegated | delegated |
 | Trigger at a 1M window | **967,000** | ~967,000 | 500,000 | none | none |
 | Tail kept | **token budget, 4-40 msgs** | none | token budget, floor 8 | none | none |
 | Cheap pre-pass before summarising | **yes** | none | yes | none | none |
@@ -186,13 +186,13 @@ None of this was invented here.
   own and the part notes are merged into the one note, so the far end of a very long region is not
   silently absent from it (`backend/agent.py:1705-1757`).
 - **A failed summary still leaves a note**: a deterministic digest of the paths touched, the calls that
-  failed and the most recent activity (`backend/agent.py:1581-1605`).
+  failed and the most recent activity (`backend/agent.py:1586-1600`).
 - **The note is framed as a record, not an instruction.** A handover that reads as a task list gets
   acted on, which is how a compacted session restarts work it already finished.
 - **Compaction runs during a turn, not only between them** (`backend/agent.py:1945-1992`). Checking the
   size once before a turn begins is what let one investigation reach 1.9M prompt tokens on a
   108,000-token transcript with nothing reclaimed.
-- **The standing prompt and the task are pinned against elision** (`backend/agent.py:1410-1415`). Pinning
+- **The standing prompt and the task are pinned against elision** (`backend/agent.py:1408-1412`). Pinning
   only the first message once lost a sub-agent its instructions: it kept the persona and dropped the
   question.
 

@@ -80,12 +80,16 @@ class TestSeveredToolCall(Isolated):
     """Half a write_file is not a write. parse_args used to turn it into {} and run it."""
 
     def test_arguments_that_never_arrived_complete_are_detected(self):
-        good = [{"id": "a", "arguments": '{"path": "x.py"}'}]
-        bad = [{"id": "b", "arguments": '{"path": "attack.py", "content": "def attack(f'}]
-        empty = [{"id": "c", "arguments": ""}]
-        self.assertEqual(agent._severed(good), set())
-        self.assertEqual(agent._severed(bad), {"b"})
-        self.assertEqual(agent._severed(empty), set())
+        good = [{"id": "a", "name": "write_file", "arguments": '{"path": "x.py"}'}]
+        bad = [{"id": "b", "name": "write_file",
+                "arguments": '{"path": "attack.py", "content": "def attack(f'}]
+        # An arguments string that never arrived is severed for a tool whose
+        # schema needs arguments (the old skip let write_file run with {}).
+        empty = [{"id": "c", "name": "write_file", "arguments": ""}]
+        required = {"write_file": ["path"]}
+        self.assertEqual(agent._severed(good, required), set())
+        self.assertEqual(agent._severed(bad, required), {"b"})
+        self.assertEqual(agent._severed(empty, required), {"c"})
 
     def test_a_severed_call_never_reaches_the_tool(self):
         orig_stream, orig_tool = agent.engine.stream_chat, agent.call_tool

@@ -1,4 +1,4 @@
-# Architecture
+﻿# Architecture
 
 One Python process serves the app, and a second short-lived process runs each turn. There is no build
 step and no database to install: the backend is FastAPI over plain modules, and the frontend is files
@@ -127,7 +127,7 @@ frontend with no build step (`backend/main.py:183`).
 
 - **Compaction.** `should_compact` decides whether the transcript is over budget, answering
   to the larger of the last billed prompt and the stored record itself (`backend/agent.py:1400-1433`,
-  `stored_tokens` at `backend/agent.py:1410`): a mid-turn compaction shrinks the prompt on
+  `stored_tokens` at `backend/agent.py:1430`): a mid-turn compaction shrinks the prompt on
   purpose, so the prompt alone cannot be the measure. `compact_history` writes the summary
   between turns (`backend/agent.py:1808-1864`) and `compact_messages` does it inside a growing turn
   (`backend/agent.py:1945-1992`), which is what `TACIT_COMPACT_MID_TURN` controls

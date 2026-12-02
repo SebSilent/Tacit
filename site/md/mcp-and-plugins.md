@@ -1,4 +1,4 @@
-# MCP and plugins
+﻿# MCP and plugins
 
 Both are extension points, and both follow the same rule: nothing a plugin or a server contributes
 reaches the model until you turn it on, and the cost of turning it on is shown before you do.
@@ -64,7 +64,7 @@ at most three times (`backend/mcp_registry.py:43-44`).
 The allow and deny lists are checked when a tool is *called*, not only when it is offered, which is why
 `mcp_call` is removed from read-only callers entirely: a model can hand itself `confirm=true`
 (`backend/agent.py:818-857`). Dispatch enforces both the read-only refusal and the set of schemas
-actually offered to the caller (`backend/agent.py:2223-2314`, `:2686-2726`).
+actually offered to the caller (`backend/agent.py:2255-2263`, `:2296-2303`).
 
 ## Plugins
 
@@ -90,7 +90,7 @@ Plugin tools are appended to the registry at request time, never baked into the 
 there must never break an ordinary turn (`backend/agent.py:1140-1147`). A read-only caller receives only
 plugin schemas whose `function` object declares `x-tacit-readonly: true`. Undeclared plugin tools fail
 closed at schema collection and again at dispatch (`backend/plugin_manager.py:458-478`,
-`backend/agent.py:2229-2236`).
+`backend/agent.py:2267-2270`).
 
 ### Bundled plugins
 
