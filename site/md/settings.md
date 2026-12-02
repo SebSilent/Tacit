@@ -65,7 +65,7 @@ no longer has with the first model in the registry: a session pointed at a remov
 something else, at that model's cost, quality and context window, and the transcript said nothing
 about it. That substitution is gone. Now a session whose model is missing runs on the model you
 chose here, and with no choice it stops and names what it could not find
-(`backend/ai/engine.py:42-57`). The value is saved as `fallbackModel` in `prefs.json`
+(`backend/ai/engine.py:13-23`). The value is saved as `fallbackModel` in `prefs.json`
 (`backend/routers/api.py:941-955`) and read by `backend/config.py:463-476`, where
 `TACIT_FALLBACK_MODEL` outranks it. A ref that is stored but no longer in the registry is still shown,
 labelled `not in the registry`, because a picker that reports only what would resolve keeps the broken

@@ -145,7 +145,15 @@ class FakeProvider:
             if self._next < len(self.script):
                 spec = self.script[self._next]
                 self._next += 1
+                self._last = spec
                 return spec
+            last = getattr(self, "_last", None)
+            # A transport failure (status/reset/garbage) repeats on every retry:
+            # the provider keeps failing, which is what a backoff test models. A
+            # plain script that ran out keeps the honest exhausted fallback.
+            if isinstance(last, dict) and any(k in last
+                                              for k in ("status", "reset", "garbage")):
+                return last
         return {"text": "(script exhausted)"}
 
     @property
