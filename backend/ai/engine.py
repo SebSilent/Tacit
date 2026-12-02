@@ -1,4 +1,5 @@
 import json
+import time
 from typing import Iterator
 
 import httpx
@@ -168,6 +169,25 @@ def _thinking_key(model: dict) -> str:
         else "reasoning_effort"
 
 
+# P4.2 provider recovery: connection errors, 429 and the transient 5xx class
+# (502/503/504) are retried with a short bounded backoff. These are failures of
+# the transport, not of the payload, so resending is not the blind retry the
+# 500-marker rule forbids. A 500 stays unconditionally un-retried here: the same
+# body fails identically, and the only exception to that is the system-marker
+# normalization resend below, which runs exactly once.
+RETRY_ATTEMPTS = 3
+RETRY_DELAYS = (0.5, 1.5)
+RETRYABLE_STATUS = {429, 502, 503, 504}
+
+
+def _retryable(exc: "EngineError") -> bool:
+    status = int(getattr(exc, "status", 0) or 0)
+    text = str(getattr(exc, "text", "") or "") or str(exc)
+    if status == 0:
+        return "connection error" in text.lower()
+    return status in RETRYABLE_STATUS
+
+
 def chat(messages: list[dict], *, ref: str | None = None, tools=None,
          temperature=None, max_tokens=None, reasoning_effort=None,
          timeout: float | None = None) -> dict:
@@ -184,38 +204,48 @@ def chat(messages: list[dict], *, ref: str | None = None, tools=None,
         return _chat_anthropic(model, messages, tools, temperature, max_tokens,
                                reasoning_effort, timeout)
     url = f"{model['baseUrl']}/chat/completions"
-    try:
+
+    def _send_once(normalized: bool = False) -> dict:
         with httpx.Client(timeout=timeout or TIMEOUT) as client:
             r = client.post(url, headers=_headers(model), json=_payload(
-                model, messages, False, tools, temperature, max_tokens,
-                reasoning_effort))
+                model, normalize_messages(messages) if normalized else messages,
+                False, tools, temperature, max_tokens, reasoning_effort))
             r.raise_for_status()
-            data = r.json()
-    except httpx.HTTPStatusError as e:
-        # Do not blindly retry a 500: the same payload fails identically and a
-        # loop only burns tokens. This one marker is different in one way: the
-        # payload is at fault and the normalizer exists. Resend once, then
-        # surface - the EngineError carries the server's answer either way.
-        if e.response.status_code == 500 and MISPLACED_SYSTEM in str(e.response.text or ""):
-            try:
-                with httpx.Client(timeout=timeout or TIMEOUT) as client:
-                    r = client.post(url, headers=_headers(model), json=_payload(
-                        model, normalize_messages(messages), False, tools,
-                        temperature, max_tokens, reasoning_effort))
-                    r.raise_for_status()
-                    data = r.json()
-            except httpx.HTTPStatusError as e2:
-                raise EngineError(
-                    f"HTTP {e2.response.status_code} after normalization: "
-                    f"{e2.response.text[:400]}", e2.response.status_code,
-                    e2.response.text[:400]) from e2
-            except httpx.HTTPError as e2:
-                raise EngineError(f"connection error: {e2}") from e2
-        else:
-            raise EngineError(f"HTTP {e.response.status_code}: {e.response.text[:400]}",
-                              e.response.status_code, e.response.text[:400]) from e
-    except httpx.HTTPError as e:
-        raise EngineError(f"connection error: {e}") from e
+            return r.json()
+
+    for attempt in range(RETRY_ATTEMPTS):
+        try:
+            data = _send_once()
+            break
+        except httpx.HTTPStatusError as e:
+            # The payload-is-at-fault marker is the one 500 that may resend, and
+            # only once, because the normalizer exists for exactly this shape.
+            if e.response.status_code == 500 and MISPLACED_SYSTEM in str(e.response.text or ""):
+                try:
+                    data = _send_once(normalized=True)
+                    break
+                except httpx.HTTPStatusError as e2:
+                    raise EngineError(
+                        f"HTTP {e2.response.status_code} after normalization: "
+                        f"{e2.response.text[:400]}", e2.response.status_code,
+                        e2.response.text[:400]) from e2
+                except httpx.HTTPError as e2:
+                    raise EngineError(f"connection error: {e2}") from e2
+            err = EngineError(f"HTTP {e.response.status_code}: "
+                              f"{e.response.text[:400]}",
+                              e.response.status_code, e.response.text[:400])
+            if attempt + 1 < RETRY_ATTEMPTS and _retryable(err):
+                time.sleep(RETRY_DELAYS[min(attempt, len(RETRY_DELAYS) - 1)])
+                continue
+            raise err from e
+        except httpx.HTTPError as e:
+            err = EngineError(f"connection error: {e}")
+            if attempt + 1 < RETRY_ATTEMPTS and _retryable(err):
+                time.sleep(RETRY_DELAYS[min(attempt, len(RETRY_DELAYS) - 1)])
+                continue
+            raise err from e
+    else:
+        raise EngineError("request failed after retries", 0, "")
 
     try:
         choice = data["choices"][0]
@@ -442,37 +472,55 @@ def stream_chat(messages: list[dict], *, ref: str | None = None, tools=None,
     if caching:
         body = _mark_openai_cache(body)
 
-    try:
-        with httpx.Client(timeout=TIMEOUT) as client:
-            with client.stream("POST", url, headers=_headers(model), json=body) as r:
-                if r.status_code >= 400:
-                    text = r.read().decode("utf-8", "replace")
-                    if caching and anthropic.is_cache_rejection(r.status_code, text):
-                        # A gateway that does not implement passthrough rejects an
-                        # unknown field. Retrying without the markers is the honest
-                        # recovery: caching is an optimisation, not a requirement,
-                        # and it must never be the reason a turn fails.
-                        plain = _payload(model, messages, True, tools, temperature,
-                                         max_tokens, reasoning_effort)
-                        yield from _stream_openai(model, url, plain)
-                        return
-                    if r.status_code == 500 and MISPLACED_SYSTEM in text:
-                        # The template invariant again, one send too late (a
-                        # payload that slipped past the pre-send pass). The
-                        # normalizer runs, the same request goes out exactly
-                        # once more, and a second failure is surfaced with the
-                        # server's answer - never looped.
-                        plain = _payload(model, normalize_messages(messages), True,
-                                         tools, temperature, max_tokens,
-                                         reasoning_effort)
-                        yield from _stream_openai(model, url, plain)
-                        return
-                    raise EngineError(f"HTTP {r.status_code}: {text[:400]}", r.status_code, text[:400])
-                yield from _consume_openai_stream(r, model)
-    except httpx.HTTPError as e:
-        raise EngineError(f"connection error: {e}") from e
-    except EngineError:
-        raise
+    # Retry only while nothing has been yielded: after the first event the round
+    # is partially delivered, and a resend would replay a half-executed round
+    # (P4.2). Establishment failures raise before any event, so they are safe.
+    for attempt in range(RETRY_ATTEMPTS):
+        started = False
+        try:
+            with httpx.Client(timeout=TIMEOUT) as client:
+                with client.stream("POST", url, headers=_headers(model), json=body) as r:
+                    if r.status_code >= 400:
+                        text = r.read().decode("utf-8", "replace")
+                        if caching and anthropic.is_cache_rejection(r.status_code, text):
+                            # A gateway that does not implement passthrough rejects an
+                            # unknown field. Retrying without the markers is the honest
+                            # recovery: caching is an optimisation, not a requirement,
+                            # and it must never be the reason a turn fails.
+                            plain = _payload(model, messages, True, tools, temperature,
+                                             max_tokens, reasoning_effort)
+                            started = True
+                            yield from _stream_openai(model, url, plain)
+                            return
+                        if r.status_code == 500 and MISPLACED_SYSTEM in text:
+                            # The template invariant again, one send too late (a
+                            # payload that slipped past the pre-send pass). The
+                            # normalizer runs, the same request goes out exactly
+                            # once more, and a second failure is surfaced with the
+                            # server's answer - never looped.
+                            plain = _payload(model, normalize_messages(messages), True,
+                                             tools, temperature, max_tokens,
+                                             reasoning_effort)
+                            started = True
+                            yield from _stream_openai(model, url, plain)
+                            return
+                        err = EngineError(f"HTTP {r.status_code}: {text[:400]}",
+                                          r.status_code, text[:400])
+                        if attempt + 1 < RETRY_ATTEMPTS and _retryable(err):
+                            time.sleep(RETRY_DELAYS[min(attempt, len(RETRY_DELAYS) - 1)])
+                            continue
+                        raise err
+                    started = True
+                    yield from _consume_openai_stream(r, model)
+                    return
+        except httpx.HTTPError as e:
+            if not started and attempt + 1 < RETRY_ATTEMPTS:
+                time.sleep(RETRY_DELAYS[min(attempt, len(RETRY_DELAYS) - 1)])
+                continue
+            raise EngineError(f"connection error: {e}") from e
+        except EngineError:
+            raise
+    raise EngineError("stream failed after retries", 0, "")
 
 
 def _consume_openai_stream(r, model: dict | None = None):
