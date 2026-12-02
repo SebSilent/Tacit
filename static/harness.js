@@ -235,7 +235,7 @@ async function renderProviders() {
         <label>Base URL <input id="pvBase" placeholder="http://192.168.x.x:8100/v1" spellcheck="false"></label>
         <label>API key <input id="pvKey" placeholder="noop (or ENV_VAR_NAME)" spellcheck="false"></label>
         <label>API
-          <select id="pvApi"><option value="openai-completions">openai-completions</option><option value="openai-responses">openai-responses</option></select>
+          <select id="pvApi"><option value="openai-completions">openai-completions</option></select>
         </label>
       </div>
       <div class="ho-form-actions">

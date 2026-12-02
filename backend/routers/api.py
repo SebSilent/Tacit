@@ -132,10 +132,14 @@ async def add_provider(request: Request):
         base = str(known.get("baseUrl") or "").rstrip("/")
     if not name or not base:
         return _fail("name and baseUrl are required")
+    api = str(body.get("api") or known.get("api") or "openai-completions").strip()
+    if api not in ("", "openai-completions"):
+        return _fail(f"api '{api}' is advertised but not implemented; "
+                     "Tacit speaks openai-completions (and Anthropic by endpoint)")
     reg = config.registry()
     reg.setdefault("providers", {})[name] = {
         "baseUrl": base,
-        "api": body.get("api") or known.get("api") or "openai-completions",
+        "api": api or "openai-completions",
         "apiKey": body.get("apiKey") or known.get("env") or "",
         "models": body.get("models") or [],
     }
@@ -168,6 +172,11 @@ async def patch_provider(name: str, request: Request):
     for k in ("baseUrl", "api", "apiKey"):
         if body.get(k) is not None:
             spec[k] = body[k]
+    if "api" in body and body.get("api") is not None:
+        api = str(body.get("api") or "").strip()
+        if api not in ("", "openai-completions"):
+            return _fail(f"api '{api}' is advertised but not implemented; "
+                         "Tacit speaks openai-completions (and Anthropic by endpoint)")
     config.save_registry(reg)
     return _ok(provider=name)
 
