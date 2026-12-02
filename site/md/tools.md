@@ -1,4 +1,4 @@
-# Tools
+﻿# Tools
 
 The registry is one list: `backend/agent.py:881-966`. It holds 23 tools, and each entry is a name, a
 description the model reads, and a JSON schema. The handler that runs is looked up by name in `EXECS`
@@ -70,7 +70,7 @@ injects what you approved and retrieves nothing, so the tool could only ever ans
 **5. The archive reader follows its own switch.** `session_archive` is removed when the archive
 switch is off (`backend/agent.py:1124-1128`), and the same gate is enforced again at dispatch, because
 a model that remembers the name from an earlier turn can still emit it and a refusal it can read is
-the honest answer (`backend/agent.py:2177-2181`). The switch lives in Settings > Tools and its
+the honest answer (`backend/agent.py:2227-2230`). The switch lives in Settings > Tools and its
 default is on: a fold the model cannot read back is the loss the person feels, and the reader is
 what makes a fold a reorganisation instead of a deletion (`backend/config.py:617-634`). It shipped
 off and paid nothing for it, which was the problem: the fold still happened. `TACIT_ARCHIVE_TOOL=0`

@@ -1,4 +1,4 @@
-# Configuration
+﻿# Configuration
 
 Two layers decide how Tacit behaves: the environment, read once when `backend/config.py` is
 imported, and `~/.tacit/prefs.json`, read on every request. Where both can set the same thing, the
@@ -219,7 +219,7 @@ Plain JSON at `~/.tacit/prefs.json` (`backend/config.py:88`), written through
 | Key | Read at | Notes |
 |---|---|---|
 | `model` | `backend/routers/api.py:795` | the session default when no ref is given |
-| `thinking` | `backend/routers/api.py:72`, `:821` | reasoning level, written at `:837` |
+| `thinking` | `backend/routers/api.py:72`, `:830` | reasoning level, written at `:837` |
 | `delegateModel` | `backend/config.py:487` | overridden by `TACIT_DELEGATE_MODEL` |
 | `fallbackModel` | `backend/config.py:503` | the model a session runs on when its own is gone; without it the turn fails and says so |
 | `deliverGuarantee` | `backend/config.py:674` | overridden by `TACIT_DELIVER_GUARANTEE` |
@@ -232,7 +232,7 @@ Plain JSON at `~/.tacit/prefs.json` (`backend/config.py:88`), written through
 | `disabledTools` | `backend/agent.py:1091-1101`, `backend/profiles.py:361` | tool names removed from the registry |
 | `archiveTool` | `backend/config.py:555` | the archive reader's switch; absent means on |
 | `projectRoots` | `backend/config.py:879` | folders the workspace picker offers |
-| `noContextFiles` | `backend/routers/api.py:868`, `:874` | stop reading `AGENTS.md` and friends |
+| `noContextFiles` | `backend/routers/api.py:877`, `:883` | stop reading `AGENTS.md` and friends |
 | `memoryBudget` | `backend/memory_store.py:142` | startup memory ceiling in tokens |
 | `memoryBudgetOverride` | `backend/memory_store.py:147` | lifts the 500 ceiling to 100,000 |
 
