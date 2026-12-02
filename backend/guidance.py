@@ -222,6 +222,31 @@ def set_enabled(on: bool) -> None:
     _enabled = bool(on)
 
 
+# P3.4: a mechanism has to earn its place through a held-out ablation, and an
+# ablation needs a switch. One environment variable per heuristic, read per turn
+# (not cached at import), so `scripts/eval_matrix.py --off plan_like` can run the
+# same cell with one mechanism removed and everything else byte-identical.
+# Default on: an unset variable means today's behaviour. These are measurement
+# gates, not preferences; a mechanism the ablation shows is dead weight gets
+# removed from the loop rather than kept behind a flag.
+_MECHANISMS = ("plan_like", "narration", "repeat_nudge", "salvage",
+               "verify", "mid_turn_demand", "uncapped_retry")
+_MECH_ENV = "TACIT_OFF_MECHANISMS"
+
+
+def off(raw: str | None = None) -> set:
+    """Which mechanisms this process switches off for measurement."""
+    if raw is None:
+        raw = os.environ.get(_MECH_ENV, "")
+    names = {p.strip().lower() for p in str(raw or "").replace(",", " ").split()}
+    return names & set(_MECHANISMS)
+
+
+def mechanism(name: str) -> bool:
+    """Whether this mechanism is in force right now."""
+    return enabled() and name not in off()
+
+
 def plan_like(text: str) -> bool:
     """True when a step with no tool call reads as intent rather than as a result.
 

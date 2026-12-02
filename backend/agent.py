@@ -3169,14 +3169,14 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
         # for files that are absent, so a written-but-never-run file ended the turn untouched. This
         # asks for the run, on the files this turn wrote, without offering the authoring tools a
         # second time around - nothing here writes a new file from scratch.
-        if verify and not unfinished:
+        if verify and not unfinished and guidance.mechanism("verify"):
             for _ in range(SALVAGE_ROUNDS):
                 yield from _salvage(list(verify), run_check=True)
                 if evidence["verified"]:
                     break
             if not closing:
                 return
-        if unfinished and guarantee:
+        if unfinished and guarantee and guidance.mechanism("salvage"):
             names = list(unfinished)
             # Landing the file does not end the phase. It ends when the file has landed AND
             # something has been run inside it - otherwise a syntactically broken deliverable
@@ -3344,7 +3344,8 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
             # tool but spent its prose budget narrating gets told to stop, the way
             # plan_like tells a no-call step to act. Unstored, point-of-use, and
             # gated on the same guidance switch as every other block.
-            if (narration_over and not narration_nudged and guidance.enabled()
+            if (narration_over and not narration_nudged
+                and guidance.mechanism("narration")
                     and not chat and not nested and depth == 0
                     and not capsule_on):
                 ctx_msgs = ctx_msgs + [{"role": "system", "content": guidance.narrating()}]
@@ -3451,6 +3452,7 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
         # would fall back to the model card and still be a ceiling.
         if (finish == "length" and _severed(calls) and not cancelled and not chat
                 and not nested and uncapped_retries < MAX_UNCAPPED_RETRIES
+                and guidance.mechanism("uncapped_retry")
                 and not (deadline and time.time() > deadline - 60)):
             uncapped_retries += 1
             yield {"type": "notify", "level": "info",
@@ -3489,6 +3491,7 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
             # progress. It gets one directive to act and another chance, which is
             # how the loop stops describing work it was supposed to be doing.
             if (not chat and tools and not nested and depth == 0 and not capsule_on
+                    and guidance.mechanism("plan_like")
                     and guidance.plan_like(narration)
                     and forced < 2 and i + 1 < steps):
                 forced += 1
@@ -3626,8 +3629,10 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
                         else "(its result is already in the transcript above)")
                 # The reminder rides here because the guidance block fires once and is then
                 # suppressed as a duplicate. It reports only that nothing has landed: which file,
-                # if any, is the agent's call, not this loop's.
-                advice = "" if written else _NOTHING_WRITTEN_REPLY
+                # if any, is the agent's call, not this loop's. The cache itself is the guard and
+                # stays; the extra reminder is the mechanism P3.4 measures.
+                advice = "" if written or not guidance.mechanism("repeat_nudge") \
+                    else _NOTHING_WRITTEN_REPLY
                 out = {"result": _REPEAT_REPLY.format(n=seen, tool=c["name"], prev=prev,
                                                       advice=advice),
                        "meta": {"status": "blocked_repeat", "is_error": False}}
@@ -3778,7 +3783,8 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
                    or (left is not None and left <= guidance.EMERGENCY_S * 2))
             late = (i + 1 >= max(3, steps * 3 // 4)
                     or (left is not None and left <= guidance.EMERGENCY_S))
-            if (due or late) and demanded[0] < (2 if late else 1):
+            if (due or late) and guidance.mechanism("mid_turn_demand") \
+                    and demanded[0] < (2 if late else 1):
                 demanded[0] += 1
                 messages.append({"role": "system",
                                  "content": guidance.advisory(pending, f"{i + 1} of {steps} steps",

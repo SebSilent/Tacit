@@ -131,7 +131,7 @@ def _scrub_secrets(home: Path) -> None:
 
 
 def run_task(task: dict, *, mode: str, out_dir: Path, model: str = "",
-             profile: str | None = None) -> dict:
+             profile: str | None = None, off: str = "") -> dict:
     """One isolated run of one task. Returns its report row."""
     from tests.fake_provider import FakeProvider
 
@@ -164,6 +164,11 @@ def run_task(task: dict, *, mode: str, out_dir: Path, model: str = "",
         cmd += ["--profile", profile]
     env = dict(os.environ)
     env["TACIT_HOME"] = str(home)
+    # P3.4 ablation: the mechanisms switched off for this run travel to the
+    # headless subprocess, so a row is comparable cell-for-cell against a run
+    # that left them on. The row records which arm it was.
+    if off:
+        env["TACIT_OFF_MECHANISMS"] = off
     env["PYTHONPATH"] = str(ROOT) + os.pathsep + env.get("PYTHONPATH", "")
     env.pop("TACIT_MANIFEST", None)
     started = time.time()
@@ -235,13 +240,24 @@ def _aggregate(rows: list[dict]) -> dict:
 
 
 def run_matrix(tasks: list[dict], *, mode: str, out_dir: Path, model: str = "",
-               profile: str | None = None) -> dict:
+               profile: str | None = None, off: str = "") -> dict:
+    # A name nobody recognises would silently produce a run identical to the
+    # baseline arm, which is the worst kind of measurement: it looks like data.
+    from backend import guidance as _guidance
+    unknown = {p.strip().lower() for p in str(off or "").replace(",", " ").split()
+               if p.strip()} - set(_guidance._MECHANISMS)
+    if unknown:
+        raise SystemExit(f"unknown mechanism(s) to switch off: {sorted(unknown)}; "
+                         f"the list is {list(_guidance._MECHANISMS)}")
+    off = ",".join(sorted({p.strip().lower() for p in str(off or "").replace(",", " ").split()
+                           if p.strip()}))
     run_id = time.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:6]
     run_dir = out_dir / run_id
     run_dir.mkdir(parents=True, exist_ok=True)
     rows = []
     for task in tasks:
-        rows.append(run_task(task, mode=mode, out_dir=run_dir, model=model, profile=profile))
+        rows.append(run_task(task, mode=mode, out_dir=run_dir, model=model,
+                             profile=profile, off=off))
     splits = {}
     for split in sorted({r.get("split") or "tuning" for r in rows}):
         splits[split] = _aggregate([r for r in rows if (r.get("split") or "tuning") == split])
@@ -255,6 +271,7 @@ def run_matrix(tasks: list[dict], *, mode: str, out_dir: Path, model: str = "",
     from backend.autoupdater import local_version
     report = {
         "run_id": run_id, "mode": mode, "model": model, "arm": "tacit",
+        "off_mechanisms": off,
         "tacit_version": local_version(), "started": round(time.time(), 3),
         "splits": splits, "conformance": conformance, "rows": rows,
         "rule": "tuning and held_out are reported separately; a task tuned "
@@ -305,6 +322,10 @@ def main(argv: list[str] | None = None) -> int:
                       help="measurement run against a configured endpoint")
     ap.add_argument("--model", default="", help="model pin for --live (provider/id)")
     ap.add_argument("--profile", default=None)
+    ap.add_argument("--off", default="",
+                    help="ablate mechanisms (P3.4): comma list of plan_like, "
+                         "narration, repeat_nudge, salvage, verify, "
+                         "mid_turn_demand, uncapped_retry")
     ap.add_argument("--catalog", default=None)
     ap.add_argument("--out", default=str(ROOT / "eval-artifacts"))
     ap.add_argument("--task", action="append", default=None, help="run only these task ids")
@@ -321,7 +342,8 @@ def main(argv: list[str] | None = None) -> int:
         print("no tasks match the filters", file=sys.stderr)
         return 2
     report = run_matrix(tasks, mode="offline" if args.offline else "live",
-                        out_dir=Path(args.out), model=args.model, profile=args.profile)
+                        out_dir=Path(args.out), model=args.model,
+                        profile=args.profile, off=args.off)
     print(json.dumps({"run_id": report["run_id"], "splits": report["splits"],
                       "conformance": report["conformance"]}, indent=1))
     print(f"artifacts: {Path(args.out) / report['run_id']}")

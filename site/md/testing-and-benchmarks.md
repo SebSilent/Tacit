@@ -268,4 +268,16 @@ message after a plain assistant used to be rejected by the provider's own shape 
 never paid for and then thrown away, and that mechanic is not part of the delivery switch
 (`README.md:243-244`, `backend/config.py:527-531`).
 
+## Ablating the heuristics (P3.4)
+
+Every mechanism the loop adds on a hunch is a cost, and the plan's rule is that it has to earn that cost
+on held-out cells. Each one has its own switch so a run can remove exactly one thing
+(`backend/guidance.py`): `plan_like`, `narration`, `repeat_nudge`, `salvage`, `verify`, `mid_turn_demand`,
+and `uncapped_retry`. Set `TACIT_OFF_MECHANISMS` to a comma list for one process, or let the runner do it:
+`python scripts/eval_matrix.py --live --model provider/id --off plan_like,verify`. That passes the switch
+to each task's headless subprocess and records the arm in `report.json` as `off_mechanisms`. An unrecognised
+name in the environment leaves every mechanism running, so a typo reads as no ablation at all; the runner
+refuses it outright on top of that. The switches are measurement gates, not features: a
+mechanism an ablation shows is dead weight gets removed from the loop, not kept behind a flag.
+
 Next: [contributing](CONTRIBUTING.md).
