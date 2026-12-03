@@ -107,6 +107,29 @@ def view(*, wire: list[dict], kinds: list, src: list, tools: list | None,
     }
 
 
+def _lookup(mid, by_mid: dict, record: list[dict] | None):
+    """The record row an identity names, by `mid` or by position.
+
+    Rows written before `store.append` stamped an id carry `i:<n>`, which is a
+    position rather than a name. It is still the transcript row the view showed,
+    and it is the only handle an old session offers, so an edit is honoured
+    instead of being refused as unknown.
+    """
+    if not mid:
+        return None
+    if mid in by_mid:
+        return by_mid[mid]
+    if str(mid).startswith("i:"):
+        try:
+            n = int(str(mid)[2:])
+        except ValueError:
+            return None
+        rows = record or []
+        if 0 <= n < len(rows) and isinstance(rows[n], dict):
+            return rows[n]
+    return None
+
+
 def patch(*, snapshot: dict, edited: list, record: list[dict] | None = None) -> dict:
     """Turn an edited snapshot into the three things an edit can mean.
 
@@ -156,7 +179,7 @@ def patch(*, snapshot: dict, edited: list, record: list[dict] | None = None) -> 
         # "mid#call_id" addresses one tool result inside a record row; a bare
         # "mid" addresses the row's own text.
         mid, _, call_id = str(src or "").partition("#")
-        original = by_mid.get(mid) if mid else None
+        original = _lookup(mid, by_mid, record)
         if original is not None and call_id:
             slot = next((t for t in (original.get("tools") or [])
                          if isinstance(t, dict) and str(t.get("id")) == call_id), None)
@@ -192,7 +215,7 @@ def patch(*, snapshot: dict, edited: list, record: list[dict] | None = None) -> 
             live.append({"role": "tool", "tool_call_id": row.get("tool_call_id") or "",
                          "content": row.get("content") or ""})
             continue
-        original = by_mid.get(mid) if mid else None
+        original = _lookup(mid, by_mid, record)
         if original is not None and original.get("tools"):
             errors.append(f"row {i}: a turn that ran tools stays in the record "
                           "(delete the turn in the transcript to remove it)")

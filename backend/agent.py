@@ -2804,11 +2804,11 @@ def transcript_messages(rows: list[dict], reasoning: bool = False,
         if role == "summary":
             out.append({"role": "system", "content": f"{prompts.SUMMARISED}\n{body}"})
             if src_out is not None:
-                src_out.append(m.get("mid"))
+                src_out.append(m.get("mid") or f"i:{n}")
         elif role == "user":
             out.append({"role": "user", "content": body})
             if src_out is not None:
-                src_out.append(m.get("mid"))
+                src_out.append(m.get("mid") or f"i:{n}")
         elif role == "assistant":
             row = {"role": "assistant", "content": body}
             if reasoning:
@@ -2823,7 +2823,7 @@ def transcript_messages(rows: list[dict], reasoning: bool = False,
                     for t in calls]
             out.append(row)
             if src_out is not None:
-                src_out.append(m.get("mid"))
+                src_out.append(m.get("mid") or f"i:{n}")
             for t in calls:
                 out.append({"role": "tool", "tool_call_id": t["id"],
                             "content": str(t.get("result") or "(no result recorded)")})
@@ -2833,7 +2833,7 @@ def transcript_messages(rows: list[dict], reasoning: bool = False,
                     # "mid#call_id" so editing it changes that call's result and not
                     # the message text - which is exactly the "tiny thing" an edit
                     # is for.
-                    src_out.append((m.get("mid") or "") + ("#" + str(t["id"]) if m.get("mid") else ""))
+                    src_out.append((m.get("mid") or f"i:{n}") + "#" + str(t["id"]))
     return out
 
 

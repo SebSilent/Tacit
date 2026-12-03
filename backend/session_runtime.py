@@ -1572,10 +1572,19 @@ def _apply_brain_edits(rec: dict, writes: list, pins: dict, muted: list) -> None
             mid = w["mid"]
         idx = None
         if mid:
-            for n, m in enumerate(msgs):
-                if isinstance(m, dict) and m.get("mid") == mid:
-                    idx = n
-                    break
+            if str(mid).startswith("i:"):
+                # A row written before record rows carried an id: position is all
+                # there is, and it is the same position the view was built from.
+                try:
+                    pos = int(str(mid)[2:])
+                    idx = pos if 0 <= pos < len(msgs) else None
+                except ValueError:
+                    idx = None
+            else:
+                for n, m in enumerate(msgs):
+                    if isinstance(m, dict) and m.get("mid") == mid:
+                        idx = n
+                        break
         if idx is None and isinstance(w.get("index"), int) and 0 <= w["index"] < len(msgs):
             idx = w["index"]
         if idx is None:

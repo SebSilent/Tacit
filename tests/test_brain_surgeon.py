@@ -586,5 +586,87 @@ class TheWritesReachTheRecord(IsolatedTurn):
         self.assertEqual(pins["standing"], "PINNED PROMPT")
 
 
+class LiveViewLabels(unittest.TestCase):
+    """The panel must say what a row IS, from the transcript's own structure."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        home = Path(self._tmp.name)
+        self._keys = state_paths(config)
+        self._orig = {k: getattr(config, k) for k in self._keys}
+        self._home = config.HOME
+        self.addCleanup(self._restore)
+        config.HOME = home
+        for k in self._keys:
+            target = home / Path(self._orig[k]).name
+            setattr(config, k, target)
+            if k.endswith("_DIR"):
+                target.mkdir(parents=True, exist_ok=True)
+        config.ensure_home()
+        config.save_registry({"default": "p/m", "providers": {
+            "p": {"baseUrl": "http://x", "apiKey": "k",
+                  "models": [{"id": "m", "contextWindow": 100000}]}}})
+
+    def _restore(self):
+        config.HOME = self._home
+        for k, v in self._orig.items():
+            setattr(config, k, v)
+
+    def test_a_user_message_in_the_second_position_is_not_project_instructions(self):
+        # The exact failure the live panel showed: "Hello, test" sat at index 1
+        # behind the standing prompt and was labelled as the project block.
+        wire = [{"role": "system", "content": "You are Tacit..."},
+                {"role": "user", "content": "Hello, test"},
+                {"role": "assistant", "content": "Hi!"}]
+        src = {id(wire[0]): None, id(wire[1]): "m-a", id(wire[2]): "m-b"}
+        kinds, out = brain.labels(wire, src, {})
+        self.assertEqual(kinds, ["standing", "stored", "stored"])
+        self.assertEqual(out, [None, "m-a", "m-b"])
+
+    def test_a_real_project_block_is_still_named_as_one(self):
+        wire = [{"role": "system", "content": "You are Tacit..."},
+                {"role": "system", "content": "Working project: C:/x"},
+                {"role": "user", "content": "hello"}]
+        src = {id(r): None for r in wire[:2]}
+        src[id(wire[2])] = "m-a"
+        kinds, _ = brain.labels(wire, src, {})
+        self.assertEqual(kinds, ["standing", "instructions", "stored"])
+
+    def test_a_row_written_before_record_ids_is_still_a_record_row(self):
+        # Legacy sessions have no `mid`. They must read as transcript rows, with a
+        # positional handle, and not as blocks the harness generated.
+        rows = [{"role": "user", "content": "hi, test"},
+                {"role": "assistant", "content": "hello", "tools": [
+                    {"id": "c1", "name": "run_shell", "result": "ok"}]}]
+        hist, hist_src = [], []
+        out = agent.transcript_messages(rows, src_out=hist_src)
+        self.assertEqual(hist_src, ["i:0", "i:1", "i:1#c1"])
+        kinds, srcs = brain.labels(out, {id(r): s for r, s in zip(out, hist_src)}, {})
+        self.assertEqual(kinds, ["stored", "stored", "stored"])
+        self.assertNotIn("injected", kinds)
+
+    def test_an_edit_to_a_legacy_row_finds_the_right_one(self):
+        snap = brain.view(
+            wire=[{"role": "user", "content": "hi, test"},
+                  {"role": "assistant", "content": "old answer"}],
+            kinds=["stored", "stored"], src=["i:0", "i:1"], tools=[], ref="p/m")
+        edited = [dict(r) for r in snap["rows"]]
+        edited[1]["content"] = "corrected answer"
+        res = brain.patch(snapshot=snap, edited=edited,
+                          record=[{"role": "user", "content": "hi, test"},
+                                  {"role": "assistant", "content": "old answer"}])
+        self.assertEqual(res["writes"], [{"mid": "i:1", "content": "corrected answer"}])
+        self.assertFalse(res["errors"], res["errors"])
+
+    def test_the_parent_applies_a_legacy_positional_write(self):
+        from backend import session_runtime
+        rec = {"id": "s", "messages": [{"role": "user", "content": "a"},
+                                       {"role": "assistant", "content": "b"}]}
+        session_runtime._apply_brain_edits(rec, [{"mid": "i:1", "content": "fixed"}], {}, [])
+        self.assertEqual(rec["messages"][1]["content"], "fixed")
+        self.assertEqual(rec["messages"][0]["content"], "a")
+
+
 if __name__ == "__main__":
     unittest.main()
