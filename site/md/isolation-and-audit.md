@@ -26,6 +26,12 @@ that is unavailable each return an error rather than falling back
 `container` if a container runtime is present and chosen, `bubblewrap` or `posix-limits` on Linux,
 `sandbox-exec` or `posix-limits` on macOS, and `none` on Windows.
 
+**Which of those is verified rather than implemented:** the full offline suite runs green on Windows and on
+Linux (WSL), and the container path has been run against a live Docker engine. The macOS branch is written
+and unit-covered where it can be tested off-platform, but no Apple hardware has run it here, so
+`sandbox-exec` enforcement is implemented and unproven on that OS. The platform claim on the front page is
+about what the code targets; this section is about what has been observed.
+
 Under bubblewrap the command also gets a private PID namespace
 (`backend/sandbox.py:272-279`): it cannot see, name or signal any other process of
 the person's account - least of all the shell that launched the server or the
