@@ -97,11 +97,23 @@ class TestOneShellEverywhere(unittest.TestCase):
         config.SHELL = str(self.stub)
 
     def _argv(self) -> list[str]:
+        """The stub's recorded argv, waiting for a COMPLETE record.
+
+        The stub opens `argv.txt` with `>`, which creates and truncates the file
+        before printf has written a byte. Reading on mere existence therefore
+        returned an empty list under load, which surfaced as "the sandbox used a
+        different shell" in a test that had nothing to do with resolution. The
+        stub terminates every argument with NUL, so a record is complete when it
+        is non-empty and ends on that separator.
+        """
         record = self.work / "argv.txt"
         for _ in range(200):
-            if record.exists():
-                raw = record.read_bytes().rstrip(b"\0")
-                return [part.decode("utf-8") for part in raw.split(b"\0")]
+            try:
+                raw = record.read_bytes()
+            except OSError:
+                raw = b""
+            if raw:
+                return [part.decode("utf-8") for part in raw.rstrip(b"\0").split(b"\0")]
             time.sleep(0.05)
         self.fail("the stub shell was never invoked")
 

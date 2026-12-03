@@ -112,6 +112,25 @@ class SessionIsolationTest(unittest.TestCase):
     def _start_turn(self, ws, text="work on it"):
         ws.send_json({"type": "prompt", "message": text})
 
+    def _wait_transcript(self, sid, timeout=20.0):
+        """Return the record once its epilogue has written an assistant row.
+
+        The turn's `done` event is published before the driver saves, so reading
+        the store the moment `done` arrives is a race, and under full-suite load
+        a fixed sleep loses it. Waiting on the write itself is what makes the
+        test assert the property instead of the scheduler. The bound exists so a
+        genuinely missing save says so, rather than hanging the suite.
+        """
+        deadline = time.time() + timeout
+        rec = None
+        while time.time() < deadline:
+            rec = store.get(sid) or {}
+            if any(m.get("role") == "assistant" and (m.get("content") or "").strip()
+                   for m in rec.get("messages") or []):
+                return rec
+            time.sleep(0.05)
+        return rec or {}
+
     # ── one session, one running turn ─────────────────────────────────────
     def test_a_second_prompt_while_busy_is_refused(self):
         """Two sockets on ONE session must serialise, not interleave.
@@ -287,14 +306,14 @@ class SessionIsolationTest(unittest.TestCase):
                 self.assertEqual(m.get("sid"), "iso-ns-1",
                                  "the turn's events carry the session they belong to")
                 # And its transcript landed in the original record. done is
-                # published before the epilogue saves the store, and a read
-                # racing that write gets None back (read_json's fallback), so
-                # wait for the bus to die first: the save precedes the release.
-                from backend import turn_bus
-                deadline = time.time() + 5
-                while turn_bus.alive("iso-ns-1") and time.time() < deadline:
-                    time.sleep(0.05)
-                rec = store.get("iso-ns-1")
+                # published before the epilogue saves the store, so the wait is
+                # on the thing that actually matters: the row appearing in the
+                # record. A fixed deadline that expires silently produced a
+                # confusing failure under suite load, where the real cause was
+                # only that the save had not happened yet. The save precedes the
+                # bus release and the registry end, so this cannot hang: if the
+                # write is missing, the assertion below says so plainly.
+                rec = self._wait_transcript("iso-ns-1")
                 self.assertTrue(any(m.get("role") == "assistant" and (m.get("content") or "").strip()
                                     for m in rec.get("messages") or []),
                                 "the turn's work is in its own session's transcript")

@@ -227,22 +227,43 @@ class TestAspectPhaseStreams(ResearchCase):
     def test_a_silent_phase_still_beats_on_the_research_card(self):
         """Decomposition is one model call with no tool activity at all. Without
         a heartbeat the card is indistinguishable from a hang for the whole
-        minute it takes, which is the complaint this rework exists to answer."""
+        minute it takes, which is the complaint this rework exists to answer.
+
+        Load-proof by construction: the interval is the module's own knob, and
+        the blocking call waits until the beats have actually been delivered.
+        The old version slept 1.3s against a 1.0s timer, which a loaded machine
+        can starve, and the failure read as a missing heartbeat.
+        """
+        prev = research.HEARTBEAT_S
+        # 0.2s: `elapsed_s` is rounded to one decimal, so an interval finer than
+        # that makes two beats look identical and the "it moves" claim untestable.
+        research.HEARTBEAT_S = 0.2
+        self.addCleanup(setattr, research, "HEARTBEAT_S", prev)
+        beats = []
+
         def responder(system, user, ref=None, max_tokens=1500):
             if research.DECOMPOSE[:24] in system:
-                time.sleep(1.3)          # longer than one heartbeat
+                deadline = time.time() + 5.0
+                while len(beats) < 2 and time.time() < deadline:
+                    time.sleep(0.02)
                 return json.dumps([{"label": "a", "question": "q"}])
             return "the report"
 
+        def watch(ev):
+            if isinstance(ev, dict) and ev.get("type") == "tool_progress":
+                beats.append(ev)
+
         self._fake_ask(responder)
         agent.run_turn = lambda messages, **kw: iter(())
-        _strings, dicts, _elapsed = self._collect(call_id="card9")
+        _strings, dicts, _elapsed = self._collect(call_id="card9", watch=watch)
         ticks = [e for e in dicts if e.get("type") == "tool_progress"
                  and e.get("id") == "card9"]
         self.assertTrue(ticks, "a silent model call produced no heartbeat")
-        self.assertGreaterEqual(ticks[0]["elapsed_s"], 1.0,
+        self.assertGreaterEqual(ticks[0]["elapsed_s"], research.HEARTBEAT_S,
                                 "the heartbeat must carry elapsed time, or the "
                                 "card cannot show it is still going")
+        self.assertGreater(ticks[-1]["elapsed_s"], ticks[0]["elapsed_s"],
+                           "successive beats must move, not repeat one number")
         self.assertEqual(ticks[0]["chars"], 0,
                          "a heartbeat claimed output there was none of")
         self.assertFalse(ticks[0]["done"])
