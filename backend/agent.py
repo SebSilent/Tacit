@@ -2838,11 +2838,11 @@ def transcript_messages(rows: list[dict], reasoning: bool = False,
 
 
 def _brain_wait(brain: list, stop, deadline=None) -> dict | None:
-    """Block until the interface answers the review, cancels, or times out.
+    """Block until the interface answers the held call, cancels, or times out.
 
-    A person driving this is why the wait exists, and it is generous by default
-    (`TACIT_BRAIN_WAIT_S`, 900s). It is not unbounded, because a socket that
-    closes mid-review must not leave the session busy forever: the turn is a unit
+    A person driving this is why the hold exists, and it is generous by default
+    (`TACIT_BRAIN_WAIT_S`, 900s). It is not unbounded, because a panel that closed
+    mid-hold must not leave the session busy forever: the turn is a unit
     of work a person has to be able to end, and a panel that went away is not a
     reason to hold a session open for an hour. On the timeout the list is sent
     exactly as the harness composed it, and the notify says that happened.
@@ -2907,12 +2907,15 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
     incoming message object to the record row behind it (by `id()`, because the
     transcript is windowed and positions move), so an edit names a row instead of
     counting places, and the loop continues from the edited list itself rather
-    than from a copy of it. When the mode is "review" the loop pauses before each
-    model call and shows the assembled wire list; when it is "log" it captures
-    without pausing."""
+    than from a copy of it. When the mode is "hold" the loop stops before each
+    model call and hands over that list; otherwise nothing is held and nothing
+    is kept alongside it."""
+
     mode = policy_mod.active(policy)
     brain_state = brain_state if brain_state is not None else {}
-    brain_mode = str(brain_state.get("mode") or "off")
+    # `brain_state` is keyed "mode" (it is turn state, not a record); reading it
+    # through mode_of would silently answer "off" and the hold would never fire.
+    brain_mode = brain_mod.normalize(brain_state.get("mode"))
     if brain is None:
         brain = []
     brain_calls = [0]
@@ -3485,53 +3488,53 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
                     return
 
             finish = ""
-            # Brain Surgeon (backend/brain.py): show the exact wire list this
-            # call is about to send. "log" records it and moves on; "review"
-            # records it, hands it to the interface, and waits for the edited
-            # version. An edit of a row that came from the record is written back
-            # (the main window follows), an edit of a harness block is pinned so
-            # the next step injects what the person wrote instead of regenerating
-            # it, and a deleted block stays deleted for the turn.
-            if not nested and depth == 0 and brain_mode in ("log", "review"):
+            # Brain Surgeon (backend/brain.py): hand over the list this call is
+            # about to send. Not a copy kept for later - the same object the model
+            # would receive, so what the panel shows cannot disagree with what was
+            # sent. An edit of a record row is written back to the record (the main
+            # window follows); an edit of a generated block pins it, so the next
+            # step injects the person's text instead of regenerating it, and a
+            # deleted block stays deleted for the turn.
+            if not nested and depth == 0 and brain_mode == "hold":
+                # The list is not copied out of the loop for a log: this is the
+                # list, handed over so it can be read and changed, and what comes
+                # back becomes the turn's list.
                 brain_calls[0] += 1
                 kinds, smap = brain_mod.labels(ctx_msgs, brain_src or {}, block_kinds)
-                snapshot = brain_mod.describe(
+                shown = brain_mod.view(
                     wire=ctx_msgs, kinds=kinds, src=smap, tools=tools,
                     ref=ref, step=i, call=brain_calls[0], budget=budget)
-                brain_mod.log_append(brain_state, snapshot)
-                yield {"type": "brain_review", "snapshot": snapshot}
-                if brain_mode == "review":
-                    answered = _brain_wait(brain, stop, deadline)
-                    if answered is None or answered.get("cancelled"):
-                        cancelled = True
-                        break
-                    if answered.get("timed_out"):
+                yield {"type": "brain_review", "snapshot": shown}
+                answered = _brain_wait(brain, stop, deadline)
+                if answered is None or answered.get("cancelled"):
+                    cancelled = True
+                    break
+                if answered.get("timed_out"):
+                    yield {"type": "notify", "level": "warn",
+                           "message": f"no answer in {int(config.brain_wait_s())}s: "
+                                      "sending the transcript unchanged"}
+                    continue
+                if answered.get("mode"):
+                    brain_mode = brain_mod.normalize(answered["mode"])
+                    brain_state["mode"] = brain_mode
+                edited = answered.get("messages")
+                if isinstance(edited, list) and edited:
+                    res = brain_mod.patch(snapshot=shown, edited=edited,
+                                          record=brain_state.get("record"))
+                    for err in res["errors"]:
                         yield {"type": "notify", "level": "warn",
-                               "message": "no answer within "
-                                          f"{int(config.brain_wait_s())}s: sending the "
-                                          "transcript unchanged"}
-                        continue
-                    if answered.get("mode"):
-                        brain_mode = str(answered["mode"])
-                        brain_state["mode"] = brain_mode
-                    edited = answered.get("messages")
-                    if isinstance(edited, list) and edited:
-                        res = brain_mod.patch(snapshot=snapshot, edited=edited,
-                                              record=brain_state.get("record"))
-                        for err in res["errors"]:
-                            yield {"type": "notify", "level": "warn",
-                                   "message": "brain: " + err}
-                        if res["writes"] or res["pins"] or res["muted"]:
-                            yield {"type": "brain_store", "writes": res["writes"],
-                                   "pins": res["pins"], "muted": res["muted"]}
-                        brain_state.setdefault("pins", {}).update(res["pins"])
-                        brain_state.setdefault("muted", set()).update(res["muted"])
-                        # The edited list becomes the turn's list: the next step
-                        # continues from what the person left there rather than
-                        # from a reconstruction of it, which is the whole point.
-                        messages[:] = res["live"]
-                        ctx_msgs = res["live"]
-                        brain_src = {}
+                               "message": "brain: " + err}
+                    if res["writes"] or res["pins"] or res["muted"]:
+                        yield {"type": "brain_store", "writes": res["writes"],
+                               "pins": res["pins"], "muted": res["muted"]}
+                    brain_state.setdefault("pins", {}).update(res["pins"])
+                    brain_state.setdefault("muted", set()).update(res["muted"])
+                    # The edited list becomes the turn's list: the next step
+                    # continues from what the person left there rather than
+                    # from a reconstruction of it, which is the whole point.
+                    messages[:] = res["live"]
+                    ctx_msgs = res["live"]
+                    brain_src = {}
             stream = engine.stream_chat(ctx_msgs,
                                         ref=ref, tools=tools, temperature=temperature,
                                         max_tokens=prof_tokens, reasoning_effort=reasoning)

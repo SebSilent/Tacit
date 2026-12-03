@@ -58,7 +58,7 @@ RECORD = [
 
 class DescribingTheWire(unittest.TestCase):
     def test_every_row_is_reported_with_provenance(self):
-        snap = brain.describe(wire=WIRE, kinds=KINDS, src=SRC,
+        snap = brain.view(wire=WIRE, kinds=KINDS, src=SRC,
                               tools=[{"type": "function", "function": {"name": "read_file"}}],
                               ref="p/m", step=2, call=3, budget=12000)
         self.assertEqual(snap["count"], len(WIRE))
@@ -71,7 +71,7 @@ class DescribingTheWire(unittest.TestCase):
         self.assertGreater(snap["tools_tokens"], 0)
 
     def test_the_record_row_behind_a_wire_row_is_identified(self):
-        snap = brain.describe(wire=WIRE, kinds=KINDS, src=SRC, tools=[],
+        snap = brain.view(wire=WIRE, kinds=KINDS, src=SRC, tools=[],
                               ref="p/m", step=0, call=1)
         by_i = {r["i"]: r for r in snap["rows"]}
         self.assertEqual(by_i[2]["src"], "m-a")
@@ -79,7 +79,7 @@ class DescribingTheWire(unittest.TestCase):
         self.assertIsNone(by_i[0]["src"])   # the standing prompt is not history
 
     def test_a_tool_call_survives_the_description(self):
-        snap = brain.describe(wire=WIRE, kinds=KINDS, src=SRC, tools=[],
+        snap = brain.view(wire=WIRE, kinds=KINDS, src=SRC, tools=[],
                               ref="p/m", step=0, call=1)
         calls = snap["rows"][3]["tool_calls"]
         self.assertEqual(calls[0]["name"], "read_file")
@@ -88,7 +88,7 @@ class DescribingTheWire(unittest.TestCase):
 
 class PatchingAnEdit(unittest.TestCase):
     def snapshot(self):
-        return brain.describe(wire=WIRE, kinds=KINDS, src=SRC, tools=[],
+        return brain.view(wire=WIRE, kinds=KINDS, src=SRC, tools=[],
                               ref="p/m", step=0, call=1)
 
     def test_a_record_row_edit_becomes_a_stored_write(self):
@@ -194,7 +194,7 @@ class PatchingAnEdit(unittest.TestCase):
 
 class DeletingANormalRow(unittest.TestCase):
     def test_a_row_without_tool_calls_is_deleted_from_the_record(self):
-        snap = brain.describe(wire=WIRE, kinds=KINDS, src=SRC, tools=[],
+        snap = brain.view(wire=WIRE, kinds=KINDS, src=SRC, tools=[],
                               ref="p/m", step=0, call=1)
         edited = [dict(r) for r in snap["rows"] if r["i"] != 2]
         res = brain.patch(snapshot=snap, edited=edited, record=RECORD)
@@ -231,16 +231,14 @@ class ModesAreHonest(unittest.TestCase):
         self.assertEqual(brain.mode_of({}), "off")
         self.assertEqual(brain.mode_of({"brain": "nonsense"}), "off")
 
-    def test_the_three_modes_are_the_three_it_accepts(self):
-        for m in ("off", "log", "review"):
-            self.assertEqual(brain.mode_of({"brain": m}), m)
+    def test_there_are_two_modes(self):
+        # "hold" stops a call, "off" does not. A third state would have to mean
+        # keeping a copy of the transcript, and no copy exists.
+        self.assertEqual(brain.MODES, ("off", "hold"))
 
-    def test_the_log_is_bounded(self):
-        rec = {}
-        for i in range(20):
-            brain.log_append(rec, {"call": i, "rows": []})
-        self.assertEqual(len(rec["brain_log"]), brain.MAX_SNAPSHOT_LOG)
-        self.assertEqual(rec["brain_log"][-1]["call"], 19)
+    def test_the_old_names_resolve_instead_of_disabling_the_feature(self):
+        for legacy in ("review", "log", "on"):
+            self.assertEqual(brain.mode_of({"brain": legacy}), "hold", legacy)
 
 
 class IsolatedTurn(unittest.TestCase):
@@ -316,21 +314,25 @@ class TheLoopPausesAndApplies(IsolatedTurn):
             agent.call_tool = orig_tool
         return events, sent, state, messages
 
-    def test_log_mode_records_without_pausing(self):
-        events, sent, _state, _m = self._drive("log", None)
+    def test_off_mode_never_holds(self):
+        events, sent, _state, _m = self._drive("off", None)
+        self.assertEqual([e for e in events if e.get("type") == "brain_review"], [])
+        self.assertEqual(len(sent), 1)
+
+    def test_a_held_list_is_the_list_that_gets_sent(self):
+        # The proof that this is the transcript and not a rendering of it: what
+        # the panel is handed and what the engine receives are the same rows.
+        events, sent, _state, _m = self._drive("hold", {"messages": None})
         reviews = [e for e in events if e.get("type") == "brain_review"]
         self.assertEqual(len(reviews), 1)
-        self.assertEqual(len(sent), 1, "log mode must not wait for anybody")
         snap = reviews[0]["snapshot"]
-        self.assertEqual([r["content"] for r in snap["rows"]],
-                         [r["content"] for r in sent[0]])
         self.assertIn("standing", [r["kind"] for r in snap["rows"]])
+        self.assertEqual([r["content"] for r in snap["rows"]],
+                         [m["content"] for m in sent[0]])
 
-    def test_off_mode_captures_nothing(self):
-        events, _sent, _state, _m = self._drive("off", None)
-        self.assertEqual([e for e in events if e.get("type") == "brain_review"], [])
 
-    def test_review_mode_hands_over_the_real_list_and_waits(self):
+
+    def test_hold_hands_over_the_real_list_and_waits(self):
         snap_holder = []
 
         def fake(msgs, **k):
@@ -342,7 +344,7 @@ class TheLoopPausesAndApplies(IsolatedTurn):
         self.addCleanup(setattr, agent.engine, "stream_chat", orig_stream)
 
         inbox = []
-        state = {"mode": "review", "pins": {}, "muted": set(), "record": RECORD}
+        state = {"mode": "hold", "pins": {}, "muted": set(), "record": RECORD}
         msgs_in, src = self._turn()
         gen = agent.run_turn(msgs_in,
                              project=None, ref="p/m", max_steps=2,
@@ -368,7 +370,7 @@ class TheLoopPausesAndApplies(IsolatedTurn):
         agent.engine.stream_chat = fake
         agent.call_tool = lambda *a, **kw: iter([])
         inbox = []
-        state = {"mode": "review", "pins": {}, "muted": set(), "record": RECORD}
+        state = {"mode": "hold", "pins": {}, "muted": set(), "record": RECORD}
         try:
             msgs_in, src = self._turn(second="original text")
             gen = agent.run_turn(msgs_in,
@@ -404,7 +406,7 @@ class TheLoopPausesAndApplies(IsolatedTurn):
         msgs_in, src = self._turn()
         events = list(agent.run_turn(msgs_in, project=None, ref="p/m", max_steps=2,
                                      brain=[],
-                                     brain_state={"mode": "review", "pins": {},
+                                     brain_state={"mode": "hold", "pins": {},
                                                   "muted": set(), "record": []},
                                      brain_src=src))
         self.assertTrue(any("sending the transcript unchanged" in str(e.get("message", ""))
@@ -432,7 +434,7 @@ class TheLoopPausesAndApplies(IsolatedTurn):
         self.addCleanup(self._restore_loop, orig_stream, orig_tool)
         inbox = []
         msgs_in, src = self._turn()
-        state = {"mode": "review", "pins": {}, "muted": set(), "record": []}
+        state = {"mode": "hold", "pins": {}, "muted": set(), "record": []}
         gen = agent.run_turn(msgs_in, project=None, ref="p/m", max_steps=3,
                              brain=inbox, brain_state=state, brain_src=src)
         first = next(gen)
@@ -464,7 +466,7 @@ class TheLoopPausesAndApplies(IsolatedTurn):
         agent.engine.stream_chat = fake
         stop = threading.Event()
         inbox = []
-        state = {"mode": "review", "pins": {}, "muted": set(), "record": RECORD}
+        state = {"mode": "hold", "pins": {}, "muted": set(), "record": RECORD}
         try:
             msgs_in, src = self._turn()
             gen = agent.run_turn(msgs_in,
@@ -493,24 +495,43 @@ class TheRoutes(IsolatedTurn):
         self.sid = rec["id"]
 
     def test_mode_round_trips_and_is_validated(self):
-        r = self.client.post(f"/api/brain/{self.sid}", json={"mode": "review"})
+        r = self.client.post(f"/api/brain/{self.sid}", json={"mode": "hold"})
         self.assertTrue(r.json()["ok"], r.text)
-        self.assertEqual(self.client.get(f"/api/brain/{self.sid}").json()["mode"], "review")
+        self.assertEqual(self.client.get(f"/api/brain/{self.sid}").json()["mode"], "hold")
         r = self.client.post(f"/api/brain/{self.sid}", json={"mode": "yes please"})
         self.assertFalse(r.json()["ok"])
 
-    def test_off_clears_the_captured_log_and_pins(self):
+    def test_the_view_is_the_live_transcript_not_a_stored_copy(self):
+        # Nothing is written for the panel to read back: the rows come from the
+        # record as it stands, so they cannot drift from it.
+        from backend import store
+        rec = store.get(self.sid)
+        rec["messages"] = [{"mid": "q1", "role": "user", "content": "the live question"}]
+        store.save(rec)
+        body = self.client.get(f"/api/brain/{self.sid}").json()
+        rows = body["view"]["rows"]
+        self.assertIn("the live question", [r["content"] for r in rows])
+        self.assertIn("q1", [r["src"] for r in rows])
+        fresh = store.get(self.sid)
+        self.assertNotIn("brain_log", fresh,
+                         "a panel view must not leave a copy behind in the record")
+
+    def test_a_held_call_is_reported_as_held(self):
+        body = self.client.get(f"/api/brain/{self.sid}").json()
+        self.assertFalse(body["held"], "no turn is running, so nothing is held")
+
+    def test_disarming_drops_the_pins(self):
         store = self.store
         rec = store.get(self.sid)
-        rec["brain"] = "log"
-        rec["brain_log"] = [{"call": 1, "rows": []}]
+        rec["brain"] = "hold"
         rec["brain_pins"] = {"standing": "mine"}
+        rec["brain_muted"] = ["guidance"]
         store.save(rec)
         r = self.client.post(f"/api/brain/{self.sid}", json={"mode": "off"})
         self.assertTrue(r.json()["ok"])
         fresh = store.get(self.sid)
-        self.assertNotIn("brain_log", fresh)
         self.assertNotIn("brain_pins", fresh)
+        self.assertNotIn("brain_muted", fresh)
 
     def test_an_unknown_session_is_refused(self):
         r = self.client.get("/api/brain/does-not-exist")

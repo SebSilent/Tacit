@@ -33,8 +33,15 @@ from __future__ import annotations
 
 import json
 
-MODES = ("off", "log", "review")
+# Two states. `off` sends without asking. `hold` stops a call until the person
+# answers the panel. There is no third mode that keeps copies: one list exists,
+# the session transcript, and the panel reads and edits that.
+MODES = ("off", "hold")
 DEFAULT_MODE = "off"
+
+# Names an older panel or a saved session may still carry. They all mean the same
+# thing now, because the distinction between them was only ever about copies.
+_LEGACY = {"review": "hold", "log": "hold", "on": "hold", "record": "off"}
 
 # Kinds the harness generates per turn or per step. An edit to one of these is a
 # pin, because there is no record row to write to.
@@ -45,13 +52,16 @@ PINNABLE = ("standing", "instructions", "guidance", "narration", "tasks", "late"
 # is not something this panel does.
 ADDABLE_ROLES = ("system", "user", "assistant", "tool")
 
-MAX_SNAPSHOT_LOG = 6
+def normalize(raw) -> str:
+    """off or hold. Unknown and legacy names resolve to one of the two."""
+    name = str(raw or "").strip().lower()
+    name = _LEGACY.get(name, name)
+    return name if name in MODES else DEFAULT_MODE
 
 
 def mode_of(rec: dict | None) -> str:
-    """off (nothing captured), log (captured, never pauses) or review (pauses)."""
-    raw = str((rec or {}).get("brain") or "").strip().lower()
-    return raw if raw in MODES else DEFAULT_MODE
+    """The mode stored on a session record."""
+    return normalize((rec or {}).get("brain"))
 
 
 def _tokens(text) -> int:
@@ -59,9 +69,15 @@ def _tokens(text) -> int:
     return token_mod.estimate_tokens(text)
 
 
-def describe(*, wire: list[dict], kinds: list, src: list, tools: list | None,
-             ref: str | None, step: int, call: int, budget: int = 0) -> dict:
-    """The outgoing list as rows: role, provenance, content, tokens, identity."""
+def view(*, wire: list[dict], kinds: list, src: list, tools: list | None,
+         ref: str | None = "", step: int = 0, call: int = 0, budget: int = 0) -> dict:
+    """The list itself, described for the panel.
+
+    Nothing is stored, copied aside or kept for later: this is a rendering of the
+    message list as it stands, so the interface can show role, provenance, length
+    and the record row behind each entry. `describe` was the old name and the old
+    idea, which was a snapshot log; the log is gone.
+    """
     rows, total = [], 0
     for i, row in enumerate(wire or []):
         tokens = _tokens(row.get("content"))
@@ -197,16 +213,6 @@ def block(kind: str, text: str, state: dict | None) -> str | None:
     if kind in (state.get("muted") or ()):
         return None
     return (state.get("pins") or {}).get(kind, text)
-
-
-def log_append(rec, snapshot: dict) -> None:
-    """Keep the last few wire snapshots for the panel."""
-    log = rec.get("brain_log") if isinstance(rec, dict) else None
-    if not isinstance(log, list):
-        log = []
-    log.append(snapshot)
-    if isinstance(rec, dict):
-        rec["brain_log"] = log[-MAX_SNAPSHOT_LOG:]
 
 
 def labels(wire: list[dict], src_by_id: dict, block_kinds: dict,

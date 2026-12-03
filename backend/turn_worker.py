@@ -190,7 +190,7 @@ class TurnWorker:
         ]
         # The record-row index behind each wire row travels as a compact list;
         # without it an edit could not be traced back to the transcript row.
-        if brain in ("log", "review"):
+        if brain == "hold":
             argv += ["--brain", brain]
             # `{message identity: record row mid}`. The worker never needs the
             # record itself: an edit names the row it changed and the parent, which
@@ -577,10 +577,9 @@ def _run_worker(argv: list[str]) -> int:
     crashed = {"flag": False}
     trace: list[dict] = []
     _start_watchdog(session, out, trace, "turn")
-    brain_state = {"mode": arg("--brain") or "off", "pins": {}, "muted": set(),
-                   "record": None}
-    if brain_state["mode"] not in ("log", "review"):
-        brain_state["mode"] = "off"
+    from . import brain as brain_mod
+    brain_state = {"mode": brain_mod.mode_of({"brain": arg("--brain")}),
+                   "pins": {}, "muted": set(), "record": None}
     try:
         for ev in agent.run_turn(messages, project=project, ref=ref, chat=chat,
                                  session=session,

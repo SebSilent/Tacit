@@ -48,7 +48,8 @@
   const PINNABLE = { standing: 1, instructions: 1, guidance: 1, narration: 1, tasks: 1, late: 1 };
 
   let snapshot = null;      // the review awaiting an answer
-  let viewing = null;       // what is on screen (may be an older logged call)
+  let viewing = null;       // the live transcript, when nothing is held
+  let held = false;
   let mode = 'off';
   let open = false;
   let editing = {};         // row index -> edited text
@@ -199,29 +200,22 @@
   function render() {
     const list = $('#brainList');
     if (!list) return;
-    const show = viewing || snapshot;
-    $('#brainSub').textContent = mode === 'off' ? 'off'
-      : mode === 'log' ? 'logging every call' : 'reviewing every call';
+    const show = snapshot || viewing;
+    $('#brainSub').textContent = mode === 'hold' ? (held ? 'held' : 'holding each call') : 'off';
     const sub = $('#brainMode');
     if (sub) sub.textContent = mode;
 
     if (!show || !show.rows) {
-      list.innerHTML = '<div class="br-none">Nothing captured yet. In <b>review</b> the turn stops before '
-        + 'each model call and waits here; in <b>log</b> it records each call without stopping. Either way '
-        + 'this is the exact document the model is sent, including the blocks the harness injects.</div>';
+      list.innerHTML = '';
       $('#brainCount').textContent = '';
-      $('#brainNote').textContent = snapshot ? 'A review is waiting: the turn is paused until you answer it.' : '';
-      return;
+        return;
     }
 
     list.innerHTML = show.rows.map((r, i) => rowHtml(r, i)).join('') + toolsBlock(show);
     const total = (show.messages_tokens || 0) + (show.tools_tokens || 0);
     $('#brainCount').textContent = `${show.count} rows · ${tok(total)} tk`
       + (show.budget ? ` of ${tok(show.budget)} budget` : '');
-    $('#brainNote').textContent = snapshot
-      ? 'Waiting on you: the model has NOT been sent this call yet. Editing a record row rewrites the '
-        + 'session; editing a harness block pins it so the next step uses your text.'
-      : (mode === 'review' ? 'Showing the last logged call. The next one will pause for you.' : '');
+    $('#brainNote').textContent = snapshot ? 'held before send' : '';
     const foot = document.querySelector('.brain-foot');
     if (foot) foot.classList.toggle('br-live', !!snapshot);
   }
@@ -263,7 +257,6 @@
     $('#brainToggle').addEventListener('click', () => toggle());
     $('#brainClose').addEventListener('click', () => setOpen(false));
     $('#brainMode').addEventListener('click', cycleMode);
-    $('#brainReload').addEventListener('click', () => loadLog());
     $('#brainSend').addEventListener('click', () => answer(true));
     $('#brainPass').addEventListener('click', () => answer(false));
   }
@@ -274,7 +267,7 @@
     open = !!on;
     const panel = $('#brainPanel');
     if (panel) panel.classList.toggle('open', open);
-    if (open) { render(); if (!viewing) loadLog(); }
+    if (open) refresh(); else render();
   }
 
   async function cycleMode() {
@@ -283,17 +276,20 @@
       { method: 'POST', body: JSON.stringify({ mode: next }) });
     if (!r.ok) { toast(r.error || 'could not set the mode', true); return; }
     mode = r.mode;
-    if (mode === 'off') { viewing = null; snapshot = null; }
+    if (mode === 'off') { snapshot = null; }
     toast('Brain Surgeon: ' + mode);
     render();
   }
 
-  async function loadLog() {
+  async function refresh() {
     if (!sid()) return;
     const r = await api('/api/brain/' + encodeURIComponent(sid()));
     if (!r || !r.ok) return;
     mode = r.mode || 'off';
-    if (!viewing && r.log && r.log.length) viewing = r.log[0];
+    held = !!r.held;
+    // A held call wins: that is the list the turn is stopped on. Otherwise the
+    // panel shows the transcript the next call will be built from.
+    if (!snapshot) { viewing = r.view || null; }
     render();
   }
 
@@ -326,6 +322,7 @@
     wire();
     if (m.type === 'brain_review') {
       snapshot = m.snapshot || null;
+      held = true;
       viewing = snapshot;
       editing = {}; removed = {};
       pendingReply = false;
@@ -334,14 +331,14 @@
       return;
     }
     if (m.type === 'brain_stored') {
-      snapshot = null;
+      snapshot = null; held = false;
       pendingReply = false;
       editing = {}; removed = {};
       const bits = [];
       if (m.writes) bits.push(m.writes + ' record row' + (m.writes === 1 ? '' : 's'));
       if (m.pins && m.pins.length) bits.push('pinned ' + m.pins.join(', '));
       if (m.muted && m.muted.length) bits.push('muted ' + m.muted.join(', '));
-      toast('Applied: ' + (bits.length ? bits.join(' · ') : 'the turn continues'));
+      if (bits.length) toast('brain: ' + bits.join(' · '));
       // The main window follows the record, because the record is the source.
       if (window.Tacit && window.Tacit.reloadTranscript) window.Tacit.reloadTranscript(m.messages);
       render();
@@ -356,12 +353,11 @@
 
   function sessionChanged() {
     snapshot = null; viewing = null; editing = {}; removed = {};
-    loadLog();
+    refresh();
   }
 
   function boot() {
     wire();
-    loadLog();
   }
 
   window.TacitBrain = { handle, sessionChanged, open: setOpen, boot };

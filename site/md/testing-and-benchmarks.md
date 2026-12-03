@@ -238,7 +238,7 @@ order, and only the sentence says which; a turn that wrote nothing and attempted
 nudge and the closing summary, and the nudge names no file. The salvage phase gets three rounds rather than
 one, because writing the file is step one and the model then needs to run it and fix what the run shows; it
 is bounded, because an unbounded "one more chance" is how a turn becomes two turns
-(`backend/agent.py:1038-2992`).
+(`backend/agent.py:1038-2993`).
 
 **The repeat guard** runs an identical call three times and answers from cache afterwards, and four
 blocked repeats in a row ends the turn early (`backend/agent.py:1007-1016`, `:3834-3885`). It exists
@@ -261,7 +261,7 @@ deadline's last minute (`backend/agent.py:1017-1026`, the severed-call check in 
 wall of consecutive failures warns once after six and stops the turn past twelve
 (`backend/agent.py:1010-1016`). Salvage extraction refuses to pair fenced blocks with files when the
 counts disagree (`backend/agent.py:1324-1328`), and an extracted write is recorded as a synthetic
-tool call so the replayed history stays provider-valid (`backend/agent.py:2964-3028`): a bare tool
+tool call so the replayed history stays provider-valid (`backend/agent.py:3131-3168`): a bare tool
 message after a plain assistant used to be rejected by the provider's own shape check.
 
 **The uncapped retry** re-asks a round that our own output ceiling destroyed, so the model's thinking is

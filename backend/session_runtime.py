@@ -793,14 +793,15 @@ def _drive_turn(sid: str, rec: dict, messages: list[dict], *, project, ref, chat
         for ev in stream:
             kind = ev.get("type")
             if kind == "brain_review":
-                # The interface opens its panel on this; the snapshot is also
-                # parked on the record so a reopened tab can still see the last
-                # thing the model was sent.
+                # Parked on the run so a panel that opens later reads the same
+                # list the turn is stopped on, then dropped once it is answered.
+                run["pending"] = ev.get("snapshot")
                 pub({"type": "brain_review", "snapshot": ev.get("snapshot")})
                 continue
             if kind == "brain_store":
                 _apply_brain_edits(rec, ev.get("writes") or [],
                                    ev.get("pins") or {}, ev.get("muted") or [])
+                run.pop("pending", None)
                 (run.get("brain_state") or {}).update(
                     {"record": rec.get("messages") or []})
                 pub({"type": "brain_stored",
@@ -1626,7 +1627,9 @@ def brain_set_mode(sid: str, mode: str) -> dict:
         return {"ok": False, "error": "no such session"}
     rec["brain"] = mode
     if mode == "off":
-        rec.pop("brain_log", None)
+        # Disarming drops the overrides with it. A pin left behind from an old
+        # arming would keep replacing the generated prompt in a session whose
+        # panel says nothing is held.
         rec.pop("brain_pins", None)
         rec.pop("brain_muted", None)
     store.save(rec)
@@ -1644,7 +1647,7 @@ def brain_set_mode(sid: str, mode: str) -> dict:
 
 
 def brain_send(sid: str, payload: dict) -> bool:
-    """Answer a pending review: the edited wire list, or a mode change.
+    """Answer a held call: the edited transcript, or a mode change.
 
     Mirrors `steer`. Across the process boundary the worker takes it over its
     control stream; on the thread path it lands in the run\'s inbox, which is the
@@ -1656,6 +1659,7 @@ def brain_send(sid: str, payload: dict) -> bool:
         run = _turns.get(sid)
     if run is None:
         return False
+    run.pop("pending", None)
     worker = run.get("worker")
     if worker is not None and worker.brain(payload):
         return True
@@ -1665,20 +1669,59 @@ def brain_send(sid: str, payload: dict) -> bool:
 
 
 def brain_view(sid: str) -> dict:
-    """What the panel needs on reopen: the mode, the pins, and recent snapshots.
+    """The transcript, as the model will be shown it.
 
-    An unknown session answers as a failure rather than as an off session with an
-    empty log: the panel would otherwise render "nothing captured" for an id that
-    never existed, which reads like the feature is not recording.
+    This is not a recording. The panel asks, and the answer is built from what the
+    session holds right now: the record rows the next turn is rebuilt from, with the
+    head the harness generates for them (standing prompt, project block) and the
+    tool schemas the next call would carry. Nothing is stored for the panel and
+    nothing is kept after it answers, so there is no copy that can disagree with
+    the transcript it came from.
     """
     rec = store.get(sid)
     if rec is None:
         return {"ok": False, "error": "no such session"}
-    return {"ok": True, "sid": sid, "mode": brain_mod.mode_of(rec),
-            "pins": sorted((rec.get("brain_pins") or {}).keys()),
+    mode = brain_mod.mode_of(rec)
+    with _lock:
+        run = _turns.get(sid)
+    busy = run is not None
+    if busy and isinstance(run.get("pending"), dict):
+        # A held call: the panel shows the list the turn is stopped on, because
+        # that is the live one and the record is behind it by exactly one step.
+        shown = dict(run["pending"])
+        shown["held"] = True
+    else:
+        shown = _live_view(rec)
+        shown["held"] = False
+    return {"ok": True, "sid": sid, "mode": mode,
+            "held": bool(busy and run.get("pending")),
+            "pins": sorted(_brain_pins(rec).keys()),
             "muted": sorted(set(rec.get("brain_muted") or [])),
-            "log": list(reversed(rec.get("brain_log") or [])),
-            "running": sid in _turns}
+            "running": busy, "view": shown}
+
+
+def _live_view(rec: dict) -> dict:
+    """The wire list this session would send next, assembled the way a turn builds it."""
+    from .ai import prompts
+    from . import profiles as _profiles
+
+    chat = (rec.get("mode") or "agent") == "chat"
+    turn_policy = policy_mod.active(
+        autonomy=bool((assistant.autonomy_of(rec) or {}).get("enabled")))
+    pins = _brain_pins(rec)
+    head = [{"role": "system", "content": prompts.system_prompt(
+        rec.get("project"), False, chat=chat, session=rec.get("id") or "",
+        policy=turn_policy, variant=_profiles.active_variant())}]
+    head_src = [None]
+    if pins.get("standing"):
+        head[0]["content"] = pins["standing"]
+    hist, hist_src = _history_with_src(rec)
+    wire = head + hist
+    return brain_mod.view(wire=wire,
+                          kinds=brain_mod.labels(wire, {id(r): src for r, src in zip(wire, head_src + hist_src)}, {})[0],
+                          src=head_src + hist_src,
+                          tools=agent.tools_for(False, 0),
+                          ref=rec.get("model") or "", budget=0)
 
 
 def steer(sid: str, text: str) -> bool:
