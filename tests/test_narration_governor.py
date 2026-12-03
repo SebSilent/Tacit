@@ -1,27 +1,32 @@
-"""The anti-narration governor: a turn that yaps between every tool call.
+"""The wire copy is bounded and neutralised. The transcript is neither.
 
-The thinking attractor (test_reason_replay.py) is a model disclaiming the replay
-instead of reasoning. This is its sibling: a model that reasons fine but narrates
-every step — "Let me read the files… Let me run these in parallel… Now I have the
-full picture… Let me check…" — and calls a tool between each paragraph. The prose
-and the chain of thought are replayed as the next step's example, so the style
-self-conditions and the turn spends its whole step budget monologuing. The
-plan_like guard never sees it, because that guard only fires on a step that runs
-NO tool.
+A thinking model imitates what it is shown, and two measured failures came from
+that: a step that disclaims the replay ("there is no previous thinking to
+reproduce") teaches the next step to disclaim it too, and a step that monologues
+for five thousand characters teaches the next step to monologue. Both are real,
+and both are properties of the REQUEST, not of the conversation.
 
-Three pieces, each pinned here:
-  * `_dedup_scaffold` / `clean_reason(scaffold_seen=...)`; repetitive planning
-    openers are elided past a per-turn threshold, real reasoning is not, and the
-    replay path (no turn state) is untouched.
-  * `_cap_step_text`; an intermediate step's prose and reasoning are bounded in
-    what is stored and replayed, while the live stream and the final answer are
-    not.
-  * the turn loop; the cap reaches the trace, the one-time narrating directive
-    reaches the next step's request exactly once, and the final answer is whole.
+So the split this suite pins is the one Hermes uses and Anthropic's API enforces:
+the canonical transcript keeps the model's own words, and only the copy a request
+is built from is transformed.
+
+  * the record is verbatim - repetitive planning prose ("Let me read… Let me
+    check…") is ordinary reasoning, not a fault, and is stored and replayed whole;
+  * an intermediate step's prose and reasoning are capped and attractor-neutralised
+    on the wire, so the next step cannot imitate either;
+  * the final answer is never capped, on the wire or in the record;
+  * the loop's own prose guard is the one-time narrating directive, and the loop
+    guard with teeth is at the action layer (an identical call repeated), not here.
+
+The style gate that used to live here - counting "Let me" openers per turn and
+replacing them with "(reasoning elided)" - is gone. It rewrote the stored
+transcript on a heuristic, which shredded long legitimate work and left the
+person reading a paraphrase of their own session.
 
 No test here reaches a network or a real model.
 """
 
+import inspect
 import json
 import os
 import sys
@@ -38,6 +43,10 @@ REAL = ("The user asked for the fix in the parser. The failing branch is the "
         "one that assumes `args` is always a dict; when the call was severed "
         "mid-arguments it is a string, so the guard has to come first.")
 LONG = "word " * 1000          # 5000 characters of prose
+SPAM = ("There is no previous thinking to reproduce. This is the start of our "
+        "conversation and the user hasn't actually asked anything yet.")
+PLANNING = ("Let me read a. Let me read b. Let me read c. "
+            "Let me read d. Let me read e. Let me read f.")
 
 
 class Isolated(unittest.TestCase):
@@ -65,49 +74,27 @@ class Isolated(unittest.TestCase):
             setattr(config, key, value)
 
 
-class TestScaffoldDedup(unittest.TestCase):
-    """The gate: catch repetitive scaffolding, never real reasoning."""
+class TestNoStylePolicing(unittest.TestCase):
+    """Planning language is not a loop signal, and nothing may rewrite it."""
 
-    def test_the_first_occurrences_pass(self):
-        text = "Let me read the file. Let me check the CSS. Let me also grep."
-        self.assertEqual(agent.clean_reason(text, scaffold_seen={}), text)
-
-    def test_repetition_past_the_threshold_is_elided(self):
-        text = ("Let me read a. Let me read b. Let me read c. "
-                "Let me read d. Let me read e. Let me read f.")
-        out = agent.clean_reason(text, scaffold_seen={})
-        self.assertIn(agent.REASON_ELIDED, out)
-        self.assertEqual(out.lower().count("let me"), agent.SCAFFOLD_REPEAT_MAX)
+    def test_repetitive_planning_prose_passes_through_whole(self):
+        self.assertEqual(agent.clean_reason(PLANNING), PLANNING)
 
     def test_real_reasoning_passes_through_untouched(self):
-        self.assertEqual(agent.clean_reason(REAL, scaffold_seen={}), REAL)
+        self.assertEqual(agent.clean_reason(REAL), REAL)
 
-    def test_the_replay_path_without_turn_state_is_the_identity(self):
-        text = "Let me a. Let me b. Let me c. Let me d. Let me e."
-        # No counter means no dedup: a stored row's fate cannot depend on turn
-        # state the replay path cannot see.
-        self.assertEqual(agent.clean_reason(text), agent.clean_reason(text, None))
+    def test_the_style_gate_is_gone(self):
+        self.assertFalse(hasattr(agent, "_dedup_scaffold"))
+        self.assertFalse(hasattr(agent, "SCAFFOLD_REPEAT_MAX"))
+        self.assertFalse(hasattr(agent, "_SCAFFOLD"))
+        params = inspect.signature(agent.clean_reason).parameters
+        self.assertNotIn("scaffold_seen", params,
+                         "a per-turn style counter is how a long turn got shredded")
+
+    def test_a_long_chain_of_planning_is_not_elided_anywhere(self):
+        text = " ".join(f"Let me look at item {n}." for n in range(40))
+        self.assertEqual(agent.clean_reason(text), text)
         self.assertNotIn(agent.REASON_ELIDED, agent.clean_reason(text))
-
-    def test_the_counter_accumulates_across_steps_and_resets_per_turn(self):
-        seen = {}
-        agent.clean_reason("Let me a. Let me b.", scaffold_seen=seen)
-        out = agent.clean_reason("Let me c. Let me d.", scaffold_seen=seen)
-        self.assertIn(agent.REASON_ELIDED, out)        # 3rd and 4th this turn
-        fresh = agent.clean_reason("Let me c. Let me d.", scaffold_seen={})
-        self.assertNotIn(agent.REASON_ELIDED, fresh)   # a new turn starts over
-
-    def test_openers_are_counted_separately(self):
-        text = ("Let me a. Let me b. Let me c. Let me d. "
-                "Now I see the bug.")
-        out = agent.clean_reason(text, scaffold_seen={})
-        self.assertIn("Now I see the bug.", out)       # only one "now i"
-        self.assertEqual(out.lower().count("let me"), agent.SCAFFOLD_REPEAT_MAX)
-
-    def test_a_code_block_is_not_scaffolding(self):
-        text = "Let me a. Let me b. Let me c. Let me ```code``` here. Let me e."
-        out = agent.clean_reason(text, scaffold_seen={})
-        self.assertIn("```code```", out)
 
 
 class TestStepCap(unittest.TestCase):
@@ -172,8 +159,12 @@ def _answer_step(text):
             {"type": "done", "model": {"ref": "p/m"}}]
 
 
+def _assistant_rows(prompt):
+    return [m for m in prompt if m.get("role") == "assistant"]
+
+
 class TestTheLoop(Isolated):
-    """End to end: the cap and the directive reach the trace and the request."""
+    """End to end: the record keeps the words, the request gets the bounded copy."""
 
     def _drive(self, steps, max_steps=4):
         fake = _FakeEngine(steps)
@@ -195,11 +186,18 @@ class TestTheLoop(Isolated):
                             max_steps=max_steps, trace=trace))
         return trace, fake
 
-    def test_an_intermediate_steps_prose_is_capped_in_the_trace(self):
+    def test_an_intermediate_monologue_is_stored_whole(self):
         trace, _ = self._drive([_call_step(LONG), _answer_step("Done.")])
-        self.assertLess(len(trace[0]["text"]), 2000,
-                        "the stored prose is bounded, not the 5000-char monologue")
-        self.assertTrue(trace[0]["text"].endswith("…]"))
+        self.assertEqual(trace[0]["text"], LONG.strip(),
+                         "the record is the conversation; it is not paraphrased")
+
+    def test_the_next_request_carries_the_bounded_copy(self):
+        _trace, fake = self._drive([_call_step(LONG), _answer_step("Done.")])
+        row = _assistant_rows(fake.prompts[1])[0]
+        self.assertLessEqual(len(row["content"]),
+                             agent.STEP_NARRATION_CAP + len(" […]"))
+        self.assertTrue(row["content"].endswith("…]"),
+                        "the next step imitates a bounded step, not the monologue")
 
     def test_the_final_answer_is_not_capped(self):
         trace, _ = self._drive([_answer_step(LONG)])
@@ -207,9 +205,19 @@ class TestTheLoop(Isolated):
                          "the deliverable is the answer; it is never trimmed")
         self.assertGreater(len(trace[0]["text"]), agent.STEP_NARRATION_CAP)
 
+    def test_the_final_answer_reaches_the_next_turn_whole(self):
+        # A final answer is not re-sent inside its own turn - there is no next call.
+        # The place it must survive untrimmed is the following turn's request.
+        trace, _ = self._drive([_call_step("ok"), _answer_step(LONG)])
+        rows = [{"role": "user", "content": "do the thing"}]
+        rows += [{"role": "assistant", "content": s.get("text") or "",
+                  "reason": s.get("reason") or ""} for s in trace]
+        msgs = agent.transcript_messages(rows, reasoning=True)
+        self.assertEqual(msgs[-1]["content"], LONG.strip())
+
     def test_the_narrating_directive_fires_once_per_turn(self):
-        trace, fake = self._drive([_call_step(LONG), _call_step(LONG),
-                                   _answer_step("Done.")])
+        _trace, fake = self._drive([_call_step(LONG), _call_step(LONG),
+                                    _answer_step("Done.")])
         block = guidance.narrating()
         hits = [i for i, p in enumerate(fake.prompts)
                 if any(m.get("content") == block for m in p)]
@@ -217,14 +225,63 @@ class TestTheLoop(Isolated):
                          "the step after the first over-narration is told once, "
                          "and not again")
 
-    def test_repetitive_scaffolding_is_elided_end_to_end(self):
-        reason = ("Let me read a. Let me read b. Let me read c. "
-                  "Let me read d. Let me read e. Let me read f.")
-        trace, _ = self._drive([_call_step("ok", reason=reason),
-                                _answer_step("Done.")])
-        self.assertIn(agent.REASON_ELIDED, trace[0]["reason"])
-        self.assertEqual(trace[0]["reason"].lower().count("let me"),
-                         agent.SCAFFOLD_REPEAT_MAX)
+    def test_repetitive_reasoning_is_stored_and_replayed_verbatim(self):
+        trace, fake = self._drive([_call_step("ok", reason=PLANNING),
+                                   _answer_step("Done.")])
+        self.assertEqual(trace[0]["reason"], PLANNING)
+        row = _assistant_rows(fake.prompts[1])[0]
+        self.assertEqual(row.get("reasoning_content"), PLANNING)
+        self.assertNotIn(agent.REASON_ELIDED, json.dumps(fake.prompts[1]))
+
+    def test_attractor_reasoning_is_stored_verbatim_and_neutralised_on_the_wire(self):
+        # The one rewrite that earns its place: a disclaimer about the replay is
+        # the example the next step imitates. The person still reads what the model
+        # actually said; only the request is neutralised.
+        trace, fake = self._drive([_call_step("ok", reason=SPAM),
+                                   _answer_step("Done.")])
+        self.assertEqual(trace[0]["reason"], SPAM)
+        row = _assistant_rows(fake.prompts[1])[0]
+        self.assertEqual(row.get("reasoning_content"), agent.REASON_ELIDED)
+        self.assertNotIn(agent.REASON_ATTRACTOR,
+                         json.dumps(fake.prompts[1]).lower())
+
+
+class TestReplayFromTheRecord(unittest.TestCase):
+    """A new turn rebuilds its request from stored rows: bound there, not in storage."""
+
+    def test_an_intermediate_row_is_capped_on_replay(self):
+        rows = [{"role": "assistant", "content": LONG, "reason": LONG,
+                 "tools": [{"id": "c1", "name": "read_file", "args": {"path": "x"},
+                            "result": "body"}]}]
+        msgs = agent.transcript_messages(rows, reasoning=True)
+        self.assertLessEqual(len(msgs[0]["content"]),
+                             agent.STEP_NARRATION_CAP + len(" […]"))
+        self.assertLessEqual(len(msgs[0]["reasoning_content"]),
+                             agent.STEP_REASON_CAP + len(" […]"))
+
+    def test_a_final_answer_row_is_not_capped(self):
+        # Stored as the loop stores it: stripped, whole, no calls.
+        rows = [{"role": "assistant", "content": LONG.strip(), "reason": LONG.strip()}]
+        msgs = agent.transcript_messages(rows, reasoning=True)
+        self.assertEqual(msgs[0]["content"], LONG.strip())
+        self.assertEqual(msgs[0]["reasoning_content"], LONG.strip())
+
+    def test_the_stored_rows_are_never_mutated(self):
+        rows = [{"role": "assistant", "content": LONG, "reason": SPAM,
+                 "tools": [{"id": "c1", "name": "read_file", "args": {},
+                            "result": "body"}]}]
+        before = json.dumps(rows, sort_keys=True)
+        agent.transcript_messages(rows, reasoning=True)
+        self.assertEqual(json.dumps(rows, sort_keys=True), before,
+                         "building a request must not edit the session")
+
+    def test_attractor_text_is_neutralised_on_replay(self):
+        rows = [{"role": "assistant", "content": "x", "reason": SPAM,
+                 "tools": [{"id": "c1", "name": "read_file", "args": {},
+                            "result": "body"}]}]
+        msgs = agent.transcript_messages(rows, reasoning=True)
+        self.assertEqual(msgs[0]["reasoning_content"], agent.REASON_ELIDED)
+        self.assertEqual(rows[0]["reason"], SPAM)
 
 
 if __name__ == "__main__":

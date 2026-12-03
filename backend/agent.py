@@ -2651,64 +2651,13 @@ def _confusion_class(sentence: str) -> str:
     return ""
 
 
-# Planning scaffolding: the "Let me… / Now I… / I'll…" family that is legitimate
-# once and becomes an imitation loop when every step opens with it. clean_reason
-# kills confusion about the replay; nothing killed repetitive scaffolding, so a
-# turn that narrated between every tool call taught the next step to narrate too
-# (one logged turn spent its whole step budget on "Let me read… Let me check…").
-# Counted per turn — the caller owns the dict — and elided only past a repeat
-# threshold, so real planning that opens a step once or twice survives.
-_SCAFFOLD = re.compile(
-    r"^\s*(let me\b|let's\b|first\b|now i\b|i'?ll\b|i will\b|i need to\b|i should\b|"
-    r"next\b|to do\b|plan:|time to\b|going to\b|actually\b|wait\b)", re.I)
-SCAFFOLD_REPEAT_MAX = 3
-# Characters of prose / chain-of-thought an intermediate (tool-calling) step may
-# carry into the trace and the replay. The live stream is uncapped; this bounds
-# what the next step imitates and what the next turn re-reads. 0 disables. The
-# final answer (a step with no calls) is never capped.
+# What an intermediate step may carry into the *request*: the prose and the chain of
+# thought the next step imitates. The stored transcript keeps the model's own words
+# whole - the record is the session, and a harness that edits what the model said
+# leaves the person reading a paraphrase of their own conversation. 0 disables a cap.
+# The final answer (a step with no calls) is never capped.
 STEP_NARRATION_CAP = 1500
 STEP_REASON_CAP = 2500
-
-
-def _dedup_scaffold(text: str, seen: dict | None) -> str:
-    """Elide planning scaffolding that has repeated past the threshold this turn.
-
-    ``seen`` counts scaffolding openers across the turn; the first
-    SCAFFOLD_REPEAT_MAX of each opener pass through untouched and later ones are
-    replaced by the neutral note, consecutive elisions collapsed into one. With
-    ``seen`` None this is the identity, so the replay path (which has no turn
-    state) keeps the confusion gate's behaviour exactly.
-    """
-    if not text or seen is None:
-        return text
-    parts = _SENTENCE.split(text)
-    frags, seps = parts[0::2], parts[1::2]
-    flags = []
-    for f in frags:
-        m = _SCAFFOLD.match(f)
-        elide = False
-        if m and len(f) < 200 and "```" not in f:
-            key = m.group(1).lower().strip()
-            seen[key] = seen.get(key, 0) + 1
-            elide = seen[key] > SCAFFOLD_REPEAT_MAX
-        flags.append(elide)
-    out: list[str] = []
-    i, n = 0, len(frags)
-    while i < n:
-        if flags[i]:
-            j = i
-            while j < n and flags[j]:
-                j += 1
-            out.append(REASON_ELIDED)
-            if j - 1 < len(seps):
-                out.append(seps[j - 1])
-            i = j
-        else:
-            out.append(frags[i])
-            if i < len(seps):
-                out.append(seps[i])
-            i += 1
-    return "".join(out).strip()
 
 
 def _cap_step_text(text: str, cap: int) -> str:
@@ -2723,7 +2672,7 @@ def _cap_step_text(text: str, cap: int) -> str:
     return text[:cap].rstrip() + " […]"
 
 
-def clean_reason(text, scaffold_seen: dict | None = None) -> str:
+def clean_reason(text) -> str:
     """Neutralise attractor text in a chain of thought before it is replayed.
 
     A block that OPENS with the disclaimer is replaced whole. Any other run of
@@ -2735,10 +2684,12 @@ def clean_reason(text, scaffold_seen: dict | None = None) -> str:
     number), and one bad row must not take the whole transcript build down
     with it.
 
-    ``scaffold_seen`` is a turn-scoped counter of planning openers. When the
-    loop passes one, repetitive scaffolding ("Let me…" past the third time this
-    turn) is elided too; the replay path passes None and gets the confusion gate
-    alone, so a stored row's fate never depends on turn state it cannot see."""
+    This is a WIRE transform, never a storage one. The caller applies it to the
+    copy a request is built from; the trace and the record keep the model's text
+    verbatim, so what the person reads is what the model said. Repetitive planning
+    language is not a fault and is not policed here: a loop is caught where it does
+    damage, at the action layer (an identical call repeated) and at the turn's
+    liveness (a step that neither says nor does anything)."""
     t = text.strip() if isinstance(text, str) else ""
     if t.lower().startswith(REASON_ATTRACTOR):
         return REASON_ELIDED
@@ -2770,7 +2721,7 @@ def clean_reason(text, scaffold_seen: dict | None = None) -> str:
             if i < len(seps):
                 out.append(seps[i])
         i = j
-    return _dedup_scaffold("".join(out).strip(), scaffold_seen)
+    return "".join(out).strip()
 
 
 def transcript_messages(rows: list[dict], reasoning: bool = False,
@@ -2810,9 +2761,16 @@ def transcript_messages(rows: list[dict], reasoning: bool = False,
             if src_out is not None:
                 src_out.append(m.get("mid") or f"i:{n}")
         elif role == "assistant":
-            row = {"role": "assistant", "content": body}
+            # The record holds the step whole; the request gets the bounded,
+            # neutralised copy. An intermediate step is what the next step imitates,
+            # so it is capped here rather than at storage time - a final answer is
+            # never capped, and the stored row is never edited at all.
+            row = {"role": "assistant",
+                   "content": _cap_step_text(body, STEP_NARRATION_CAP) if calls else body}
             if reasoning:
                 cr = clean_reason(m.get("reason"))
+                if calls:
+                    cr = _cap_step_text(cr, STEP_REASON_CAP)
                 if cr:
                     row["reasoning_content"] = cr
             if calls:
@@ -3012,11 +2970,8 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
     forced = 0
     snapped = False
     uncapped_retries = 0
-    # Turn-scoped anti-narration state: the scaffolding counter clean_reason
-    # elides against, and the one-time over-narration directive (a step that
-    # called a tool but narrated past the cap sets the flag; the next step reads
-    # it). Neither is stored; both die with the turn.
-    scaffold_seen: dict = {}
+    # The over-narration directive fires once per turn: a step that called a tool but
+    # narrated past the cap sets the flag, and the directive is not repeated after it.
     narration_nudged = False
     narration_over = False
 
@@ -3211,7 +3166,7 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
             yield {"type": "tool_end", "name": c["name"], "result": result,
                    "id": c["id"], "is_error": failed, "elapsed_ms": _ms, **_card}
         if trace is not None:
-            trace.append({"text": "".join(got), "reason": clean_reason("".join(why)),
+            trace.append({"text": "".join(got), "reason": "".join(why).strip(),
                           "tools": step_tools})
 
     def _report(unfinished=(), closing=True, verify=()):
@@ -3297,7 +3252,7 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
                     "else. Ask again with a narrower task.")
             yield {"type": "text", "delta": body}
         if trace is not None:
-            trace.append({"text": body, "reason": clean_reason("".join(why)),
+            trace.append({"text": body, "reason": "".join(why).strip(),
                           "tools": []})
     # T1 (PLAN 21): small-context ("fresh call") mode. Chosen here, before
     # the loop, from the model's real window; never for chat turns, sub-agents
@@ -3567,22 +3522,22 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
             calls = list(retry.get("calls") or [])
             turn_tokens += int(retry.get("tokens") or 0)
 
+        # Two copies, and the difference between them is the whole design. The
+        # trace keeps the model's own words: it is what the pane renders and what
+        # the parent writes to the record, so the session stays the conversation
+        # that happened. The wire copy is what the next step imitates, and only it
+        # is neutralised and bounded - attractor text about the replay would
+        # otherwise teach the next step to produce more of it, and one spammy step
+        # could burn the turn's budget on the disclaimer.
         narration = "".join(step_text).strip()
-        # Sanitised here, at the single point the step's thinking is finalised, so
-        # every downstream use (the trace the pane renders and the
-        # reasoning_content the next step reads back) sees the neutral note
-        # instead of attractor text. Without this, one spammy step teaches the
-        # next one, and the turn burns its step budget on the disclaimer. The
-        # turn-scoped scaffold counter rides along so repetitive "Let me…" planning
-        # is elided the same way; an intermediate step's prose and reasoning are
-        # then capped to what the next step should imitate. The live stream above
-        # already showed the whole step, and the final answer below is never capped.
-        thinking = clean_reason("".join(step_reason), scaffold_seen=scaffold_seen)
+        thinking = "".join(step_reason).strip()
+        narration_wire = narration
+        thinking_wire = clean_reason(thinking)
         narration_over = False
         if calls and not chat and not nested and depth == 0:
             narration_over = len(narration) > STEP_NARRATION_CAP > 0
-            narration = _cap_step_text(narration, STEP_NARRATION_CAP)
-            thinking = _cap_step_text(thinking, STEP_REASON_CAP)
+            narration_wire = _cap_step_text(narration, STEP_NARRATION_CAP)
+            thinking_wire = _cap_step_text(thinking_wire, STEP_REASON_CAP)
 
         if not calls:
             # A step that announces intent and runs nothing is deliberation, not
@@ -3593,7 +3548,7 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
                     and guidance.plan_like(narration)
                     and forced < 2 and i + 1 < steps):
                 forced += 1
-                messages.append({"role": "assistant", "content": narration})
+                messages.append({"role": "assistant", "content": narration_wire})
                 # P3.2: the harness addresses the model in the harness voice;
                 # a synthetic "user" row is a lie about who spoke.
                 messages.append({"role": "system", "content": guidance.nudge()})
@@ -3607,7 +3562,7 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
                 # answer was streaming supersedes it: the turn is not over
                 # while there is direction left to apply. What was said stays
                 # in the transcript; the steer rides on top of it.
-                messages.append({"role": "assistant", "content": narration})
+                messages.append({"role": "assistant", "content": narration_wire})
                 if trace is not None:
                     trace.append({"text": narration, "reason": thinking, "tools": []})
                 while steer:
@@ -3652,16 +3607,17 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
             yield {"type": "done", "status": "completed"}
             return
 
-        assistant = {"role": "assistant", "content": narration, "tool_calls": [
+        assistant = {"role": "assistant", "content": narration_wire, "tool_calls": [
             {"id": c["id"], "type": "function",
              "function": {"name": c["name"], "arguments": c["arguments"] or "{}"}}
             for c in calls]}
-        if thinking:
+        if thinking_wire:
             # On a thinking model the chain of thought has to travel back with the
             # rest of the transcript. DeepSeek returns 400 for a tools request that
             # omits it; ollama.com tolerates the omission but reasons less when it is
-            # gone. This is the model's own text going back to it, not ours.
-            assistant["reasoning_content"] = thinking
+            # gone. This is the model's own text going back to it, bounded and with
+            # attractor wording neutralised - the record still holds it whole.
+            assistant["reasoning_content"] = thinking_wire
         messages.append(assistant)
         step_tools: list[dict] = []
 

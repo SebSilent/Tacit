@@ -176,4 +176,22 @@ nothing leaves thinking on. That was measured on a live endpoint, where every na
 1.5k to 1.8k characters of reasoning while `none` and `off` produced zero
 (`backend/config.py:1126-1127`).
 
+### What is replayed, and what is kept
+
+A thinking model imitates the reasoning it is shown, so the copy a request is built from and the copy
+the session stores are deliberately different. The record keeps the model's own words whole: the
+trace is written to the session verbatim (`backend/session_runtime.py:896`), and repetitive planning
+prose is ordinary reasoning, so it is stored and replayed whole. The request carries a bounded copy
+of an intermediate step instead, prose at 1500 characters and reasoning at 2500
+(`backend/agent.py:2659-2660`), and one rewrite earns its place there: a block that disclaims the
+replay ("there is no previous thinking to reproduce") becomes a neutral note, because replayed back
+it is the example the next step imitates (`backend/agent.py:2675`). The same bound and the same note
+are applied when a later turn rebuilds its request from stored rows (`backend/agent.py:2727`), so
+storage is never where a transform happens. A final answer is never capped.
+
+Loops are caught where they do damage rather than in prose style. An identical call repeated a third
+time returns its own cached result with a reminder (`backend/agent.py:1023`); a step that announces
+intent and runs nothing is guided back to action; a step that neither says nor does anything ends the
+turn with a report instead of continuing.
+
 Next: [cost and profiles](cost-and-profiles.md).
