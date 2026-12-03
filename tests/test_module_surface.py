@@ -51,7 +51,7 @@ JS = {p.name: p.read_text(encoding="utf-8") for p in sorted(STATIC.glob("*.js"))
 
 NAMESPACES = ["Tacit", "TacitTheme", "TacitAssistant", "TacitDelegation",
               "TacitGit", "TacitHarness", "TacitMcp", "TacitPlatform",
-              "TacitTransport", "TacitMarkdown", "TacitReport"]
+              "TacitTransport", "TacitMarkdown", "TacitReport", "TacitBrain"]
 
 # The surface as measured on 2026-10-13. Pinned so a dropped or renamed member is a
 # reviewed change rather than a panel that quietly stops responding.
@@ -61,7 +61,11 @@ EXPECTED_EXPORTS = {
     "TacitTransport": {"EVENTS", "COMMANDS", "wsUrl", "uuid", "openSocket", "getJSON",
                        "postJSON", "isCommand"},
     "TacitMarkdown": {"esc", "inlineMd", "md"},
-    "Tacit": {"getSid", "getWorkdir", "md", "pickDir", "refreshInfo",
+    # `reloadTranscript` joined with Brain Surgeon: a wire edit is written back to
+    # the record, and the panel cannot repaint the transcript itself without
+    # wiping the live bubble mid-turn. It updates the session model and lets the
+    # next render show it, so the seam is one function, not a second renderer.
+    "Tacit": {"getSid", "getWorkdir", "md", "pickDir", "refreshInfo", "reloadTranscript",
               "previewChimes", "refreshSoundPref", "sendMessage", "setDensity", "toast"},
     "TacitTheme": {"apply", "current", "endPreview", "preview", "themes"},
     "TacitAssistant": {"handle", "load", "sessionChanged", "setExternalBusy",
@@ -84,6 +88,11 @@ EXPECTED_EXPORTS = {
     # ceiling the card measures against is the same fact the standing prompt states,
     # and a panel that hardcodes its own copy of it is a second number to drift.
     "TacitReport": {"enabled", "view", "budget", "setEnabled", "setView"},
+    # Brain Surgeon. `handle` is the event sink app.js routes the three wire events
+    # to; `open` lets another surface (the review notification, a shortcut) raise the
+    # panel; `sessionChanged` drops a snapshot that belongs to another session, which
+    # is the difference between showing the wire and showing someone else's wire.
+    "TacitBrain": {"handle", "open", "sessionChanged", "boot"},
 }
 
 EXPECTED_READS = {
@@ -94,7 +103,11 @@ EXPECTED_READS = {
     # app.js keeps three wrappers around the shared renderer; the wrappers are the
     # reads this counts.
     "TacitMarkdown": {"esc", "inlineMd", "md"},
-    "Tacit": {"getSid", "getWorkdir", "md", "pickDir", "refreshInfo",
+    # `reloadTranscript` joined with Brain Surgeon: a wire edit is written back to
+    # the record, and the panel cannot repaint the transcript itself without
+    # wiping the live bubble mid-turn. It updates the session model and lets the
+    # next render show it, so the seam is one function, not a second renderer.
+    "Tacit": {"getSid", "getWorkdir", "md", "pickDir", "refreshInfo", "reloadTranscript",
               "previewChimes", "refreshSoundPref", "sendMessage", "setDensity", "toast"},
     # `preview`/`endPreview` reviewed in the hover-preview change: the Appearance
     # panel reads them through the `const T =` alias. `apply` is exported but never
@@ -119,6 +132,10 @@ EXPECTED_READS = {
     # own text, and the two writes. The transcript does not read it; app.js owns both
     # the state and the painting, so there is no second file to keep in step.
     "TacitReport": {"budget", "enabled", "setEnabled", "setView", "view"},
+    # app.js routes the three wire events here and tells the panel when the session
+    # changes. It never reads a private member, which is the point of this file: the
+    # seam is these two names or it is nothing.
+    "TacitBrain": {"handle", "sessionChanged"},
 }
 
 

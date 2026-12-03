@@ -789,9 +789,7 @@ def _drive_turn(sid: str, rec: dict, messages: list[dict], *, project, ref, chat
                                  brain=(run.get("brain_inbox")
                                         if run.get("brain") != "off" else None),
                                  brain_state=run.get("brain_state"),
-                                 brain_src=({id(r): (wire_src[i] if i < len(wire_src) else None)
-                                             for i, r in enumerate(messages)}
-                                            if run.get("brain") != "off" else None)))
+                                 brain_src=run.get("brain_src")))
         for ev in stream:
             kind = ev.get("type")
             if kind == "brain_review":
@@ -1371,6 +1369,12 @@ def start_turn(sid: str, rec: dict, text: str, images=None,
         run["brain"] = brain_mode
         run["brain_inbox"] = []
         run["brain_out"] = []
+        # The thread path shares this process with the record, so identity maps
+        # straight onto the message objects. The worker path cannot: id() does not
+        # cross a process, so turn_worker rebuilds it after transport.
+        run["brain_src"] = ({id(r): (wire_src[i] if i < len(wire_src) else None)
+                             for i, r in enumerate(messages)}
+                            if brain_mode != "off" else None)
         run["brain_state"] = {"mode": brain_mode, "pins": dict(pins),
                               "muted": set(),
                               "record": rec.get("messages") or []}

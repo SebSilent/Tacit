@@ -2922,8 +2922,18 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
     block_kinds: dict = {}
 
     def inject(kind: str, text: str) -> None:
-        ctx_msgs.append({"role": "system", "content": text})
-        block_kinds[id(ctx_msgs[-1])] = kind
+        """Append one generated block, without touching the caller's list.
+
+        `windowed()` returns the incoming list itself when the transcript already
+        fits, so appending in place would push a step's guidance block into the
+        turn's real transcript: injected twice on step two, and compounding into
+        the record. The list is rebound instead, exactly as the inline `+` this
+        replaced did, and the new object is recorded by identity for the snapshot.
+        """
+        nonlocal ctx_msgs
+        row = {"role": "system", "content": text}
+        ctx_msgs = ctx_msgs + [row]
+        block_kinds[id(row)] = kind
 
     def pinned(kind: str, text: str):
         """A per-step block after pins and mutes; None means do not inject it."""

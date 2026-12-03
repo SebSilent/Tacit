@@ -5,7 +5,7 @@ from it at build time, so the mock cannot fall behind the interface the site adv
 the Git overlay, new settings rows and renamed ids arrive in the mock the same commit they
 arrive in the app. What makes it a mock rather than the app is the list below: a seeded
 session list, four asks that match the scripted turn, a Prompts tab, and a control strip
-in place of the eight scripts that would otherwise try to reach a server that is not there.
+in place of the nine scripts that would otherwise try to reach a server that is not there.
 
 Each entry is the app's text and the demo's text, always whole lines. The build stops if
 an anchor does not appear exactly once, so an edit to `static/index.html` fails here rather
@@ -86,6 +86,7 @@ APP_SCRIPTS = """\
 <script src="/static/assistant.js"></script>
 <script src="/static/delegation.js"></script>
 <script src="/static/mcp.js"></script>
+<script src="/static/brain.js"></script>
 </body>
 """
 
