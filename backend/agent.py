@@ -13,7 +13,7 @@ import time
 import threading
 from pathlib import Path
 
-from . import (archive, audit, budget as budget_mod, config, extras, guidance, mcp_registry, memory_modes,
+from . import (archive, audit, brain as brain_mod, budget as budget_mod, config, extras, guidance, mcp_registry, memory_modes,
                memory_store, metrics, model_settings, plugin_manager, policy as policy_mod, sandbox,
                skills, store, sudo, thinking)
 from . import tokens as token_mod
@@ -2773,7 +2773,8 @@ def clean_reason(text, scaffold_seen: dict | None = None) -> str:
     return _dedup_scaffold("".join(out).strip(), scaffold_seen)
 
 
-def transcript_messages(rows: list[dict], reasoning: bool = False) -> list[dict]:
+def transcript_messages(rows: list[dict], reasoning: bool = False,
+                        src_out: list | None = None) -> list[dict]:
     """Expand stored transcript rows into the messages a model should see.
 
     A stored assistant row carries the calls it made and what came back. Sent as
@@ -2783,9 +2784,16 @@ def transcript_messages(rows: list[dict], reasoning: bool = False) -> list[dict]
     `reasoning` replays each turn's chain of thought back to a thinking model. It
     is off unless the chosen model is known to reason, because a provider that does
     not know the key may reject the request outright.
+
+    `src_out`, when given, receives one entry per produced message: the `mid` of
+    the record row behind it, or None for a row the harness generates. Brain
+    Surgeon edits the transcript *by that identity* rather than by position, so an
+    edit names the row it changed and cannot land on the wrong message if the
+    transcript moved underneath it. Rows written before `mid` existed carry None
+    and are edited by index instead (see session_runtime._apply_brain_edits).
     """
     out = []
-    for m in rows or []:
+    for n, m in enumerate(rows or []):
         if not isinstance(m, dict):
             continue
         role = m.get("role")
@@ -2795,8 +2803,12 @@ def transcript_messages(rows: list[dict], reasoning: bool = False) -> list[dict]
             continue
         if role == "summary":
             out.append({"role": "system", "content": f"{prompts.SUMMARISED}\n{body}"})
+            if src_out is not None:
+                src_out.append(m.get("mid"))
         elif role == "user":
             out.append({"role": "user", "content": body})
+            if src_out is not None:
+                src_out.append(m.get("mid"))
         elif role == "assistant":
             row = {"role": "assistant", "content": body}
             if reasoning:
@@ -2810,10 +2822,44 @@ def transcript_messages(rows: list[dict], reasoning: bool = False) -> list[dict]
                                   "arguments": json.dumps(t.get("args") or {})}}
                     for t in calls]
             out.append(row)
+            if src_out is not None:
+                src_out.append(m.get("mid"))
             for t in calls:
                 out.append({"role": "tool", "tool_call_id": t["id"],
                             "content": str(t.get("result") or "(no result recorded)")})
+                if src_out is not None:
+                    # One record row expands to several wire rows: the assistant
+                    # turn and one tool result each. A tool result is addressed as
+                    # "mid#call_id" so editing it changes that call's result and not
+                    # the message text - which is exactly the "tiny thing" an edit
+                    # is for.
+                    src_out.append((m.get("mid") or "") + ("#" + str(t["id"]) if m.get("mid") else ""))
     return out
+
+
+def _brain_wait(brain: list, stop, deadline=None) -> dict | None:
+    """Block until the interface answers the review, cancels, or times out.
+
+    A person driving this is why the wait exists, and it is generous by default
+    (`TACIT_BRAIN_WAIT_S`, 900s). It is not unbounded, because a socket that
+    closes mid-review must not leave the session busy forever: the turn is a unit
+    of work a person has to be able to end, and a panel that went away is not a
+    reason to hold a session open for an hour. On the timeout the list is sent
+    exactly as the harness composed it, and the notify says that happened.
+    None means the turn is over and nothing should be sent.
+    """
+    limit = time.time() + max(5, config.brain_wait_s())
+    while time.time() < limit:
+        if stop is not None and stop.is_set():
+            return None
+        if deadline is not None and time.time() > deadline:
+            return None
+        for n, msg in enumerate(list(brain)):
+            if isinstance(msg, dict) and msg.get("kind") == "brain":
+                del brain[n]
+                return msg
+        time.sleep(0.05)
+    return {"timed_out": True}
 
 
 def _live_task_block(session: str) -> str:
@@ -2841,7 +2887,9 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
              depth: int = 0, nested: bool = False, chat: bool = False,
              stop=None, steer=None, reasoning=None, trace: list | None = None,
              session: str = "", has_instructions: bool = False, deadline: float | None = None,
-             work=None, policy: str | None = None):
+             work=None, policy: str | None = None,
+             brain: list | None = None, brain_state: dict | None = None,
+             brain_src: dict | None = None):
     """`work` is the caller's WorkBudget (backend/budget.py): a nested run
     derives its slice from it, shares its deadline, cancellation and token
     pool, and everything it spends is charged to the caller. A turn driven
@@ -2851,8 +2899,35 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
     `policy` is backend/policy.py: which of interactive, autonomous or
     benchmark this turn is. The delivery guarantee is the one behaviour it
     decides here; autonomous and benchmark force it on, interactive follows
-    the person's switch."""
+    the person's switch.
+
+    `brain` is Brain Surgeon's inbox (backend/brain.py) - the same list shape
+    `steer` uses, filled by the worker's control stream - and `brain_state`
+    carries the turn's pins and mutes across steps. `brain_src` maps each
+    incoming message object to the record row behind it (by `id()`, because the
+    transcript is windowed and positions move), so an edit names a row instead of
+    counting places, and the loop continues from the edited list itself rather
+    than from a copy of it. When the mode is "review" the loop pauses before each
+    model call and shows the assembled wire list; when it is "log" it captures
+    without pausing."""
     mode = policy_mod.active(policy)
+    brain_state = brain_state if brain_state is not None else {}
+    brain_mode = str(brain_state.get("mode") or "off")
+    if brain is None:
+        brain = []
+    brain_calls = [0]
+    # Each block the loop injects for this step is recorded by object identity,
+    # because that is the only thing that distinguishes it from a transcript row
+    # once the lists have been concatenated.
+    block_kinds: dict = {}
+
+    def inject(kind: str, text: str) -> None:
+        ctx_msgs.append({"role": "system", "content": text})
+        block_kinds[id(ctx_msgs[-1])] = kind
+
+    def pinned(kind: str, text: str):
+        """A per-step block after pins and mutes; None means do not inject it."""
+        return brain_mod.block(kind, text, brain_state)
     work = work or budget_mod.WorkBudget()
     # The budget caps the model rounds BEFORE the loop starts: a nested worker
     # cannot be granted more calls than its slice carries.
@@ -3342,11 +3417,12 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
                 first=(i == 0 and not has_prior_work),
                 project=bool(project) and not has_instructions,
                 previous=last_block))
+            block = pinned("guidance", block) if block else block
             if block:
                 # Appended at the point of use instead of folded into the standing
                 # prompt, so the cached prefix stays intact and the block is only
                 # paid for on the step that needs it.
-                ctx_msgs = ctx_msgs + [{"role": "system", "content": block}]
+                inject("guidance", block)
                 last_block = block
             # The over-narration directive, once per turn: a step that called a
             # tool but spent its prose budget narrating gets told to stop, the way
@@ -3356,8 +3432,10 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
                 and guidance.mechanism("narration")
                     and not chat and not nested and depth == 0
                     and not capsule_on):
-                ctx_msgs = ctx_msgs + [{"role": "system", "content": guidance.narrating()}]
-                narration_nudged = True
+                narr = pinned("narration", guidance.narrating())
+                if narr:
+                    inject("narration", narr)
+                    narration_nudged = True
             # The task list is the one standing block that changes *during* a turn.
             # It lives outside the transcript on purpose, which means a snapshot
             # taken at turn start is stale by step three: the model has already
@@ -3369,16 +3447,18 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
             # never uses the plugin pays for nothing at all.
             if not chat and session and not capsule_on:
                 live_tasks = _live_task_block(session)
+                live_tasks = pinned("tasks", live_tasks) if live_tasks else live_tasks
                 if live_tasks:
-                    ctx_msgs = ctx_msgs + [{"role": "system", "content": live_tasks}]
+                    inject("tasks", live_tasks)
             # The wall clock is part of the task. Until now the loop could not see it: headless
             # checked the deadline between events and simply abandoned the turn, so a cell with
             # twelve turns of real work in it ended with nothing on disk and no credit at all.
             left = (deadline - time.time()) if deadline else None
             if (guarantee and not capsule_on and left is not None
                     and left <= guidance.LATE_S):
-                ctx_msgs = ctx_msgs + [{"role": "system",
-                                       "content": guidance.time_left(left)}]
+                late_block = pinned("late", guidance.time_left(left))
+                if late_block:
+                    inject("late", late_block)
             # Late enough that another probe is not affordable, early enough that a file can still
             # land. Write it with what is already known rather than being cut off mid-thought: a
             # rough artifact that exists beats a perfect plan that never landed. This fires only on
@@ -3395,6 +3475,53 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
                     return
 
             finish = ""
+            # Brain Surgeon (backend/brain.py): show the exact wire list this
+            # call is about to send. "log" records it and moves on; "review"
+            # records it, hands it to the interface, and waits for the edited
+            # version. An edit of a row that came from the record is written back
+            # (the main window follows), an edit of a harness block is pinned so
+            # the next step injects what the person wrote instead of regenerating
+            # it, and a deleted block stays deleted for the turn.
+            if not nested and depth == 0 and brain_mode in ("log", "review"):
+                brain_calls[0] += 1
+                kinds, smap = brain_mod.labels(ctx_msgs, brain_src or {}, block_kinds)
+                snapshot = brain_mod.describe(
+                    wire=ctx_msgs, kinds=kinds, src=smap, tools=tools,
+                    ref=ref, step=i, call=brain_calls[0], budget=budget)
+                brain_mod.log_append(brain_state, snapshot)
+                yield {"type": "brain_review", "snapshot": snapshot}
+                if brain_mode == "review":
+                    answered = _brain_wait(brain, stop, deadline)
+                    if answered is None or answered.get("cancelled"):
+                        cancelled = True
+                        break
+                    if answered.get("timed_out"):
+                        yield {"type": "notify", "level": "warn",
+                               "message": "no answer within "
+                                          f"{int(config.brain_wait_s())}s: sending the "
+                                          "transcript unchanged"}
+                        continue
+                    if answered.get("mode"):
+                        brain_mode = str(answered["mode"])
+                        brain_state["mode"] = brain_mode
+                    edited = answered.get("messages")
+                    if isinstance(edited, list) and edited:
+                        res = brain_mod.patch(snapshot=snapshot, edited=edited,
+                                              record=brain_state.get("record"))
+                        for err in res["errors"]:
+                            yield {"type": "notify", "level": "warn",
+                                   "message": "brain: " + err}
+                        if res["writes"] or res["pins"] or res["muted"]:
+                            yield {"type": "brain_store", "writes": res["writes"],
+                                   "pins": res["pins"], "muted": res["muted"]}
+                        brain_state.setdefault("pins", {}).update(res["pins"])
+                        brain_state.setdefault("muted", set()).update(res["muted"])
+                        # The edited list becomes the turn's list: the next step
+                        # continues from what the person left there rather than
+                        # from a reconstruction of it, which is the whole point.
+                        messages[:] = res["live"]
+                        ctx_msgs = res["live"]
+                        brain_src = {}
             stream = engine.stream_chat(ctx_msgs,
                                         ref=ref, tools=tools, temperature=temperature,
                                         max_tokens=prof_tokens, reasoning_effort=reasoning)

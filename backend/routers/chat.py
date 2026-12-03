@@ -476,6 +476,19 @@ async def ws_session(ws: WebSocket, sid: str):
                 await ws.send_text(_json({"type": "assistant_autonomy", "sid": rec["id"],
                                           "autonomy": state}))
 
+            elif kind == "brain":
+                # Brain Surgeon (backend/brain.py). `mode` arms, disarms or
+                # switches the session; `messages` answers a pending review with
+                # the edited wire list. Both are answered on the socket so the
+                # panel learns whether a live turn actually took the edit.
+                if msg.get("mode") is not None:
+                    out = session_runtime.brain_set_mode(rec["id"], msg.get("mode"))
+                else:
+                    took = session_runtime.brain_send(rec["id"], msg)
+                    out = {"ok": took,
+                           **({"error": "no turn is waiting on a review"} if not took else {})}
+                await ws.send_text(_json({"type": "brain_state", "sid": rec["id"], **out}))
+
             elif kind == "assistant_delete":
                 if assistant.delete_message(rec, msg.get("index")):
                     store.save(rec)

@@ -14,7 +14,7 @@ Four settings are consulted in that order rather than stored as a plain constant
 | Fallback model | `TACIT_FALLBACK_MODEL` | `fallbackModel` | `backend/config.py:490-503` |
 | Turn worker shape | `TACIT_TURN_WORKER` | none | `backend/config.py:506-520` |
 | Delivery guarantee | `TACIT_DELIVER_GUARANTEE` | `deliverGuarantee` | `backend/config.py:660-675` |
-| Shell overlap | `TACIT_SHELL_OVERLAP` | `shellOverlap` | `backend/config.py:691-708` |
+| Shell overlap | `TACIT_SHELL_OVERLAP` | `shellOverlap` | `backend/config.py:706-723` |
 | Execution policy | `TACIT_POLICY` | none (the caller chooses) | `backend/policy.py` |
 
 The execution policy is not a preference because it is not a personal taste: it names
@@ -30,7 +30,7 @@ question so the switch can say so instead of lying (`backend/config.py:625-632`)
 
 `TACIT_TEMPERATURE` is the exception to "environment always wins": it is a person typing a number,
 so a per-model `temperature` in the catalog beats it for that model
-(`backend/config.py:862-865`, `backend/ai/engine.py:21`).
+(`backend/config.py:877-880`, `backend/ai/engine.py:21`).
 
 ## Environment variables
 
@@ -43,7 +43,7 @@ the README.
 |---|---|---|
 | `TACIT_HOME` | `~/.tacit` | `backend/config.py:84` |
 | `TACIT_USER_HOME` | your home directory | `backend/config.py:84` |
-| `TACIT_PROJECTS_ROOTS` | none | `backend/config.py:887` |
+| `TACIT_PROJECTS_ROOTS` | none | `backend/config.py:902` |
 
 `TACIT_USER_HOME` moves where `~/.tacit` is looked for without moving the state directory itself,
 which is what the tests use to keep a run off your real data.
@@ -91,7 +91,7 @@ terminal one.
 
 `TACIT_WORKER_MAX_S` is the worker's own hard ceiling, the backstop for a turn that has lost its
 parent entirely; a watchdog reports and exits the worker when it is reached
-(`backend/turn_worker.py:412-439`). `TACIT_DISABLE_JOB_OBJECTS=1` forces Windows job-object
+(`backend/turn_worker.py:440-467`). `TACIT_DISABLE_JOB_OBJECTS=1` forces Windows job-object
 assignment to fail, an escape hatch in the same shape as `TACIT_TURN_WORKER`: it exists so the
 conformance suite can measure what the shell supervisor reports when containment is unavailable,
 instead of only testing the happy path (`backend/proctools.py:118-130`).
@@ -193,17 +193,17 @@ swallow it.
 | `TACIT_VCS_TIMEOUT` | `120` | `backend/vcs.py:26` |
 | `TACIT_VCS_NAME` | none | `backend/vcs.py:177` |
 | `TACIT_VCS_EMAIL` | none | `backend/vcs.py:178` |
-| `TACIT_PROMPT_CACHE` | `auto` | `backend/config.py:1138` |
-| `TACIT_ANTHROPIC_MAX_TOKENS` | `8192` | `backend/config.py:1140` |
-| `TACIT_ANTHROPIC_VERSION` | `2023-06-01` | `backend/config.py:1141` |
-| `TACIT_ANTHROPIC_THINKING` | `4096` | `backend/config.py:1142` |
+| `TACIT_PROMPT_CACHE` | `auto` | `backend/config.py:1153` |
+| `TACIT_ANTHROPIC_MAX_TOKENS` | `8192` | `backend/config.py:1155` |
+| `TACIT_ANTHROPIC_VERSION` | `2023-06-01` | `backend/config.py:1156` |
+| `TACIT_ANTHROPIC_THINKING` | `4096` | `backend/config.py:1157` |
 
 The two git identity variables work only as a pair (`backend/vcs.py:176-180`), and they are read
 before the values stored in **Settings**, not after.
 
 `TACIT_PROMPT_CACHE=auto` marks cache breakpoints only on endpoints known to understand them,
 because an OpenAI-compatible server that has never seen `cache_control` may reject the request
-outright (`backend/config.py:1076-1081`).
+outright (`backend/config.py:1091-1096`).
 
 ### Test and portability hooks
 
@@ -218,12 +218,12 @@ Plain JSON at `~/.tacit/prefs.json` (`backend/config.py:88`), written through
 
 | Key | Read at | Notes |
 |---|---|---|
-| `model` | `backend/routers/api.py:795` | the session default when no ref is given |
-| `thinking` | `backend/routers/api.py:72`, `:830` | reasoning level, written at `:837` |
+| `model` | `backend/routers/api.py:809` | the session default when no ref is given |
+| `thinking` | `backend/routers/api.py:72`, `:844` | reasoning level, written at `:851` |
 | `delegateModel` | `backend/config.py:487` | overridden by `TACIT_DELEGATE_MODEL` |
 | `fallbackModel` | `backend/config.py:503` | the model a session runs on when its own is gone; without it the turn fails and says so |
 | `deliverGuarantee` | `backend/config.py:674` | overridden by `TACIT_DELIVER_GUARANTEE` |
-| `shellOverlap` | `backend/config.py:691-708` | overridden by `TACIT_SHELL_OVERLAP` |
+| `shellOverlap` | `backend/config.py:706-723` | overridden by `TACIT_SHELL_OVERLAP` |
 | `turnSound` | `backend/config.py:524` | on by default |
 | `alertSound` | `backend/config.py:577` | off by default |
 | `reportMode` | `backend/config.py:603` | off by default. On, the standing prompt gains 317 characters, asked last, for the answer under a `## Report` heading, and the transcript folds everything above it away; a reply with no such heading is shown as working with the card stating that no report was written. Off, those characters are not in the prompt at all and the heading, if a model writes one anyway, is just a heading |
@@ -231,8 +231,8 @@ Plain JSON at `~/.tacit/prefs.json` (`backend/config.py:88`), written through
 | `sudoEnabled` | `backend/sudo.py:341` | absent means no elevation; honoured only where `sudo` exists |
 | `disabledTools` | `backend/agent.py:1109-1119`, `backend/profiles.py:361` | tool names removed from the registry |
 | `archiveTool` | `backend/config.py:555` | the archive reader's switch; absent means on |
-| `projectRoots` | `backend/config.py:879` | folders the workspace picker offers |
-| `noContextFiles` | `backend/routers/api.py:877`, `:883` | stop reading `AGENTS.md` and friends |
+| `projectRoots` | `backend/config.py:894` | folders the workspace picker offers |
+| `noContextFiles` | `backend/routers/api.py:891`, `:897` | stop reading `AGENTS.md` and friends |
 | `memoryBudget` | `backend/memory_store.py:142` | startup memory ceiling in tokens |
 | `memoryBudgetOverride` | `backend/memory_store.py:147` | lifts the 500 ceiling to 100,000 |
 
@@ -244,7 +244,7 @@ silent.
 
 | File | Written by | Holds |
 |---|---|---|
-| `~/.tacit/models.json` | `backend/config.py:761`, seeded at `:397-398` | providers, models, the default ref |
+| `~/.tacit/models.json` | `backend/config.py:776`, seeded at `:397-398` | providers, models, the default ref |
 | `~/.tacit/.env` | `backend/config.py:87` | API keys, masked in the interface |
 | `~/.tacit/secrets.json` | `backend/secrets.py:175`, read at `:192` | encrypted values, one per name; the sudo password is the only one today |
 | `~/.tacit/secret.key` | `backend/secrets.py:63` | the key the store is encrypted under, hex, written `0600` |

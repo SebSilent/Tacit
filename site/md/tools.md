@@ -60,7 +60,7 @@ but refuses `add`; `browser` keeps `open`, `text` and `links`, but refuses the m
 `type`, `screenshot` and `close` actions (`backend/agent.py:849-875`). Hiding a schema does not stop a
 call, so `readonly_guard` runs again at dispatch (`backend/agent.py:952-2222`). Every caller also
 gets an `allowed_tools` set built from the exact schemas offered for that turn, and dispatch refuses
-any other name, including every tool in chat (`backend/agent.py:2762-2781`, `:2273-2281`).
+any other name, including every tool in chat (`backend/agent.py:2762-2782`, `:2273-2281`).
 
 **3. The MCP helpers appear only when a server is configured.** With nothing in `mcp.json` the four
 helpers are four dead ends that cost tokens and invite calls that can only fail
@@ -142,7 +142,7 @@ to die, and returns an error rather than claiming success if it is still running
 handle first proves the persisted pid is still the process the record registered, by its birth
 identity; a reused pid or a record with no identity is refused, not killed
 (`backend/extras.py:183-211`). The Stop control stops every persisted job belonging to
-that session, without touching another session's jobs (`backend/session_runtime.py:1380-1430`). A
+that session, without touching another session's jobs (`backend/session_runtime.py:1460-1510`). A
 normal server exit stops all remaining jobs (`backend/extras.py:373-397`). Stopped and exited rows
 and logs remain available for later `bg_output` calls; stopping a job which has already exited does
 not claim to have killed it. Finished records and logs are kept for a week and capped at 200, pruned
@@ -163,7 +163,7 @@ the person using Tacit (`backend/agent.py:809-834`).
 The same call with the same arguments runs three times in a turn, and after that it is answered from
 cache instead (`backend/agent.py:1001-1030`). Four blocked repeats in a row ends the turn early and
 spends the last round on the deliverable rather than counting down to the step cap
-(`backend/agent.py:3748-3758`).
+(`backend/agent.py:3875-3885`).
 
 `write_file` and `edit_file` are exempt from caching, because a repeated write may be a recovery and
 silently skipping a mutation the model asked for would make the harness lie about what it did to the

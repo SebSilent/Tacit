@@ -284,8 +284,11 @@ class EveryEscaperEscapesTheQuote(unittest.TestCase):
         """Anti-vacuity: an empty `missing` list is also what you get when the pattern
         matched no definition at all."""
         defs = esc_definitions(static_sources())
-        self.assertEqual(7, len(defs),
-                         f"found {sorted(defs)}; static/ defines seven esc()s; if this "
+        # Eight, since Brain Surgeon added static/brain.js with its own esc().
+        # The count is the point: a new panel script raises it deliberately, and a
+        # file that stops appearing here means this guard went quiet about it.
+        self.assertEqual(8, len(defs),
+                         f"found {sorted(defs)}; static/ defines eight esc()s; if this "
                          "changes, the guard below has stopped covering all of them")
 
     def test_no_definition_is_missing_the_quote(self):
@@ -317,7 +320,7 @@ class EveryEscaperEscapesTheQuote(unittest.TestCase):
         would report every definition as missing the coercion, which is the exact failure
         this file already had once with the quote clause."""
         bodies = esc_definitions(static_sources())
-        self.assertEqual(7, len(bodies))
+        self.assertEqual(8, len(bodies))
         for name, body in bodies.items():
             self.assertIn(".replace(", body, f"{name}'s slice does not contain the body")
 

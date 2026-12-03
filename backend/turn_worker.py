@@ -147,10 +147,29 @@ class TurnWorker:
             return False
         return True
 
+    def brain(self, payload: dict) -> bool:
+        """Carry a Brain Surgeon answer to the worker over its stdin.
+
+        The review gate in `agent.run_turn` waits on this list, so an edited wire
+        transcript travels the same line protocol that carries the cancel and the
+        steer. False when no worker is live; the caller then says so rather than
+        letting an edit look applied when nothing received it.
+        """
+        proc = self.proc
+        if proc is None or proc.poll() is not None:
+            return False
+        try:
+            proc.stdin.write(json.dumps({"brain": payload}) + "\n")
+            proc.stdin.flush()
+            return True
+        except Exception:  # noqa: BLE001
+            return False
+
     def start(self, *, project: str | None, ref: str | None, chat: bool,
               session: str, has_instructions: bool, reasoning: str | None,
               max_steps: int | None, messages: list[dict], trace: list,
-              policy: str = "") -> bool:
+              policy: str = "", brain: str = "off",
+              brain_src: dict | None = None) -> bool:
         """Spawn the agent turn's worker process. False when the mode is not
         process, or the worker could not be started."""
         if worker_mode() != "process":
@@ -169,6 +188,15 @@ class TurnWorker:
             # prompt and the delivery gates inside the worker cannot disagree.
             "--policy", policy or "",
         ]
+        # The record-row index behind each wire row travels as a compact list;
+        # without it an edit could not be traced back to the transcript row.
+        if brain in ("log", "review"):
+            argv += ["--brain", brain]
+            # `{message identity: record row mid}`. The worker never needs the
+            # record itself: an edit names the row it changed and the parent, which
+            # owns the record, applies it. That is why no transcript travels here.
+            argv += ["--brain-src", json.dumps(list(brain_src or []),
+                                               ensure_ascii=False)]
         if not self._spawn_proc(proctools.ROLE_WORKER, argv, session):
             return False
         self._trace = trace
@@ -478,6 +506,7 @@ def _run_worker(argv: list[str]) -> int:
     max_steps = int(arg("--max-steps", "0") or 0) or None
     policy = arg("--policy") or None
 
+
     config.ensure_home()
     config.load_env()
 
@@ -488,10 +517,23 @@ def _run_worker(argv: list[str]) -> int:
     except Exception:
         handshake = {}
     messages = handshake.get("transcript") or []
+    # id() cannot cross the process boundary, so the record identities arrive as a
+    # list aligned to the transcript and are rebound here to the objects this
+    # process actually holds. Positions are only trusted at this instant: from
+    # now on every lookup goes by identity, because the loop windows and appends
+    # and a positional index would be pointing at a different message by step two.
+    try:
+        srcs = json.loads(arg("--brain-src") or "[]")
+    except json.JSONDecodeError:
+        srcs = []
+    brain_src = {id(row): (srcs[n] or None) for n, row in enumerate(messages)
+                 if n < len(srcs)}
 
     stop = threading.Event()
     cancelled = {"flag": False}
     steer: list[str] = []
+    brain: list[dict] = []
+
 
     def watch_stdin():
         """Lines on stdin, checked between events: cancel and steer.
@@ -519,6 +561,10 @@ def _run_worker(argv: list[str]) -> int:
                     if text:
                         steer.append({"text": text,
                                       "id": msg.get("steer_id") or None})
+                if msg.get("brain") is not None:
+                    payload = msg.get("brain")
+                    if isinstance(payload, dict):
+                        brain.append({"kind": "brain", **payload})
         except Exception:  # noqa: BLE001
             pass
         # EOF (or a broken pipe) without a cancel: the parent closed the
@@ -531,13 +577,19 @@ def _run_worker(argv: list[str]) -> int:
     crashed = {"flag": False}
     trace: list[dict] = []
     _start_watchdog(session, out, trace, "turn")
+    brain_state = {"mode": arg("--brain") or "off", "pins": {}, "muted": set(),
+                   "record": None}
+    if brain_state["mode"] not in ("log", "review"):
+        brain_state["mode"] = "off"
     try:
         for ev in agent.run_turn(messages, project=project, ref=ref, chat=chat,
                                  session=session,
                                  has_instructions=has_instructions,
                                  stop=stop, steer=steer,
                                  reasoning=config.reasoning_for(reasoning) if reasoning else None,
-                                 max_steps=max_steps, trace=trace, policy=policy):
+                                 max_steps=max_steps, trace=trace, policy=policy,
+                                 brain=brain, brain_state=brain_state,
+                                 brain_src=brain_src):
             # No accounting here. The parent owns the usage meter, the tool
             # counter and the metrics for both paths, doing it in the worker
             # too would bill every turn twice. The worker's only job is to

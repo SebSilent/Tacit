@@ -135,10 +135,18 @@ GZIP_BASELINE = 115_372
 # under one control that states how much it is hiding. Most of the app.js growth is
 # `paintReply()`, which replaces four separate re-render sinks with a single painter -
 # fewer places a reload can disagree with the turn it just watched.
-RAW_BUDGET = 565_000
-GZIP_BUDGET = 154_000
-SHIPPED_RAW_BUDGET = 592_000
-SHIPPED_GZIP_BUDGET = 160_000
+# Re-measured 2026-11-29, when Brain Surgeon added static/brain.js.
+#
+# The new file is 16,751 raw / 5,709 gzip, and the one entry point loads it like
+# every other panel script, so it counts against the page as well as the shipment.
+# Measured: page assets 573,062 raw / 157,779 gzip; union 601,066 raw / 164,097
+# gzip (the same files plus index.html). Each budget below is that figure plus
+# ~4%, the margin this file re-measures on every prior addition instead of nudging
+# upward - re-measuring is the note.
+RAW_BUDGET = 597_000
+GZIP_BUDGET = 164_000
+SHIPPED_RAW_BUDGET = 625_000
+SHIPPED_GZIP_BUDGET = 171_000
 
 # What one delegated handler on the transcript surface is allowed to route.
 # `.msg-snap` joined this set with PLAN item 4: the undo-point control on a message.

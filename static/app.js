@@ -935,6 +935,7 @@ function attachCurrent() {
   if (window.TacitAssistant && window.TacitAssistant.sessionChanged) {
     window.TacitAssistant.sessionChanged(activeId);
   }
+  if (window.TacitBrain && window.TacitBrain.sessionChanged) window.TacitBrain.sessionChanged(activeId);
   if (window.TacitDelegation && window.TacitDelegation.sessionChanged) {
     window.TacitDelegation.sessionChanged(activeId);
   }
@@ -1420,6 +1421,13 @@ function handle(m) {
       if (window.TacitDelegation && window.TacitDelegation.handle) {
         window.TacitDelegation.handle(m);
       }
+      break;
+    case 'brain_review':
+    case 'brain_stored':
+    case 'brain_state':
+      // The wire transcript is the panel's business, never the transcript's: a
+      // review snapshot is what the model was sent, not what the person typed.
+      if (window.TacitBrain && window.TacitBrain.handle) window.TacitBrain.handle(m);
       break;
     default:
       // The side assistant owns its own events; it must never touch the main
@@ -3685,5 +3693,16 @@ window.Tacit = Object.assign(window.Tacit || {}, {
   toast,
   // and this renderer: the assistant's answers are markdown from the same source
   md: (src) => md(src),
+  // Brain Surgeon writes record rows back to the session. Only the model is
+  // replaced here, deliberately: a mid-turn re-render would wipe the live bubble
+  // that every arriving event is still being written into. The record is now
+  // correct, so the next render - turn end, reload, or reopening the session -
+  // shows the edit, and nothing about the running turn is disturbed.
+  reloadTranscript: (messages) => {
+    const s = cur();
+    if (!s || !Array.isArray(messages)) return false;
+    s.messages = messages;
+    return true;
+  },
 });
 })();

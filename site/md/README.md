@@ -186,7 +186,7 @@ actually supports.
 
 The last row matters most: a server that has never seen `cache_control` may reject the body outright, so
 nothing is added there. A rejection is retried once without the markers before any event streams
-(`backend/config.py:1133-1138`). One measured run on an OpenAI-compatible endpoint reported **71.1%** of
+(`backend/config.py:1148-1153`). One measured run on an OpenAI-compatible endpoint reported **71.1%** of
 prompt tokens served from cache.
 
 ---
@@ -237,7 +237,7 @@ That column is what a token table cannot show.
 
 - **The delivery guarantee,** on by default, finishes a write the turn started and missed when it is about
   to end with nothing on disk, gives the salvage phase three rounds rather than one, and spends the last
-  minutes of wall budget landing it (`backend/config.py:660-675`, `backend/agent.py:1038-2917`): on, a failed
+  minutes of wall budget landing it (`backend/config.py:660-675`, `backend/agent.py:1038-2992`): on, a failed
   cell is still a graded artifact, and `TACIT_DELIVER_GUARANTEE=0` is the raw mode for interactive turns;
   autonomous and benchmark policies keep the guarantee on (`backend/policy.py`).
 - **The repeat guard** answers an identical call from cache after three runs and ends a turn after four
@@ -330,7 +330,8 @@ adjectives or throat-clearing openers). If you cannot point at the line, you do 
 **Working and covered by tests:** agent turns against any OpenAI-compatible endpoint, sub-agents, plan
 mode, skills, compaction, background processes, snapshots with restore, the terminal, providers, sessions,
 token accounting, capability profiles, session isolation, the killable turn worker, MCP with lazy
-activation, plugins, isolation, budgeted memory, approval-first learning, and the per-session Assistant.
+activation, plugins, isolation, budgeted memory, approval-first learning, the per-session Assistant, and
+Brain Surgeon (the wire transcript, visible and editable).
 
 **What is not finished:**
 

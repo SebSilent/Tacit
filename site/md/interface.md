@@ -24,6 +24,16 @@ The folder you opened a session in is fixed for the life of that session. Switch
 
 Autonomous mode runs the agent through that pane. After every turn the harness asks the Assistant to read what happened, and the reply's **last fenced block** is the only thing the next agent turn is built from: the next prompt, the single word `CONTINUE` to carry on, or `DONE` to stop the run. A reply with no block ends the run where it stands and the counter says why, because the harness will not send a direction the Assistant did not write. A reply that failed, was stopped, ran out of rounds or left a block unterminated also authorises nothing, even if its partial text contains a complete earlier block (`backend/assistant.py:directive`, `backend/session_runtime.py:294-352`).
 
+## Brain Surgeon
+
+The brain icon beside the workspace picker opens the panel that shows what the model was actually sent: not the conversation as it reads in the transcript, but the list of messages going over the wire. Every row carries its role, where it came from, its token estimate and the record row behind it, and the tool schemas are listed with theirs. The standing prompt, the project block, the guidance block the harness composes for one step, the memory listing, the raw tool results - all of it, with the same language handling the rest of the interface uses, so markdown renders, JSON and XML are formatted and checked for whether they parse, and code stays code.
+
+It is editable, and the edit goes to the real thing. A row that came from the session record is written back to it, which is why the main window changes too: the record is the source the next turn is rebuilt from, and an edit names its row by identity rather than by position, so a compaction in between cannot put the change on the wrong message. A row the harness generates - the standing prompt, the guidance block - has no record row to write to, because it is rendered from your settings every turn. Editing one pins your text: the harness stops regenerating that block and uses what you wrote. Deleting one mutes it for the session.
+
+Three modes, and the difference is whether the turn waits for you. **review** stops before each model call and holds until you answer, so the transcript the model receives is the one you left in the panel. **log** records each call without pausing, and the panel opens on the last one. **off** captures nothing at all: no snapshot is built, so an unarmed session pays no tokens and no work for the feature. An unanswered review is bounded by `TACIT_BRAIN_WAIT_S` (900s by default) and then sends the transcript unchanged, so a panel closed in another window cannot hold a session busy beyond that.
+
+Two things it will not do. A turn that ran tools cannot be deleted from here, because its tool results belong to it and an orphaned result is a request the provider rejects. And a row you add is for this turn only: it goes to the model now, but the panel does not invent a transcript row that no turn ever produced.
+
 ## Snapshots
 
 The clock button beside the workspace picker opens the timeline: compare a checkpoint against the working tree, or restore it.

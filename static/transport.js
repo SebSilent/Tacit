@@ -23,7 +23,8 @@
     'hello', 'replay', 'session_ready', 'user_message', 'text', 'reason', 'done',
     'tool_start', 'tool_end', 'tool_progress', 'usage', 'state_delta',
     'rpc_response', 'error', 'notify', 'truncated', 'truncate_failed',
-    'plan_approved', 'image_url', 'autonomy_cycle', 'delegation_activity'
+    'plan_approved', 'image_url', 'autonomy_cycle', 'delegation_activity',
+    'brain_review', 'brain_stored', 'brain_state'
   ];
 
   // ---- what a client may send on the socket (chat.py's `kind` dispatch) ----
@@ -35,7 +36,7 @@
     'set_model', 'set_thinking_level', 'set_session_name',
     'get_state', 'get_session_stats', 'truncate_from',
     'fork', 'clone_session',
-    'plan_answers', 'plan_approve', 'plan_abort', 'plan_implement'
+    'plan_answers', 'plan_approve', 'plan_abort', 'plan_implement', 'brain'
   ];
 
   // ---- the socket URL, moved verbatim out of app.js so there is exactly one of it ----

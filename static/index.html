@@ -102,6 +102,9 @@
       <button class="icon-btn" id="dgToggle" title="Delegation, what sub-agents are doing">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M6 8.5v2a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-2M12 12.5v3"/></svg>
       </button>
+      <button class="icon-btn" id="brainToggle" title="Brain Surgeon, the exact wire transcript, editable">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 4.5a3 3 0 0 0-3 3 3 3 0 0 0-2 5.2A3 3 0 0 0 9.5 19a2.5 2.5 0 0 0 5 0 3 3 0 0 0 2.5-4.3 3 3 0 0 0-2-5.2 3 3 0 0 0-3-3z"/><path d="M12 4.5v15"/></svg>
+      </button>
       <button class="icon-btn" id="mcpToggle" title="MCP servers, what is connected and what is on">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3v4M15 3v4M7 7h10v4a5 5 0 0 1-5 5 5 5 0 0 1-5-5V7zM12 16v5"/></svg>
       </button>
@@ -175,6 +178,29 @@
         own model, which is what they used to inherit, at the session's thinking level too.</div>
     </div>
     <div class="as-messages" id="dgMessages"></div>
+  </aside>
+
+  <!-- ── Brain Surgeon: the exact wire transcript a model call is about to
+       receive, editable. The standing prompt, every block the harness injects,
+       the tool results, the tools themselves - and an edit that goes back into
+       the record instead of vanishing at the next step. ── -->
+  <aside class="as-panel brain-panel" id="brainPanel">
+    <header class="as-head">
+      <span class="as-title">Brain Surgeon</span>
+      <span class="as-sub" id="brainSub">off</span>
+      <button class="ho-btn small" id="brainMode" title="off: nothing captured. log: record every call, never pause. review: stop before each call so you can edit it.">review</button>
+      <button class="ho-btn small" id="brainReload" title="Load the last recorded call">reload</button>
+      <button class="icon-btn ho-close" id="brainClose" title="Close">
+        <svg viewBox="0 0 24 24" width="15" height="15"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+    </header>
+    <div class="as-note" id="brainNote"></div>
+    <div class="as-messages" id="brainList"></div>
+    <footer class="brain-foot">
+      <span class="as-sub" id="brainCount"></span>
+      <button class="ho-btn small primary" id="brainSend" title="Send the edited transcript to the model">send edits</button>
+      <button class="ho-btn small" id="brainPass" title="Send exactly what the harness composed">send unchanged</button>
+    </footer>
   </aside>
 
   <!-- ── MCP: which servers are installed, one switch each. Servers, not tools:
@@ -405,5 +431,6 @@
 <script src="/static/assistant.js?v=11"></script>
 <script src="/static/delegation.js?v=2"></script>
 <script src="/static/mcp.js?v=2"></script>
+<script src="/static/brain.js?v=1"></script>
 </body>
 </html>

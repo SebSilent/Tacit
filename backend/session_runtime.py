@@ -38,7 +38,7 @@ import threading
 import time
 import uuid
 
-from . import (agent, assistant, audit, config, extras, manifest, mcp_registry,
+from . import (agent, assistant, audit, brain as brain_mod, config, extras, manifest, mcp_registry,
                memory_modes, memory_store, metrics, plugin_manager, policy as policy_mod,
                profiles, project_context, session_state, store, turn_bus, turn_worker)
 from . import tokens as token_mod
@@ -629,6 +629,25 @@ def _account_context(rec: dict) -> None:
         pass
 
 
+def _history_with_src(rec: dict) -> tuple[list[dict], list]:
+    """`_history` plus, for each produced message, the `mid` of its record row.
+
+    Brain Surgeon needs that: it shows the wire list, and an edit has to name the
+    row it changed rather than count positions, or the change lands on the wrong
+    message the moment the transcript compacts or grows.
+    """
+    srcs: list = []
+    rows = agent.transcript_messages(rec.get("messages") or [],
+                                     reasoning=agent.model_reasons(rec.get("model")),
+                                     src_out=srcs)
+    return rows, srcs
+
+
+def _brain_pins(rec: dict) -> dict:
+    pins = (rec or {}).get("brain_pins")
+    return dict(pins) if isinstance(pins, dict) else {}
+
+
 def _history(rec: dict) -> list[dict]:
     """Rebuild the model's view of the conversation from the stored transcript.
 
@@ -756,13 +775,42 @@ def _drive_turn(sid: str, rec: dict, messages: list[dict], *, project, ref, chat
                         entry["state"] = "delivered"
                         pub({"type": "steer_state", "state": "delivered",
                              "steer_id": entry["id"]})
+        # A Brain Surgeon answer accepted in the same window arrives the same way:
+        # queued on the run, pushed down the control stream before the first read.
+        if worker is not None and run.get("brain_out"):
+            for payload in list(run["brain_out"]):
+                if worker.brain(payload):
+                    run["brain_out"].remove(payload)
         stream = (worker.events() if worker is not None else
                   agent.run_turn(messages, project=project, ref=ref, chat=chat,
                                  session=sid, has_instructions=has_instructions,
                                  stop=stop, steer=steer_q, reasoning=reasoning,
-                                 trace=trace, policy=policy))
+                                 trace=trace, policy=policy,
+                                 brain=(run.get("brain_inbox")
+                                        if run.get("brain") != "off" else None),
+                                 brain_state=run.get("brain_state"),
+                                 brain_src=({id(r): (wire_src[i] if i < len(wire_src) else None)
+                                             for i, r in enumerate(messages)}
+                                            if run.get("brain") != "off" else None)))
         for ev in stream:
             kind = ev.get("type")
+            if kind == "brain_review":
+                # The interface opens its panel on this; the snapshot is also
+                # parked on the record so a reopened tab can still see the last
+                # thing the model was sent.
+                pub({"type": "brain_review", "snapshot": ev.get("snapshot")})
+                continue
+            if kind == "brain_store":
+                _apply_brain_edits(rec, ev.get("writes") or [],
+                                   ev.get("pins") or {}, ev.get("muted") or [])
+                (run.get("brain_state") or {}).update(
+                    {"record": rec.get("messages") or []})
+                pub({"type": "brain_stored",
+                     "messages": rec.get("messages") or [],
+                     "writes": len(ev.get("writes") or []),
+                     "pins": sorted((ev.get("pins") or {}).keys()),
+                     "muted": sorted(set(ev.get("muted") or []))})
+                continue
             if man is not None:
                 man.event(ev)
             if kind == "error":
@@ -1188,17 +1236,33 @@ def start_turn(sid: str, rec: dict, text: str, images=None,
         # second special case.
         turn_policy = policy_mod.active(
             autonomy=bool((assistant.autonomy_of(rec) or {}).get("enabled")))
+        # Brain Surgeon: which mode this turn runs under, and the pins that
+        # override blocks the harness generates itself. off means the transcript
+        # is never walked for a snapshot, so an unarmed session pays nothing.
+        brain_mode = brain_mod.mode_of(disk)
+        pins = _brain_pins(disk) if brain_mode != "off" else {}
+        # Aligned to `messages`: which record row (mid) each one came from. None
+        # marks a row the harness generates, which is edited by pinning instead.
+        wire_src: list = []
         messages = [{"role": "system",
                      "content": prompts.system_prompt(rec.get("project"), False, chat=chat,
                                                       session=rec.get("id") or "",
                                                       policy=turn_policy,
                                                       variant=profiles.active_variant())}]
+        if brain_mode != "off":
+            wire_src.append(None)          # the standing prompt is not a record row
+            if pins.get("standing"):
+                messages[0]["content"] = pins["standing"]
         # The project's own instructions go in the standing prefix, before the
         # transcript: they depend only on the folder, so putting them here keeps
         # the cached prefix stable across turns instead of invalidating it.
         instructions = {} if chat else project_context.block(rec.get("project"))
         if instructions.get("text"):
             messages.append({"role": "system", "content": instructions["text"]})
+            if brain_mode != "off":
+                wire_src.append(None)
+                if pins.get("instructions"):
+                    messages[-1]["content"] = pins["instructions"]
             metrics.bump(rec, instruction_tokens=instructions.get("tokens") or 0)
             audit.record("project_instructions", session=sid, backend="context",
                          mode=str(instructions.get("mode") or ""),
@@ -1217,7 +1281,14 @@ def start_turn(sid: str, rec: dict, text: str, images=None,
             pointer = plan_mod.pointer(disk)
             if pointer:
                 messages.append({"role": "system", "content": pointer})
-        messages.extend(_history(rec))
+                if brain_mode != "off":
+                    wire_src.append(None)
+        if brain_mode != "off":
+            hist, hist_src = _history_with_src(rec)
+            messages.extend(hist)
+            wire_src.extend(hist_src)
+        else:
+            messages.extend(_history(rec))
 
         # The Goal is NOT injected here, and nothing on this side may start to
         # inject it. It belongs to the Assistant alone: the Goal exists so the
@@ -1247,6 +1318,8 @@ def start_turn(sid: str, rec: dict, text: str, images=None,
         text_block = (block or {}).get("text") or ""
         if text_block:
             messages.append({"role": "system", "content": text_block})
+            if brain_mode != "off":
+                wire_src.append(None)
             injected = token_mod.estimate_tokens(text_block)
             metrics.bump(rec, memory_tokens=injected)
             # What the budget refused is as much a fact as what it allowed. This
@@ -1292,8 +1365,15 @@ def start_turn(sid: str, rec: dict, text: str, images=None,
             project=project, ref=ref, chat=chat, session=sid,
             has_instructions=bool(instructions.get("text")),
             reasoning=reasoning, max_steps=None, messages=messages, trace=trace,
-            policy=turn_policy)
+            policy=turn_policy, brain=brain_mode,
+            brain_src=(wire_src if brain_mode != "off" else None))
         run["worker"] = worker if use_process else None
+        run["brain"] = brain_mode
+        run["brain_inbox"] = []
+        run["brain_out"] = []
+        run["brain_state"] = {"mode": brain_mode, "pins": dict(pins),
+                              "muted": set(),
+                              "record": rec.get("messages") or []}
     except Exception as exc:  # noqa: BLE001
         # The turn never got its driver: the bus, the busy mark and the run
         # row are cleaned here, because their real owner does not exist yet.
@@ -1464,6 +1544,137 @@ def _steer_state(sid: str, run: dict, state: str, steer_id: str) -> None:
         except Exception:  # noqa: BLE001
             pass
     turn_bus.publish(sid, ev)
+
+
+def _apply_brain_edits(rec: dict, writes: list, pins: dict, muted: list) -> None:
+    """Write Brain Surgeon edits into the record, and save.
+
+    A write names a row by `mid`, so it lands on the message the reviewer edited
+    even if the transcript compaction or another append moved it in between; the
+    record *is* the conversation the next turn is rebuilt from, which is why an
+    edit here shows up in the main window rather than needing to be mirrored. A
+    row written before `mid` existed has no identity, so it falls back to position.
+    """
+    msgs = rec.get("messages")
+    if not isinstance(msgs, list):
+        msgs = []
+    drops = []
+    for w in writes or []:
+        if not isinstance(w, dict):
+            continue
+        mid, content = w.get("mid"), w.get("content")
+        if w.get("tool"):
+            mid = w["mid"]
+        idx = None
+        if mid:
+            for n, m in enumerate(msgs):
+                if isinstance(m, dict) and m.get("mid") == mid:
+                    idx = n
+                    break
+        if idx is None and isinstance(w.get("index"), int) and 0 <= w["index"] < len(msgs):
+            idx = w["index"]
+        if idx is None:
+            continue
+        if w.get("delete"):
+            drops.append(idx)
+            continue
+        if not isinstance(content, str):
+            continue
+        row = msgs[idx] if isinstance(msgs[idx], dict) else {}
+        if w.get("tool"):
+            # The edit was to one call's result, so it lands on that call inside
+            # the assistant row that made it.
+            hit = False
+            for t in row.get("tools") or []:
+                if isinstance(t, dict) and str(t.get("id")) == str(w["tool"]):
+                    t["result"] = content
+                    hit = True
+                    break
+            if not hit:
+                continue
+        else:
+            row["content"] = content
+        msgs[idx] = row
+    for idx in sorted(set(drops), reverse=True):
+        del msgs[idx]
+    rec["messages"] = msgs
+    merged = dict(rec.get("brain_pins") or {})
+    merged.update({k: v for k, v in (pins or {}).items() if isinstance(v, str)})
+    if merged:
+        rec["brain_pins"] = merged
+    if muted:
+        rec["brain_muted"] = sorted(set(rec.get("brain_muted") or []) |
+                                    {str(m) for m in muted})
+    try:
+        store.save(rec)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def brain_set_mode(sid: str, mode: str) -> dict:
+    """Arm, disarm or switch Brain Surgeon for a session. A live turn picks the
+    change up at its next gate; otherwise it applies from the next turn."""
+    mode = str(mode or "").strip().lower()
+    if mode not in brain_mod.MODES:
+        return {"ok": False, "error": f"mode must be one of {list(brain_mod.MODES)}"}
+    rec = store.get(sid)
+    if rec is None:
+        return {"ok": False, "error": "no such session"}
+    rec["brain"] = mode
+    if mode == "off":
+        rec.pop("brain_log", None)
+        rec.pop("brain_pins", None)
+        rec.pop("brain_muted", None)
+    store.save(rec)
+    with _lock:
+        run = _turns.get(sid)
+    if run is not None:
+        run["brain"] = mode
+        state = run.get("brain_state")
+        if isinstance(state, dict):
+            state["mode"] = mode
+            if mode == "off":
+                state["pins"], state["muted"] = {}, set()
+        brain_send(sid, {"mode": mode})
+    return {"ok": True, "mode": mode, "sid": sid}
+
+
+def brain_send(sid: str, payload: dict) -> bool:
+    """Answer a pending review: the edited wire list, or a mode change.
+
+    Mirrors `steer`. Across the process boundary the worker takes it over its
+    control stream; on the thread path it lands in the run\'s inbox, which is the
+    same list `run_turn` polls. False only when no turn is running to take it, so
+    the interface can say the edit went nowhere instead of implying it applied.
+    """
+    payload = payload if isinstance(payload, dict) else {}
+    with _lock:
+        run = _turns.get(sid)
+    if run is None:
+        return False
+    worker = run.get("worker")
+    if worker is not None and worker.brain(payload):
+        return True
+    run.setdefault("brain_out", []).append(payload)
+    run.setdefault("brain_inbox", []).append({"kind": "brain", **payload})
+    return True
+
+
+def brain_view(sid: str) -> dict:
+    """What the panel needs on reopen: the mode, the pins, and recent snapshots.
+
+    An unknown session answers as a failure rather than as an off session with an
+    empty log: the panel would otherwise render "nothing captured" for an id that
+    never existed, which reads like the feature is not recording.
+    """
+    rec = store.get(sid)
+    if rec is None:
+        return {"ok": False, "error": "no such session"}
+    return {"ok": True, "sid": sid, "mode": brain_mod.mode_of(rec),
+            "pins": sorted((rec.get("brain_pins") or {}).keys()),
+            "muted": sorted(set(rec.get("brain_muted") or [])),
+            "log": list(reversed(rec.get("brain_log") or [])),
+            "running": sid in _turns}
 
 
 def steer(sid: str, text: str) -> bool:

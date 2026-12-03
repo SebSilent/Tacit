@@ -78,6 +78,20 @@ async def info():
     }
 
 
+@router.get("/api/brain/{sid}")
+async def brain_get(sid: str):
+    """Brain Surgeon's state for one session: mode, pins, recent wire snapshots."""
+    return session_runtime.brain_view(sid)
+
+
+@router.post("/api/brain/{sid}")
+async def brain_set(sid: str, request: Request):
+    """Arm, disarm or switch the mode. off costs nothing: no snapshot is built."""
+    body = await request.json()
+    res = session_runtime.brain_set_mode(sid, body.get("mode"))
+    return res if res.get("ok") else _fail(res.get("error") or "could not set the mode")
+
+
 @router.get("/api/providers")
 async def providers():
     reg = config.registry()

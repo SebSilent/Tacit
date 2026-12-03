@@ -70,7 +70,7 @@ that is the honest note plus the opt-in container backend, not a fake
 
 **Blocking code does not run on the event loop.** A handler that shells out, walks a directory or calls a
 gateway is a plain `def`, so Starlette runs it on a threadpool; the registry route carries the reason in a
-comment (`backend/routers/api.py:739-741`). Slow work a turn start performs goes to the caller's executor
+comment (`backend/routers/api.py:753-755`). Slow work a turn start performs goes to the caller's executor
 for the same reason (`backend/session_runtime.py:28-31`).
 
 **A turn is a process, and stop is two-stage.** A thread cannot be killed in Python, so a turn runs in a
@@ -79,7 +79,7 @@ worker subprocess and cancellation is cooperative before it is forced
 subprocess and will tell you.
 
 **State paths are re-read, not cached at import.** `backend/store.py:9-17` and
-`backend/config.py:879-884` both exist because a cached path made a redirected test write into the real
+`backend/config.py:894-899` both exist because a cached path made a redirected test write into the real
 `~/.tacit` (`tests/helpers.py:9-13`).
 
 **The transcript renderer uses one delegated listener per surface.** Tool cards and message rows must not
@@ -92,7 +92,7 @@ writer, and a session switch, a reconnect or any idle report clears it, so it ca
 turn is using; `openCard` is the record that does (`static/app.js:53`). Adopting "the last assistant bubble"
 instead put a new turn's deltas inside the previous answer, and only a reload drew it correctly, because
 the stored rows were never the problem. The ordering that makes it happen is in the runtime: the session is
-marked busy (`backend/session_runtime.py:1094-1115`) before the prompt is published (`:1151-1168`), so a view that arms
+marked busy (`backend/session_runtime.py:1142-1163`) before the prompt is published (`:1199-1216`), so a view that arms
 itself on the busy signal is holding the turn that just ended. `tests/test_transcript_card_flow.py` pins
 the structure, for the same reason the listener rule does.
 

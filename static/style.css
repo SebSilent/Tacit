@@ -5633,3 +5633,56 @@ html[data-report="working"] .work-body {
   scroll-behavior: auto !important;
 }
 }
+
+
+/* Brain Surgeon: the wire transcript, editable ─────────────────────────────
+   The panel shell is the existing .as-panel; what is added here is the row.
+   A row has a bar (chips + its two controls) and a body that is either a
+   rendered view or a textarea, never both, so what a person sees they are
+   editing. Chips carry provenance: role, where the row came from, its token
+   estimate, and its record index when it has one. */
+.brain-panel { width: min(560px, 92vw); }
+.brain-panel .as-messages { display: flex; flex-direction: column; gap: 10px; }
+.br-row { border: 1px solid var(--line, #2a2f3a); border-radius: 8px; overflow: hidden; }
+.br-gone { opacity: .45; }
+.br-gone .br-bar { border-bottom: none; }
+.br-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  padding: 5px 8px; background: rgba(255,255,255,.03); border-bottom: 1px solid var(--line, #2a2f3a); }
+.br-sp { flex: 1; }
+.br-role, .br-kind, .br-tok, .br-lang, .br-dirty {
+  font: 500 10.5px/1.6 var(--mono, ui-monospace, monospace);
+  letter-spacing: .02em; padding: 1px 6px; border-radius: 999px;
+  background: rgba(255,255,255,.06); color: var(--muted, #9aa4b2); }
+.br-role-user { background: rgba(88,166,255,.16); color: #79b8ff; }
+.br-role-assistant { background: rgba(63,185,80,.14); color: #56d364; }
+.br-role-tool { background: rgba(210,153,34,.14); color: #e3b341; }
+.br-role-system { background: rgba(163,113,247,.14); color: #b392f0; }
+.br-pinnable { border: 1px dashed rgba(179,146,240,.5); }
+.br-dirty { background: rgba(248,81,73,.16); color: #ff7b72; }
+.br-tok, .br-lang { opacity: .8; }
+.br-md, .br-code { padding: 8px 10px; font-size: 12.5px; line-height: 1.55; overflow-wrap: anywhere; }
+.br-code { margin: 0; white-space: pre-wrap; font: 400 12px/1.6 var(--mono, ui-monospace, monospace);
+  background: rgba(0,0,0,.18); max-height: 320px; overflow: auto; }
+.br-edit { width: 100%; box-sizing: border-box; resize: vertical; padding: 8px 10px;
+  border: 0; outline: 0; color: inherit; background: rgba(0,0,0,.22);
+  font: 400 12px/1.6 var(--mono, ui-monospace, monospace); }
+.br-empty, .br-none { padding: 10px; color: var(--muted, #9aa4b2); font-size: 12.5px; }
+.br-none { line-height: 1.6; }
+.br-check { padding: 4px 10px 8px; font: 500 11px/1.4 var(--mono, ui-monospace, monospace);
+  color: var(--muted, #9aa4b2); }
+.br-bad { color: #ff7b72; }
+.br-calls { padding: 4px 10px 0; display: flex; gap: 5px; flex-wrap: wrap; }
+.br-call { font: 500 10.5px/1.6 var(--mono, ui-monospace, monospace); padding: 1px 6px;
+  border-radius: 5px; background: rgba(210,153,34,.12); color: #e3b341; }
+.br-tools { border-top: 1px solid var(--line, #2a2f3a); padding: 8px 10px; }
+.br-tools-h { font-size: 11.5px; color: var(--muted, #9aa4b2); margin-bottom: 6px; }
+.br-tools-list { display: flex; gap: 5px; flex-wrap: wrap; }
+.brain-foot { display: flex; align-items: center; gap: 8px; padding: 8px 10px;
+  border-top: 1px solid var(--line, #2a2f3a); }
+.brain-foot .as-sub { flex: 1; }
+/* The two send controls only exist while a review is actually waiting: outside a
+   pause there is nothing to answer, and a dead button invites a click that does
+   nothing. The class sits on the footer itself, which is what the panel toggles. */
+.brain-foot button { display: none; }
+.brain-foot.br-live button { display: inline-block; }
+.ho-btn.tiny { font-size: 10.5px; padding: 1px 6px; }
