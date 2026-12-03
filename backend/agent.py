@@ -2381,6 +2381,10 @@ def _spool_dir(ctx: dict):
     return config.HOME / "spool" / safe
 
 
+_SPOOL_KEEP = 20
+_SPOOL_SEQ = [0]
+
+
 def _spool(name: str, result: str, ctx: dict) -> str:
     """Write an oversized tool result to a managed file; return its readable path.
 
@@ -2388,15 +2392,19 @@ def _spool(name: str, result: str, ctx: dict) -> str:
     are deleted, so a long session cannot grow an unbounded dump of tool output
     the model never asked to keep. Failure to spool degrades to the old clipped
     text only - a missing note is not a new error.
+
+    The name carries a process counter as well as a second, because two oversized
+    results can land in the same second (a parallel sub-agent batch does exactly
+    that) and a collision would silently replace the file the other note names.
     """
-    _SPOOL_KEEP = 20
     d = _spool_dir(ctx)
     try:
         d.mkdir(parents=True, exist_ok=True)
-        stamp = time.strftime("%H%M%S")
-        path = d / f"{re.sub(r'[^A-Za-z0-9_-]', '_', name)[:40]}-{stamp}.txt"
+        _SPOOL_SEQ[0] += 1
+        path = d / (f"{time.strftime('%H%M%S')}-{_SPOOL_SEQ[0]}-"
+                    f"{re.sub(r'[^A-Za-z0-9_-]', '_', name)[:40]}.txt")
         path.write_text(result, encoding="utf-8", errors="replace")
-        rows = sorted(d.glob("*.txt"), key=lambda p: p.stat().st_mtime)
+        rows = sorted(d.glob("*.txt"), key=lambda p: (p.stat().st_mtime, p.name))
         while len(rows) > _SPOOL_KEEP:
             rows.pop(0).unlink(missing_ok=True)
         rel = _rel(path, (ctx or {}).get("project"), (ctx or {}).get("session") or "")

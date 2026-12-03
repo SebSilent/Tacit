@@ -75,12 +75,36 @@ class SpooledShellOutput(Isolated):
     def test_the_spool_is_bounded_per_session(self):
         from backend import agent
 
-        ctx = _ctx("spool-b")
+        # 25 distinct writes: a same-second collision would leave fewer files
+        # than the loop ran and let the bound pass without pruning anything,
+        # so the count is asserted before the cap as well as after it.
+        paths = []
         for i in range(25):
-            big = "y" * (config.TOOL_OUTPUT_LIMIT + 500)
-            agent._clip(big, ctx={"session": "spool-b"}, label="t")
+            big = f"{i}-" + "y" * (config.TOOL_OUTPUT_LIMIT + 500)
+            note = agent._clip(big, ctx={"session": "spool-b"}, label="t")
+            self.assertIn("spooled to", note)
+            paths.append(note.split("spooled to ")[1].split(";")[0].strip().strip("'"))
+        self.assertEqual(len(set(paths)), 25, "one spool file per oversized result")
         d = agent._spool_dir({"session": "spool-b"})
-        self.assertLessEqual(len(list(d.glob("*.txt"))), 20)
+        self.assertEqual(len(list(d.glob("*.txt"))), 20, "the oldest five were dropped")
+        # The newest write is still retrievable; the oldest is gone.
+        root = Path(self.project).resolve()
+        newest = (root / paths[-1]).read_text(encoding="utf-8")
+        self.assertTrue(newest.startswith("24-"), newest[:10])
+        self.assertFalse((root / paths[0]).exists(),
+                         "the first spool should have been the oldest dropped")
+
+    def test_two_results_in_the_same_second_do_not_clobber(self):
+        from backend import agent
+        a = agent._clip("z" * (config.TOOL_OUTPUT_LIMIT + 10),
+                        ctx={"session": "spool-c"}, label="t")
+        b = agent._clip("q" * (config.TOOL_OUTPUT_LIMIT + 10),
+                        ctx={"session": "spool-c"}, label="t")
+        pa = a.split("spooled to ")[1].split(";")[0].strip().strip("'")
+        pb = b.split("spooled to ")[1].split(";")[0].strip().strip("'")
+        self.assertNotEqual(pa, pb)
+        self.assertIn("z", Path(self.project / pa).read_text(encoding="utf-8"))
+        self.assertIn("q", Path(self.project / pb).read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
