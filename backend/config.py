@@ -675,20 +675,6 @@ def deliver_guarantee() -> bool:
     return True if v is None else bool(v)
 
 
-def brain_wait_s() -> int:
-    """How long a Brain Surgeon review waits for an answer before sending as-is.
-
-    Long enough that reading and editing a transcript is not a race with a timer,
-    short enough that a panel closed in another window cannot leave a session busy
-    indefinitely. Five seconds is the floor: below that the wait is a timeout with
-    a nicer name.
-    """
-    raw = os.environ.get("TACIT_BRAIN_WAIT_S", "")
-    try:
-        return max(5, int(float(raw))) if raw else 900
-    except ValueError:
-        return 900
-
 
 SHELL_OVERLAP_MODES = ("block", "advise", "off")
 

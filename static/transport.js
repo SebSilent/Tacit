@@ -24,7 +24,7 @@
     'tool_start', 'tool_end', 'tool_progress', 'usage', 'state_delta',
     'rpc_response', 'error', 'notify', 'truncated', 'truncate_failed',
     'plan_approved', 'image_url', 'autonomy_cycle', 'delegation_activity',
-    'brain_review', 'brain_stored', 'brain_state'
+    'brain_written'
   ];
 
   // ---- what a client may send on the socket (chat.py's `kind` dispatch) ----

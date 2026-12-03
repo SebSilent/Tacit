@@ -1,35 +1,27 @@
 /*
- * Brain Surgeon: the wire transcript, visible and editable.
+ * Brain Surgeon: the session transcript, open like a file.
  *
- * Everything else in this interface shows the conversation as the person experienced
- * it - their message, the agent's reply, a tool card. That is the wrong view for the
- * question "why did it do that", because what the model answered was a different
- * document: the standing prompt, the project block, a per-step guidance block the
- * harness added for that step only, the memory listing, the raw tool results, and the
- * tool schemas beside it. This panel shows that document, one row per message, and lets
- * it be edited.
+ * There is no switch to turn this on. The transcript is what the next call is
+ * built from, so the panel is a view of the session and nothing else: it reads the
+ * record, and saving writes it. Nothing is captured, armed, logged or held - there
+ * is no second copy of the conversation for those words to apply to.
  *
- * Two rules shape how an edit is applied, and both exist so the panel cannot lie:
+ * Two ways to look at the same rows:
  *
- *   A row that came from the session record is written back to it. That is why an edit
- *   here is visible in the main window and is what the next turn is rebuilt from: the
- *   record is the source of truth, not this view.
+ * `plain` is one textarea holding the whole conversation. `[[user m-a]]` opens a
+ * message; the marker after the role is the row's identity, and it is what makes a
+ * re-typed line land on the message it came from. `[[system #standing]]` is a block
+ * the harness generates rather than a stored message, which is why editing it pins
+ * the text instead of adding a message to the session.
  *
- *   A row the harness injects is pinned, not stored. The standing prompt and the
- *   guidance blocks are regenerated every turn from settings, so an edit that only
- *   lived in one request would silently disappear next time. A pin replaces the
- *   generated text; deleting the row mutes that block for the session.
+ * `blocks` is the rows rendered, because a transcript is full of markdown, JSON and
+ * code. It is editable too - each block is its own field - since the point of the
+ * panel is to change the transcript, not to admire it.
  *
- * New rows are turn-scoped. Adding a message to what the model is about to see is a
- * legitimate thing to want; inventing a transcript row that no turn ever produced is
- * not, and a person who wants it in history can send it as an ordinary message.
- *
- * Language detection is per row rather than per panel, because the transcript genuinely
- * mixes them: markdown in the standing prompt, JSON in a tool's result, XML in a feed a
- * command printed, code in the file the agent is writing. A row is offered a preview that
- * renders what it holds and a textarea that edits it, and a JSON or XML row says plainly
- * whether it parses, since "the AI wrote broken JSON" is exactly the kind of thing this
- * panel exists to catch.
+ * While a turn runs, its rows stream onto the end of the list as they arrive. That
+ * is not the harness showing off: the user row is in the record the moment the turn
+ * starts and the assistant row lands when the step ends, so the panel is showing the
+ * session and the turn is showing the same session, in that order, in real time.
  */
 (function () {
   'use strict';
@@ -40,24 +32,25 @@
     .replace(/"/g, '&quot;');
 
   const KIND_LABEL = {
-    standing: 'standing prompt', instructions: 'project instructions',
-    guidance: 'harness guidance', narration: 'harness narration',
-    tasks: 'task list', late: 'wall clock', stored: 'session record',
-    injected: 'generated', new: 'added here',
+    standing: 'standing', instructions: 'project', guidance: 'guidance',
+    narration: 'narration', tasks: 'tasks', late: 'clock', stored: 'record',
+    injected: 'generated', new: 'new', live: 'in flight',
   };
-  const PINNABLE = { standing: 1, instructions: 1, guidance: 1, narration: 1, tasks: 1, late: 1 };
+  const MARK = /^\[\[([a-z]+)(?:\s+([A-Za-z0-9:_#\u2011-]+))?\]\]\s*$/;
 
-  let snapshot = null;      // the review awaiting an answer
-  let viewing = null;       // the live transcript, when nothing is held
-  let held = false;
-  let mode = 'off';
+  let shown = null;       // the transcript as the session holds it
+  let live = [];          // the turn's rows, streamed, not in the record yet
+  let running = false;
   let open = false;
-  let editing = {};         // row index -> edited text
-  let removed = {};         // row index -> true
-  let pendingReply = false;
+  let plain = true;       // the default surface is the one you type into
+  let text = '';          // the plain buffer
+  let edits = {};         // block-mode edits by row key: {"m-a": "new text"}
+  let dirty = false;
+  let fetching = false;
+  let queued = false;
+  let raf = 0;
 
   const toast = (t, e) => window.Tacit && window.Tacit.toast && window.Tacit.toast(t, e);
-  const send = (obj) => window.Tacit && window.Tacit.sendMessage && window.Tacit.sendMessage(obj);
   const sid = () => (window.Tacit && window.Tacit.getSid ? window.Tacit.getSid() : '');
 
   async function api(path, opts) {
@@ -65,302 +58,275 @@
       const r = await fetch(path, Object.assign(
         { headers: { 'Content-Type': 'application/json' } }, opts || {}));
       return await r.json();
-    } catch (e) { return { ok: false, error: 'could not reach Tacit' }; }
+    } catch (e) { return { ok: false, error: 'unreachable' }; }
   }
 
   function tok(n) {
     n = Math.max(0, Math.round(n || 0));
-    if (n < 1000) return String(n);
-    if (n < 1e6) return (n / 1000).toFixed(1).replace('.0', '') + 'k';
-    return (n / 1e6).toFixed(1).replace('.0', '') + 'm';
+    return n < 1000 ? String(n) : (n / 1000).toFixed(1).replace('.0', '') + 'k';
   }
 
-  // ── what a row actually holds ───────────────────────────────────────────
-  function detect(text, role, kind) {
-    const s = String(text == null ? '' : text).trim();
-    if (!s) return 'empty';
-    if (/^<<[A-Za-z_]/.test(s) || /<\/[A-Za-z][\w:.-]*>/.test(s) && /<[A-Za-z][\w:.-]*[ >]/.test(s)) {
-      if (/^\s*<\?xml|^\s*<[A-Za-z][\w:.-]*[\s>]/.test(s)) return 'xml';
-    }
-    if (kind === 'stored' && role === 'tool') {
-      // A tool result is whatever the command printed, so the content decides.
-      return detectContent(s);
-    }
-    return detectContent(s);
+  // ── the document ────────────────────────────────────────────────────────
+  function marker(r) {
+    return r.key ? `[[${r.role} ${r.key}]]` : `[[${r.role}]]`;
   }
 
-  function detectContent(s) {
-    const head = s.slice(0, 1);
-    if (head === '{' || head === '[') {
-      try { JSON.parse(s); return 'json'; } catch (e) { return looksJsonish(s) ? 'json-broken' : 'markdown'; }
-    }
-    if (head === '<' && /<\/[\w:.-]+>/.test(s)) return 'xml';
-    if (/^```\s*[a-z0-9+#-]*\s*$/im.test(s) || /^#{1,6}\s/m.test(s)
-        || /^\s*[-*]\s+/m.test(s) || /^\s*\|.*\|\s*$/m.test(s)) return 'markdown';
-    if (/^(import |from \S+ import|def |class |fn |func |pub |let |const |var |use |#include|@\w)/m.test(s)
-        || /^\s*[{;]\s*$/m.test(s)) return 'code';
-    return 'markdown';
+  function toText(rows) {
+    return (rows || []).map((r) => {
+      const calls = (r.tool_calls || []).map((c) => `\n  -> ${c.name}(${c.arguments})`).join('');
+      const tool = r.tool_call_id ? `\n  <- ${r.tool_call_id}` : '';
+      return `${marker(r)} ${KIND_LABEL[r.kind] || r.kind}\n${r.content || ''}${tool}${calls}`;
+    }).join('\n\n');
   }
 
-  function looksJsonish(s) {
-    return /["{}\[\]:,]/.test(s) && (s.startsWith('{') || s.startsWith('['));
-  }
-
-  // A broken JSON row is shown as what it is, with the parse error: the point of
-  // the panel is to see the truth about the stream, not to hide a failure behind
-  // a pretty printer that refuses to run.
-  function format(text, lang) {
-    if (lang === 'json') {
-      try { return JSON.stringify(JSON.parse(text), null, 2); } catch (e) { return text; }
-    }
-    if (lang === 'xml') {
-      return text.replace(/> *\n? *</g, '>\n<').split('\n').map((l, i) => {
-        const depth = (l.match(/^ */)[0] || '').length ? 0 : 0;
-        return l.trim();
-      }).filter((l) => l).join('\n');
-    }
-    return text;
-  }
-
-  function validate(text, lang) {
-    if (lang === 'json') {
-      const s = String(text || '').trim();
-      if (!s) return '';
-      try { JSON.parse(s); return 'valid JSON'; } catch (e) { return 'JSON: ' + String(e.message || e).slice(0, 90); }
-    }
-    if (lang === 'xml') {
-      const opens = (String(text || '').match(/<([A-Za-z][\w:.-]*)(\s[^>]*)?>/g) || []).length;
-      const closes = (String(text || '').match(/<\/[A-Za-z][\w:.-]*>/g) || []).length;
-      const self = (String(text || '').match(/\/>/g) || []).length;
-      return (opens - self === closes) ? 'balanced tags' : `unbalanced: ${opens - self} open vs ${closes} close`;
-    }
-    return '';
-  }
-
-  // ── rendering ───────────────────────────────────────────────────────────
-  function rowHtml(row, i) {
-    const edited = Object.prototype.hasOwnProperty.call(editing, i);
-    const text = edited ? editing[i] : row.content;
-    const gone = !!removed[i];
-    const kind = row.kind || 'stored';
-    const lang = detect(text, row.role, kind);
-    const note = validate(text, lang);
-    const dirty = edited && text !== row.content;
-    const chips = [];
-    chips.push(`<span class="br-role br-${esc(row.role)}">${esc(row.role)}</span>`);
-    chips.push(`<span class="br-kind${PINNABLE[kind] ? ' br-pinnable' : ''}" ` +
-      `      title="${kind === 'stored' ? 'this row is in the session record; an edit writes back to it'
-        : (kind === 'injected' || kind === 'new') ? 'built for this step only'
-        : 'generated by the harness from your settings; editing it pins your text, so the '
-          + 'next turn uses it instead of regenerating it'}">` +
-      `${esc(KIND_LABEL[kind] || kind)}</span>`);
-    if (row.src) chips.push(`<span class="br-kind" title="record row ${esc(row.src)}: an edit writes back to it">${esc(String(row.src).slice(0, 6))}</span>`);
-    chips.push(`<span class="br-tok">${tok(row.tokens)} tk</span>`);
-    if (lang !== 'markdown' && lang !== 'empty') chips.push(`<span class="br-lang">${esc(lang)}</span>`);
-    if (dirty) chips.push('<span class="br-dirty">edited</span>');
-
-    let body = '';
-    if (!gone) {
-      if (editing[i + ':view'] === 'code' || lang === 'json-broken') {
-        body = `<textarea class="br-edit" rows="${Math.min(18, Math.max(3, text.split('\n').length + 1))}"
- data-i="${i}" spellcheck="false">${esc(text)}</textarea>`;
-      } else if (editing[i + ':view'] === 'edit') {
-        body = `<textarea class="br-edit" rows="${Math.min(18, Math.max(3, text.split('\n').length + 1))}"
- data-i="${i}" spellcheck="false">${esc(text)}</textarea>`;
-      } else {
-        body = renderBody(text, lang, row);
+  // Strict on purpose. An unplaced marker means the text no longer describes this
+  // transcript, and half-applying that would rewrite rows nobody touched.
+  function fromText(body) {
+    const out = [];
+    let cur = null;
+    for (const line of String(body || '').split('\n')) {
+      const m = line.match(MARK);
+      if (m) { cur = { role: m[1], key: m[2] || null, content: '' }; out.push(cur); continue; }
+      if (!cur) {
+        if (line.trim()) return { error: 'text before the first [[role]] marker' };
+        continue;
       }
-      if (note) body += `<div class="br-check${note.startsWith('JSON:') || note.startsWith('unbalanced') ? ' br-bad' : ''}">${esc(note)}</div>`;
+      cur.content += (cur.content ? '\n' : '') + line;
     }
+    if (!out.length) return { error: 'no [[role]] markers found' };
+    return { rows: out.map((r) => ({
+      role: r.role, key: r.key, content: r.content.replace(/\n+$/, ''),
+    })) };
+  }
 
-    const tools = (row.tool_calls || []).length
-      ? `<div class="br-calls">${row.tool_calls.map((c) =>
-          `<span class="br-call" title="${esc(c.arguments)}">${esc(c.name || c.id)}()</span>`).join('')}</div>` : '';
+  // ── the rendered rows ───────────────────────────────────────────────────
+  function detect(s) {
+    const t = String(s || '').trim();
+    if (!t) return 'empty';
+    if ((t[0] === '{' || t[0] === '[')) { try { JSON.parse(t); return 'json'; } catch (e) { return 'code'; } }
+    if (t[0] === '<' && /<\/[\w:.-]+>/.test(t)) return 'xml';
+    return 'md';
+  }
 
-    return `<div class="br-row${gone ? ' br-gone' : ''}" data-i="${i}">
-      <div class="br-bar">${chips.join('')}
-        <span class="br-sp"></span>
-        <button class="ho-btn tiny" data-br="edit" data-i="${i}">${editing[i + ':view'] === 'edit' ? 'preview' : 'edit'}</button>
-        <button class="ho-btn tiny" data-br="del" data-i="${i}">${gone ? 'restore' : 'drop'}</button>
-      </div>
-      ${tools}
-      ${body}
+  function rowValue(r, i) {
+    const key = r.key || ('#' + i);
+    if (Object.prototype.hasOwnProperty.call(edits, key)) return edits[key];
+    return r.content || '';
+  }
+
+  function block(r, i, editable) {
+    const key = r.key || ('#' + i);
+    const val = rowValue(r, i);
+    const lang = detect(val);
+    const chips = [`<span class="br-role br-${esc(r.role)}">${esc(r.role)}</span>`,
+      `<span class="br-kind${r.key && r.key[0] === '#' ? ' br-pinnable' : ''}">${esc(KIND_LABEL[r.kind] || r.kind)}</span>`,
+      `<span class="br-tok">${tok(val.length / 4)} tk</span>`];
+    let body;
+    if (lang === 'json' || lang === 'xml' || lang === 'code') {
+      body = `<pre class="br-code br-${lang}">${esc(val)}</pre>`;
+    } else {
+      const md = window.TacitMarkdown && window.TacitMarkdown.md;
+      body = `<div class="br-md">${md ? md(val) : esc(val)}</div>`;
+    }
+    const calls = (r.tool_calls || []).length
+      ? `<div class="br-calls">${r.tool_calls.map((c) =>
+        `<span class="br-call">${esc(c.name)}()</span>`).join('')}</div>` : '';
+    if (!editable) {
+      // A row that is still arriving has no record row to write to yet: it lands
+      // when the step ends. Showing a field for it would promise a save that the
+      // session would then receive twice.
+      return `<div class="br-row br-live-row" data-key="${esc(key)}">
+        <div class="br-bar">${chips.join('')}</div>${calls}${body}</div>`;
+    }
+    // The rendering is the point of blocks mode, so it is what you see; the field is
+    // one click away rather than a second pane duplicating the same text.
+    return `<div class="br-row" data-key="${esc(key)}">
+      <div class="br-bar">${chips.join('')}</div>${calls}
+      <div class="br-view" data-edit="${esc(key)}">${body}</div>
+      <textarea class="br-edit" rows="4" spellcheck="false" data-k="${esc(key)}">${esc(val)}</textarea>
     </div>`;
   }
 
-  function renderBody(text, lang, row) {
-    if (!String(text || '').trim()) return '<div class="br-empty">(empty row &mdash; the model sees an empty string here)</div>';
-    if (lang === 'json' || lang === 'json-broken' || lang === 'xml' || lang === 'code') {
-      return `<pre class="br-code br-${esc(lang)}">${esc(format(text, lang))}</pre>`;
-    }
-    const md = window.TacitMarkdown && window.TacitMarkdown.md;
-    return `<div class="br-md">${md ? md(text) : esc(text)}</div>`;
+  function tail() {
+    return live.map((r, i) => block(Object.assign({ kind: 'live', key: null }, r), i, false)).join('');
+  }
+
+  function rows() {
+    return ((shown || {}).rows || []).map((r, i) => Object.assign({ i: i }, r));
   }
 
   function render() {
     const list = $('#brainList');
     if (!list) return;
-    const show = snapshot || viewing;
-    $('#brainSub').textContent = mode === 'hold' ? (held ? 'held' : 'holding each call') : 'off';
-    const sub = $('#brainMode');
-    if (sub) sub.textContent = mode;
-
-    if (!show || !show.rows) {
-      list.innerHTML = '';
-      $('#brainCount').textContent = '';
-        return;
+    const all = rows();
+    $('#brainSub').textContent = running ? 'live' : 'idle';
+    $('#brainCount').textContent = (all.length || live.length)
+      ? `${all.length + live.length} \u00b7 ${tok((shown || {}).messages_tokens || 0)} tk`
+      : '';
+    const note = $('#brainNote');
+    if (note) note.textContent = dirty ? 'unsaved' : (running ? 'streaming' : '');
+    const vb = $('#brainView'); if (vb) vb.textContent = plain ? 'blocks' : 'plain';
+    if (!all.length && !live.length) { list.innerHTML = ''; return; }
+    if (plain) {
+      const doc = dirty ? text : toText(all);
+      // The in-flight rows sit under the document, not in it: they have no record row
+      // until the step ends, and a textarea cannot tell you which half you may change.
+      list.innerHTML = `<textarea class="br-doc" spellcheck="false" placeholder="[[user]]">${esc(doc)}</textarea>`
+        + (live.length ? `<div class="br-tail">${tail()}</div>` : '');
+      const ta = list.querySelector('.br-doc');
+      ta.addEventListener('input', () => { text = ta.value; dirty = true; if (note) note.textContent = 'unsaved'; });
+    } else {
+      list.innerHTML = all.map((r, i) => block(r, i, true)).join('')
+        + (live.length ? `<div class="br-tail">${tail()}</div>` : '');
+      list.querySelectorAll('.br-view').forEach((v) => {
+        v.addEventListener('click', () => {
+          const row = v.closest('.br-row');
+          row.classList.add('editing');
+          const ta = row.querySelector('.br-edit');
+          if (!ta) return;
+          ta.focus();
+          ta.setSelectionRange(ta.value.length, ta.value.length);
+        });
+      });
+      list.querySelectorAll('.br-edit').forEach((ta) => {
+        ta.addEventListener('input', () => {
+          edits[ta.dataset.k] = ta.value;
+          dirty = true;
+          if (note) note.textContent = 'unsaved';
+        });
+      });
     }
-
-    list.innerHTML = show.rows.map((r, i) => rowHtml(r, i)).join('') + toolsBlock(show);
-    const total = (show.messages_tokens || 0) + (show.tools_tokens || 0);
-    $('#brainCount').textContent = `${show.count} rows · ${tok(total)} tk`
-      + (show.budget ? ` of ${tok(show.budget)} budget` : '');
-    $('#brainNote').textContent = snapshot ? 'held before send' : '';
     const foot = document.querySelector('.brain-foot');
-    if (foot) foot.classList.toggle('br-live', !!snapshot);
   }
 
-  function toolsBlock(show) {
-    const tools = show.tools || [];
-    if (!tools.length) return '';
-    return `<div class="br-tools"><div class="br-tools-h">Tool schemas in this call · ${tools.length} · ${tok(show.tools_tokens)} tk</div>
-      <div class="br-tools-list">${tools.map((t) =>
-        `<span class="br-call" title="${tok(t.tokens)} tokens">${esc(t.name)}</span>`).join('')}</div></div>`;
-  }
-
-  // ── the one delegated handler on this panel's surface ───────────────────
-  function wire() {
-    const panel = $('#brainPanel');
-    if (!panel || panel.dataset.wired) return;
-    panel.dataset.wired = '1';
-    panel.addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-br]');
-      if (!btn) return;
-      const i = Number(btn.dataset.i);
-      if (btn.dataset.br === 'edit') {
-        const key = i + ':view';
-        editing[key] = editing[key] === 'edit' ? undefined : 'edit';
-        render();
-      } else if (btn.dataset.br === 'del') {
-        removed[i] = !removed[i];
-        render();
-      }
-    });
-    panel.addEventListener('input', (e) => {
-      const ta = e.target.closest('.br-edit');
-      if (!ta) return;
-      editing[Number(ta.dataset.i)] = ta.value;
+  // ── server ──────────────────────────────────────────────────────────────
+  async function refresh(keep) {
+    const id = sid();
+    if (!id) return;
+    if (fetching) { queued = true; return; }
+    fetching = true;
+    try {
+      const r = await api('/api/brain/' + encodeURIComponent(id));
+      if (!r || !r.ok) return;
+      shown = r.view || null;
+      running = !!r.running;
+      if (!keep || !dirty) { text = toText(rows()); dirty = false; edits = {}; }
       render();
-      const again = document.querySelector(`.br-edit[data-i="${ta.dataset.i}"]`);
-      if (again) { again.focus(); const n = again.value.length; again.setSelectionRange(n, n); }
-    });
-    $('#brainToggle').addEventListener('click', () => toggle());
-    $('#brainClose').addEventListener('click', () => setOpen(false));
-    $('#brainMode').addEventListener('click', cycleMode);
-    $('#brainSend').addEventListener('click', () => answer(true));
-    $('#brainPass').addEventListener('click', () => answer(false));
+    } finally {
+      fetching = false;
+      if (queued) { queued = false; refresh(true); }
+    }
   }
 
-  function toggle() { setOpen(!open); }
+  // The turn streams into the panel through app.js, which is the only thing
+  // holding the deltas. Throttled to a frame: a fast model streams hundreds of
+  // chunks, and re-laying out a document per chunk would make the panel the reason
+  // the browser feels slow.
+  function tick() {
+    if (!open) return;
+    // The first streamed event of a turn means the record grew as well: the message
+    // just sent is a row by then. So the start of a turn is a reload, and everything
+    // after it is only the tail moving.
+    if (!running) refresh(true);
+    const got = (window.Tacit && window.Tacit.liveRows) ? window.Tacit.liveRows() : [];
+    if (JSON.stringify(got) === JSON.stringify(live)) return;
+    live = got;
+    if (raf) return;
+    raf = requestAnimationFrame(() => { raf = 0; render(); });
+  }
+
+  function collect() {
+    if (plain) return fromText(text);
+    const out = [];
+    ((shown || {}).rows || []).forEach((r, i) => {
+      const key = r.key || ('#' + i);
+      const content = Object.prototype.hasOwnProperty.call(edits, key) ? edits[key] : r.content;
+      out.push({ role: r.role, key: r.key || null, content: content || '' });
+    });
+    return { rows: out };
+  }
+
+  async function save() {
+    const parsed = collect();
+    if (parsed.error) { toast('Not saved: ' + parsed.error, true); return; }
+    const id = sid();
+    if (!id) return;
+    const r = await api('/api/brain/' + encodeURIComponent(id), {
+      method: 'PUT',
+      body: JSON.stringify({ messages: parsed.rows, stamp: (shown || {}).stamp }),
+    });
+    if (!r.ok) { toast(r.error || 'not saved', true); if (r.stamp) refresh(false); return; }
+    const bits = [];
+    if (r.writes) bits.push(`${r.writes} changed`);
+    if (r.pins && r.pins.length) bits.push('pinned ' + r.pins.join(','));
+    if (r.muted && r.muted.length) bits.push('muted ' + r.muted.join(','));
+    if (!bits.length) bits.push('no change');
+    if (r.live) bits.push('in flight');
+    toast('Session: ' + bits.join(' · '));
+    edits = {};
+    dirty = false;
+    refresh(false);
+    // app.js follows the same write on the session bus, so this window redraws the
+    // way every other window does: no local patch, no private path.
+  }
+
+  // Switching how it reads must not lose what was typed. Both surfaces hold the same
+  // rows, so the edits travel with them: text into the per-row map, the map back
+  // into the text.
+  function toggleView() {
+    if (plain) {
+      const parsed = fromText(text);
+      edits = {};
+      if (!parsed.error) {
+        parsed.rows.forEach((r) => { if (r.key) edits[r.key] = r.content; });
+      }
+    } else {
+      const base = rows().map((r, i) => {
+        const key = r.key || ('#' + i);
+        return Object.assign({}, r, {
+          content: Object.prototype.hasOwnProperty.call(edits, key) ? edits[key] : r.content,
+        });
+      });
+      text = toText(base);
+      edits = {};
+    }
+    plain = !plain;
+    render();
+  }
+
+  async function clearEdits() {
+    edits = {};
+    dirty = false;
+    await refresh(false);
+    toast('reloaded');
+  }
 
   function setOpen(on) {
     open = !!on;
     const panel = $('#brainPanel');
     if (panel) panel.classList.toggle('open', open);
-    if (open) refresh(); else render();
+    if (open) refresh(false);
   }
 
-  async function cycleMode() {
-    const next = mode === 'off' ? 'review' : mode === 'review' ? 'log' : 'off';
-    const r = await api('/api/brain/' + encodeURIComponent(sid() || ''),
-      { method: 'POST', body: JSON.stringify({ mode: next }) });
-    if (!r.ok) { toast(r.error || 'could not set the mode', true); return; }
-    mode = r.mode;
-    if (mode === 'off') { snapshot = null; }
-    toast('Brain Surgeon: ' + mode);
-    render();
+  function wire() {
+    const panel = $('#brainPanel');
+    if (!panel || panel.dataset.wired) return;
+    panel.dataset.wired = '1';
+    $('#brainToggle').addEventListener('click', () => setOpen(!open));
+    $('#brainClose').addEventListener('click', () => setOpen(false));
+    $('#brainView').addEventListener('click', toggleView);
+    $('#brainSave').addEventListener('click', save);
+    $('#brainRevert').addEventListener('click', clearEdits);
   }
 
-  async function refresh() {
-    if (!sid()) return;
-    const r = await api('/api/brain/' + encodeURIComponent(sid()));
-    if (!r || !r.ok) return;
-    mode = r.mode || 'off';
-    held = !!r.held;
-    // A held call wins: that is the list the turn is stopped on. Otherwise the
-    // panel shows the transcript the next call will be built from.
-    if (!snapshot) { viewing = r.view || null; }
-    render();
-  }
-
-  function editedList() {
-    const show = snapshot || viewing;
-    const rows = ((show && show.rows) || []).filter((r) => !removed[r.i]);
-    return rows.map((r) => {
-      const text = Object.prototype.hasOwnProperty.call(editing, r.i) ? editing[r.i] : r.content;
-      const out = { i: r.i, role: r.role, content: text };
-      if (r.tool_call_id) out.tool_call_id = r.tool_call_id;
-      return out;
-    });
-  }
-
-  function answer(applyEdits) {
-    if (!snapshot) { toast('Nothing is waiting on a review right now', true); return; }
-    if (pendingReply) return;
-    const payload = { type: 'brain', call: snapshot.call };
-    if (applyEdits) payload.messages = editedList();
-    pendingReply = true;
-    send(payload);
-    // The turn resumes as soon as the worker reads the line; the panel clears its
-    // waiting state on the acknowledgement, so a lost socket shows up as the note
-    // staying put rather than as a silent no-op.
-    setTimeout(() => { pendingReply = false; }, 4000);
-    if (!applyEdits) editing = {}; removed = {};
-  }
-
-  function handle(m) {
-    wire();
-    if (m.type === 'brain_review') {
-      snapshot = m.snapshot || null;
-      held = true;
-      viewing = snapshot;
-      editing = {}; removed = {};
-      pendingReply = false;
-      setOpen(true);
-      render();
-      return;
-    }
-    if (m.type === 'brain_stored') {
-      snapshot = null; held = false;
-      pendingReply = false;
-      editing = {}; removed = {};
-      const bits = [];
-      if (m.writes) bits.push(m.writes + ' record row' + (m.writes === 1 ? '' : 's'));
-      if (m.pins && m.pins.length) bits.push('pinned ' + m.pins.join(', '));
-      if (m.muted && m.muted.length) bits.push('muted ' + m.muted.join(', '));
-      if (bits.length) toast('brain: ' + bits.join(' · '));
-      // The main window follows the record, because the record is the source.
-      if (window.Tacit && window.Tacit.reloadTranscript) window.Tacit.reloadTranscript(m.messages);
-      render();
-      return;
-    }
-    if (m.type === 'brain_state') {
-      pendingReply = false;
-      if (!m.ok) { toast(m.error || 'the edit did not reach a turn', true); return; }
-      if (m.mode) { mode = m.mode; render(); }
-    }
-  }
-
+  function boot() { wire(); refresh(false); }
   function sessionChanged() {
-    snapshot = null; viewing = null; editing = {}; removed = {};
-    refresh();
+    shown = null; live = []; edits = {}; dirty = false; text = '';
+    if (open) refresh(false);
   }
+  function turnEnded() { live = []; if (open) refresh(true); }
 
-  function boot() {
-    wire();
-  }
-
-  window.TacitBrain = { handle, sessionChanged, open: setOpen, boot };
+  window.TacitBrain = { boot, tick, turnEnded, sessionChanged, open: setOpen, refresh };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
 })();

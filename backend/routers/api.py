@@ -84,12 +84,18 @@ async def brain_get(sid: str):
     return session_runtime.brain_view(sid)
 
 
-@router.post("/api/brain/{sid}")
-async def brain_set(sid: str, request: Request):
-    """Arm, disarm or switch the mode. off costs nothing: no snapshot is built."""
+@router.put("/api/brain/{sid}")
+async def brain_write(sid: str, request: Request):
+    """Write the transcript itself. The record is updated, then the session re-reads it.
+
+    Same path whether or not a turn is running: the edit lands in the source, and a
+    held call is handed what the source now says. A refused edit changes nothing and
+    says why.
+    """
     body = await request.json()
-    res = session_runtime.brain_set_mode(sid, body.get("mode"))
-    return res if res.get("ok") else _fail(res.get("error") or "could not set the mode")
+    res = session_runtime.write_transcript(sid, body.get("messages"),
+                                           stamp=body.get("stamp"))
+    return res if res.get("ok") else _fail(res.get("error") or "could not write the transcript")
 
 
 @router.get("/api/providers")

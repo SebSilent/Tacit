@@ -66,7 +66,7 @@ something else, at that model's cost, quality and context window, and the transc
 about it. That substitution is gone. Now a session whose model is missing runs on the model you
 chose here, and with no choice it stops and names what it could not find
 (`backend/ai/engine.py:13-23`). The value is saved as `fallbackModel` in `prefs.json`
-(`backend/routers/api.py:955-969`) and read by `backend/config.py:463-476`, where
+(`backend/routers/api.py:961-975`) and read by `backend/config.py:463-476`, where
 `TACIT_FALLBACK_MODEL` outranks it. A ref that is stored but no longer in the registry is still shown,
 labelled `not in the registry`, because a picker that reports only what would resolve keeps the broken
 value invisible (`static/platform.js:248-254`). The compaction summariser is not nominatable and has

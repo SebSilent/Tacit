@@ -12,7 +12,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 
 <title>Tacit</title>
-<link rel="stylesheet" href="/static/style.css?v=40">
+<link rel="stylesheet" href="/static/style.css?v=43">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='%237c6cf0' d='M8 4 2 12l6 8 1.6-1.2L4.8 12l4.8-6.8zm8 0-1.6 1.2 4.8 6.8-4.8 6.8L16 20l6-8z'/></svg>">
 </head>
 <body>
@@ -180,15 +180,14 @@
     <div class="as-messages" id="dgMessages"></div>
   </aside>
 
-  <!-- ── Brain Surgeon: the exact wire transcript a model call is about to
-       receive, editable. The standing prompt, every block the harness injects,
-       the tool results, the tools themselves - and an edit that goes back into
-       the record instead of vanishing at the next step. ── -->
+  <!-- ── Brain Surgeon: the session transcript, open. No switch, because this is
+       the list the next call is built from: reading it is the view, saving it is
+       the write, and a turn in flight streams onto the end of it. ── -->
   <aside class="as-panel brain-panel" id="brainPanel">
     <header class="as-head">
       <span class="as-title">Brain Surgeon</span>
-      <span class="as-sub" id="brainSub">off</span>
-      <button class="ho-btn small" id="brainMode" title="hold each call before it is sent, so it can be edited">hold</button>
+      <span class="as-sub" id="brainSub">idle</span>
+      <button class="ho-btn small" id="brainView" title="plain text, or the rows rendered">plain</button>
       <button class="icon-btn ho-close" id="brainClose" title="Close">
         <svg viewBox="0 0 24 24" width="15" height="15"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
       </button>
@@ -197,8 +196,8 @@
     <div class="as-messages" id="brainList"></div>
     <footer class="brain-foot">
       <span class="as-sub" id="brainCount"></span>
-      <button class="ho-btn small primary" id="brainSend" title="Send the edited transcript to the model">send edits</button>
-      <button class="ho-btn small" id="brainPass" title="Send exactly what the harness composed">send unchanged</button>
+      <button class="ho-btn small primary" id="brainSave" title="Write the transcript to the session">save</button>
+      <button class="ho-btn small" id="brainRevert" title="Reload what the session holds">revert</button>
     </footer>
   </aside>
 
@@ -430,6 +429,6 @@
 <script src="/static/assistant.js?v=11"></script>
 <script src="/static/delegation.js?v=2"></script>
 <script src="/static/mcp.js?v=2"></script>
-<script src="/static/brain.js?v=2"></script>
+<script src="/static/brain.js?v=5"></script>
 </body>
 </html>

@@ -2837,31 +2837,6 @@ def transcript_messages(rows: list[dict], reasoning: bool = False,
     return out
 
 
-def _brain_wait(brain: list, stop, deadline=None) -> dict | None:
-    """Block until the interface answers the held call, cancels, or times out.
-
-    A person driving this is why the hold exists, and it is generous by default
-    (`TACIT_BRAIN_WAIT_S`, 900s). It is not unbounded, because a panel that closed
-    mid-hold must not leave the session busy forever: the turn is a unit
-    of work a person has to be able to end, and a panel that went away is not a
-    reason to hold a session open for an hour. On the timeout the list is sent
-    exactly as the harness composed it, and the notify says that happened.
-    None means the turn is over and nothing should be sent.
-    """
-    limit = time.time() + max(5, config.brain_wait_s())
-    while time.time() < limit:
-        if stop is not None and stop.is_set():
-            return None
-        if deadline is not None and time.time() > deadline:
-            return None
-        for n, msg in enumerate(list(brain)):
-            if isinstance(msg, dict) and msg.get("kind") == "brain":
-                del brain[n]
-                return msg
-        time.sleep(0.05)
-    return {"timed_out": True}
-
-
 def _live_task_block(session: str) -> str:
     """The session's task list as it stands on this step, or '' when there is none.
 
@@ -2888,8 +2863,7 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
              stop=None, steer=None, reasoning=None, trace: list | None = None,
              session: str = "", has_instructions: bool = False, deadline: float | None = None,
              work=None, policy: str | None = None,
-             brain: list | None = None, brain_state: dict | None = None,
-             brain_src: dict | None = None):
+                   brain: list | None = None, brain_state: dict | None = None):
     """`work` is the caller's WorkBudget (backend/budget.py): a nested run
     derives its slice from it, shares its deadline, cancellation and token
     pool, and everything it spends is charged to the caller. A turn driven
@@ -2901,24 +2875,17 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
     decides here; autonomous and benchmark force it on, interactive follows
     the person's switch.
 
-    `brain` is Brain Surgeon's inbox (backend/brain.py) - the same list shape
-    `steer` uses, filled by the worker's control stream - and `brain_state`
-    carries the turn's pins and mutes across steps. `brain_src` maps each
-    incoming message object to the record row behind it (by `id()`, because the
-    transcript is windowed and positions move), so an edit names a row instead of
-    counting places, and the loop continues from the edited list itself rather
-    than from a copy of it. When the mode is "hold" the loop stops before each
-    model call and hands over that list; otherwise nothing is held and nothing
-    is kept alongside it."""
+    `brain` is where a transcript edit lands (backend/brain.py) - the same list
+    shape `steer` uses, filled by the worker's control stream - and `brain_state`
+    carries the turn's pins and mutes across steps. There is no mode and no gate:
+    an edit that arrived since the last step is applied before this step's call is
+    composed, so the call is built from the transcript as the session holds it.
+    Identity is the parent's business; the loop only receives a list."""
 
     mode = policy_mod.active(policy)
     brain_state = brain_state if brain_state is not None else {}
-    # `brain_state` is keyed "mode" (it is turn state, not a record); reading it
-    # through mode_of would silently answer "off" and the hold would never fire.
-    brain_mode = brain_mod.normalize(brain_state.get("mode"))
     if brain is None:
         brain = []
-    brain_calls = [0]
     # Each block the loop injects for this step is recorded by object identity,
     # because that is the only thing that distinguishes it from a transcript row
     # once the lists have been concatenated.
@@ -3495,46 +3462,29 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
             # window follows); an edit of a generated block pins it, so the next
             # step injects the person's text instead of regenerating it, and a
             # deleted block stays deleted for the turn.
-            if not nested and depth == 0 and brain_mode == "hold":
-                # The list is not copied out of the loop for a log: this is the
-                # list, handed over so it can be read and changed, and what comes
-                # back becomes the turn's list.
-                brain_calls[0] += 1
-                kinds, smap = brain_mod.labels(ctx_msgs, brain_src or {}, block_kinds)
-                shown = brain_mod.view(
-                    wire=ctx_msgs, kinds=kinds, src=smap, tools=tools,
-                    ref=ref, step=i, call=brain_calls[0], budget=budget)
-                yield {"type": "brain_review", "snapshot": shown}
-                answered = _brain_wait(brain, stop, deadline)
-                if answered is None or answered.get("cancelled"):
-                    cancelled = True
+            # Brain Surgeon (backend/brain.py): the transcript is the session, so
+            # this loop does not stop to ask whether it may be edited - an edit that
+            # arrived since the last step is simply taken here, before this call is
+            # composed. The parent wrote the record first and handed the result down,
+            # so what is applied is what is on disk, and the next call and the session
+            # cannot disagree. Nothing is captured, armed or logged: there is no
+            # second copy of this list for the panel to be looking at.
+            if not nested and depth == 0 and brain:
+                for n, msg in enumerate(list(brain)):
+                    if not (isinstance(msg, dict) and msg.get("kind") == "brain"):
+                        continue
+                    del brain[n]
+                    if msg.get("pins") or msg.get("muted"):
+                        brain_state.setdefault("pins", {}).update(msg.get("pins") or {})
+                        brain_state.setdefault("muted", set()).update(
+                            set(msg.get("muted") or ()))
+                    live = msg.get("live")
+                    if isinstance(live, list) and live:
+                        # The list the record now holds becomes the turn's list.
+                        messages[:] = live
+                        ctx_msgs = live
                     break
-                if answered.get("timed_out"):
-                    yield {"type": "notify", "level": "warn",
-                           "message": f"no answer in {int(config.brain_wait_s())}s: "
-                                      "sending the transcript unchanged"}
-                    continue
-                if answered.get("mode"):
-                    brain_mode = brain_mod.normalize(answered["mode"])
-                    brain_state["mode"] = brain_mode
-                edited = answered.get("messages")
-                if isinstance(edited, list) and edited:
-                    res = brain_mod.patch(snapshot=shown, edited=edited,
-                                          record=brain_state.get("record"))
-                    for err in res["errors"]:
-                        yield {"type": "notify", "level": "warn",
-                               "message": "brain: " + err}
-                    if res["writes"] or res["pins"] or res["muted"]:
-                        yield {"type": "brain_store", "writes": res["writes"],
-                               "pins": res["pins"], "muted": res["muted"]}
-                    brain_state.setdefault("pins", {}).update(res["pins"])
-                    brain_state.setdefault("muted", set()).update(res["muted"])
-                    # The edited list becomes the turn's list: the next step
-                    # continues from what the person left there rather than
-                    # from a reconstruction of it, which is the whole point.
-                    messages[:] = res["live"]
-                    ctx_msgs = res["live"]
-                    brain_src = {}
+
             stream = engine.stream_chat(ctx_msgs,
                                         ref=ref, tools=tools, temperature=temperature,
                                         max_tokens=prof_tokens, reasoning_effort=reasoning)

@@ -1,26 +1,27 @@
-"""Brain Surgeon: the wire transcript, shown whole and edited for real.
+"""Brain Surgeon: the wire transcript, shown as the session and edited as itself.
 
-Four claims this suite has to hold, because each one is a way the feature could
-silently lie:
+`view` describes the rows a call is built from. A panel showing a reconstruction
+would be worse than no panel, so the view is assembled the way a turn assembles it,
+and the test drives a real turn and compares the two.
 
-`describe()` reports the list that is actually sent. A panel that showed a
-reconstruction would be worse than no panel: a person would edit text the model
-never saw. So the test drives a real turn and compares the snapshot against the
-transcript the fake engine was handed.
+An edit is a write to the session. The panel's premise is that the transcript is the
+source of truth: if the edit died with the request, the next turn would rebuild the
+old text and the person would be gaslit. So `write_transcript` puts it in the record
+and hands the running turn the same list, in that order.
 
-An edit of a record row is written back to the record. The panel's whole premise
-is that the transcript is the source of truth; if the edit died with the request,
-the next turn would rebuild the old text and the person would be gaslit.
+Rows are addressed by identity, never position. A stored row carries its `mid`, a
+generated block carries its kind, and an identity that matches nothing is refused
+rather than applied to whatever row happens to sit in that place now.
 
-An edit of a harness block is pinned, not stored. The standing prompt and the
-guidance blocks are regenerated every turn from settings, so a pin is the only
-honest way to make "I changed that sentence" survive past the step that showed it.
+An edit of a generated block is a pin, not a message. The standing prompt and the
+guidance block are rebuilt from settings, so pinning is the only honest way to make
+"I changed that sentence" outlive the step that showed it.
 
-A refused edit is named. A stored row that owns tool calls cannot change role or
-vanish from here without orphaning those results, and an interface that applied a
-partial edit quietly would be a second bug wearing the fix's clothes.
+A refused edit changes nothing and says why. A stored row that owns tool calls cannot
+change role or vanish from here without orphaning results the provider rejects, and
+an interface that applied half an edit quietly would be a second bug wearing the
+fix's clothes.
 """
-
 import json
 import os
 import sys
@@ -226,21 +227,6 @@ class BlocksHonourPins(unittest.TestCase):
         self.assertEqual(brain.block("guidance", "generated", None), "generated")
 
 
-class ModesAreHonest(unittest.TestCase):
-    def test_an_unarmed_session_reports_off(self):
-        self.assertEqual(brain.mode_of({}), "off")
-        self.assertEqual(brain.mode_of({"brain": "nonsense"}), "off")
-
-    def test_there_are_two_modes(self):
-        # "hold" stops a call, "off" does not. A third state would have to mean
-        # keeping a copy of the transcript, and no copy exists.
-        self.assertEqual(brain.MODES, ("off", "hold"))
-
-    def test_the_old_names_resolve_instead_of_disabling_the_feature(self):
-        for legacy in ("review", "log", "on"):
-            self.assertEqual(brain.mode_of({"brain": legacy}), "hold", legacy)
-
-
 class IsolatedTurn(unittest.TestCase):
     """A real turn, driven with a fake engine, so the snapshot is the real list."""
 
@@ -266,222 +252,95 @@ class IsolatedTurn(unittest.TestCase):
             setattr(config, k, v)
 
 
-class TheLoopPausesAndApplies(IsolatedTurn):
+class TheLoopTakesTheTranscript(IsolatedTurn):
+    """The turn does not stop for the panel, and does not report to it either.
+
+    An edit is a write to the record that also lands in the running loop, so what
+    these tests hold is the direction of that: the loop accepts a list, applies it at
+    the top of its next step, and emits nothing about it. A gate, a snapshot or an
+    event on this path would mean the loop had its own idea of the transcript.
+    """
+
     def setUp(self):
         super().setUp()
-        # A review that is never answered must not hang the suite: the product
-        # bounds it, and these tests bound it shorter.
-        self._orig_wait = config.brain_wait_s
-        config.brain_wait_s = lambda: 5
-        self.addCleanup(setattr, config, "brain_wait_s", self._orig_wait)
 
     @staticmethod
-    def _turn(first="standing", second="go"):
-        """A fresh transcript plus the identity map the parent would hand it.
-
-        The map is built against the caller's own objects, exactly as the worker
-        rebuilds it after transport: identity, never position.
-        """
-        # Every row is named, including the generated head: a row the map does not
-        # mention at all is treated as injected this step, not as the standing prompt.
-        msgs = [{"role": "system", "content": first},
+    def _msgs(second="go"):
+        return [{"role": "system", "content": "standing"},
                 {"role": "user", "content": second}]
-        return msgs, {id(msgs[0]): None, id(msgs[1]): "m-a"}
 
-    def _drive(self, mode, answer):
+    def _drive(self, inbox=None, state=None, second="go", steps=3, tool=None):
         sent = []
 
         def fake(msgs, **k):
-            sent.append([dict(m) for m in msgs])
+            sent.append([m["content"] for m in msgs])
+            if tool and len(sent) == 1:
+                return iter([{"type": "tool_calls", "calls": tool},
+                             {"type": "done", "model": None, "finish": "stop"}])
             return iter([{"type": "text", "delta": "the answer"},
                          {"type": "done", "model": None, "finish": "stop"}])
         orig_stream, orig_tool = agent.engine.stream_chat, agent.call_tool
         agent.engine.stream_chat = fake
         agent.call_tool = lambda *a, **kw: iter([])
-        inbox = []
-        state = {"mode": mode, "pins": {}, "muted": set(), "record": RECORD}
-        messages = [{"role": "system", "content": "standing"},
-                    {"role": "user", "content": "write the report"}]
-        src = {id(messages[0]): None, id(messages[1]): "m-a"}
+        inbox = inbox if inbox is not None else []
+        state = state if state is not None else {"pins": {}, "muted": set(), "record": RECORD}
         try:
-            if answer is not None:
-                inbox.append({"kind": "brain", **answer})
-            events = list(agent.run_turn(
-                messages, project=None, ref="p/m", max_steps=2,
-                brain=inbox, brain_state=state, brain_src=src))
+            events = list(agent.run_turn(self._msgs(second), project=None, ref="p/m",
+                                         max_steps=steps, brain=inbox, brain_state=state))
         finally:
             agent.engine.stream_chat = orig_stream
             agent.call_tool = orig_tool
-        return events, sent, state, messages
+        return events, sent
 
-    def test_off_mode_never_holds(self):
-        events, sent, _state, _m = self._drive("off", None)
-        self.assertEqual([e for e in events if e.get("type") == "brain_review"], [])
+    def test_an_idle_panel_costs_the_loop_nothing(self):
+        # No mode to arm, so there is no path where the transcript is walked for a
+        # view: an empty inbox must run exactly like Brain Surgeon does not exist.
+        events, sent = self._drive()
         self.assertEqual(len(sent), 1)
+        self.assertEqual([], [e for e in events if "brain" in str(e.get("type", ""))])
+        self.assertTrue(any(e.get("type") == "done" for e in events))
 
-    def test_a_held_list_is_the_list_that_gets_sent(self):
-        # The proof that this is the transcript and not a rendering of it: what
-        # the panel is handed and what the engine receives are the same rows.
-        events, sent, _state, _m = self._drive("hold", {"messages": None})
-        reviews = [e for e in events if e.get("type") == "brain_review"]
-        self.assertEqual(len(reviews), 1)
-        snap = reviews[0]["snapshot"]
-        self.assertIn("standing", [r["kind"] for r in snap["rows"]])
-        self.assertEqual([r["content"] for r in snap["rows"]],
-                         [m["content"] for m in sent[0]])
+    def test_an_edit_lands_on_the_next_step(self):
+        # The parent wrote the record and handed the list down. Step two is built
+        # from it, which is the entire feature measured at the loop.
+        calls = [{"id": "z", "name": "read_file", "arguments": "{\"path\":\"a\"}"}]
+        inbox = [{"kind": "brain", "live": [
+            {"role": "system", "content": "EDITED STANDING"},
+            {"role": "user", "content": "go"}]}]
+        events, sent = self._drive(inbox=inbox, steps=3, tool=calls)
+        self.assertEqual(len(sent), 2, [e.get("type") for e in events])
+        self.assertEqual(sent[1][0], "EDITED STANDING")
 
+    def test_a_pin_replaces_the_block_the_loop_builds(self):
+        # `guidance` is composed per step inside the loop, so this is the block a pin
+        # has to reach. (The standing prompt is composed by the parent, which applies
+        # its own pin before the turn ever starts - see session_runtime.)
+        state = {"pins": {"guidance": "PINNED GUIDANCE"}, "muted": set(), "record": []}
+        _events, sent = self._drive(state=state)
+        self.assertEqual(sent[0][2], "PINNED GUIDANCE")
 
+    def test_a_muted_block_is_not_injected(self):
+        state = {"pins": {}, "muted": {"guidance"}, "record": []}
+        _events, sent = self._drive(state=state)
+        self.assertEqual(sent[0], ["standing", "go"])
 
-    def test_hold_hands_over_the_real_list_and_waits(self):
-        snap_holder = []
+    def test_an_edit_that_arrives_mid_turn_carries_its_pins(self):
+        # The panel writes once; the record and this turn's later steps both follow,
+        # including a block the person overrode while the turn was running.
+        calls = [{"id": "z", "name": "read_file", "arguments": "{\"path\":\"a\"}"}]
+        inbox = [{"kind": "brain",
+                  "live": [{"role": "system", "content": "standing"},
+                           {"role": "user", "content": "go"}],
+                  "pins": {"guidance": "PINNED MIDTURN"}}]
+        _events, sent = self._drive(inbox=inbox, steps=3, tool=calls)
+        self.assertEqual(len(sent), 2)
+        self.assertEqual(sent[1][-1], "PINNED MIDTURN")
 
-        def fake(msgs, **k):
-            snap_holder.append([m["content"] for m in msgs])
-            return iter([{"type": "text", "delta": "ok"},
-                         {"type": "done", "model": None, "finish": "stop"}])
-        orig_stream = agent.engine.stream_chat
-        agent.engine.stream_chat = fake
-        self.addCleanup(setattr, agent.engine, "stream_chat", orig_stream)
-
-        inbox = []
-        state = {"mode": "hold", "pins": {}, "muted": set(), "record": RECORD}
-        msgs_in, src = self._turn()
-        gen = agent.run_turn(msgs_in,
-                             project=None, ref="p/m", max_steps=2,
-                             brain=inbox, brain_state=state, brain_src=src)
-        first = next(gen)
-        self.assertEqual(first["type"], "brain_review")
-        self.assertEqual(snap_holder, [], "nothing was sent while the review was open")
-        # Answer it, and the model receives exactly what the reviewer approved.
-        rows = first["snapshot"]["rows"]
-        inbox.append({"kind": "brain", "messages": [dict(r) for r in rows]})
-        rest = list(gen)
-        self.assertTrue(any(e.get("type") == "done" for e in rest))
-        self.assertEqual(snap_holder[0], [r["content"] for r in rows])
-
-    def test_an_edited_record_row_is_reported_for_writeback(self):
-        rows = None
-        answer = None
-
-        def fake(msgs, **k):
-            return iter([{"type": "text", "delta": "ok"},
-                         {"type": "done", "model": None, "finish": "stop"}])
-        orig_stream, orig_tool = agent.engine.stream_chat, agent.call_tool
-        agent.engine.stream_chat = fake
-        agent.call_tool = lambda *a, **kw: iter([])
-        inbox = []
-        state = {"mode": "hold", "pins": {}, "muted": set(), "record": RECORD}
-        try:
-            msgs_in, src = self._turn(second="original text")
-            gen = agent.run_turn(msgs_in,
-                                 project=None, ref="p/m", max_steps=2,
-                                 brain=inbox, brain_state=state, brain_src=src)
-            for ev in gen:
-                if ev.get("type") == "brain_review":
-                    rows = [dict(r) for r in ev["snapshot"]["rows"]]
-                    user = next(r for r in rows if r["role"] == "user")
-                    user["content"] = "edited text"
-                    inbox.append({"kind": "brain", "messages": rows})
-                    break
-            rest = list(gen)
-        finally:
-            agent.engine.stream_chat = orig_stream
-            agent.call_tool = orig_tool
-        store = [e for e in rest if e.get("type") == "brain_store"]
-        self.assertTrue(store, "a record edit must be reported so the parent can save it")
-        self.assertEqual(store[0]["writes"], [{"mid": "m-a", "content": "edited text"}])
-
-    def test_an_unanswered_review_times_out_and_sends_unchanged(self):
-        # A panel that went away cannot leave a session busy forever: the wait is
-        # bounded, and the transcript goes out exactly as the harness made it.
-        sent = []
-
-        def fake(msgs, **k):
-            sent.append(len(msgs))
-            return iter([{"type": "text", "delta": "answer"},
-                         {"type": "done", "model": None, "finish": "stop"}])
-        orig_stream = agent.engine.stream_chat
-        agent.engine.stream_chat = fake
-        self.addCleanup(setattr, agent.engine, "stream_chat", orig_stream)
-        msgs_in, src = self._turn()
-        events = list(agent.run_turn(msgs_in, project=None, ref="p/m", max_steps=2,
-                                     brain=[],
-                                     brain_state={"mode": "hold", "pins": {},
-                                                  "muted": set(), "record": []},
-                                     brain_src=src))
-        self.assertTrue(any("sending the transcript unchanged" in str(e.get("message", ""))
-                            for e in events),
-                        [e.get("message") for e in events])
-        self.assertEqual(len(sent), 1, "the turn finished after the timeout")
-
-    def test_the_pinned_block_is_reused_on_the_next_step(self):
-        # The measurable consequence of a pin: step two sends what the person
-        # wrote, not what the harness would have generated.
-        seen = []
-
-        def fake(msgs, **k):
-            seen.append([m["content"] for m in msgs])
-            n = len(seen)
-            if n == 1:
-                return iter([{"type": "tool_calls", "calls": [
-                    {"id": "z", "name": "read_file", "arguments": "{\"path\":\"a\"}"}]},
-                    {"type": "done", "model": None, "finish": "stop"}])
-            return iter([{"type": "text", "delta": "done"},
-                         {"type": "done", "model": None, "finish": "stop"}])
-        orig_stream, orig_tool = agent.engine.stream_chat, agent.call_tool
-        agent.engine.stream_chat = fake
-        agent.call_tool = lambda *a, **kw: iter([])
-        self.addCleanup(self._restore_loop, orig_stream, orig_tool)
-        inbox = []
-        msgs_in, src = self._turn()
-        state = {"mode": "hold", "pins": {}, "muted": set(), "record": []}
-        gen = agent.run_turn(msgs_in, project=None, ref="p/m", max_steps=3,
-                             brain=inbox, brain_state=state, brain_src=src)
-        first = next(gen)
-        rows = [dict(r) for r in first["snapshot"]["rows"]]
-        head = next(r for r in rows if r["kind"] == "standing")
-        head["content"] = "PINNED STANDING"
-        inbox.append({"kind": "brain", "messages": rows})
-        # Step two asks again: answer every gate the same way, since the pin is
-        # what should make step two differ, not a missed answer.
-        rest = list(gen)
-        for ev in rest:
-            if ev.get("type") == "brain_review":
-                inbox.append({"kind": "brain",
-                              "messages": [dict(r) for r in ev["snapshot"]["rows"]]})
-        self.assertEqual(len(seen), 2)
-        self.assertEqual(seen[1][0], "PINNED STANDING")
-
-    def _restore_loop(self, orig_stream, orig_tool):
-        agent.engine.stream_chat = orig_stream
-        agent.call_tool = orig_tool
-
-    def test_a_cancel_during_a_review_ends_the_turn_without_sending(self):
-        sent = []
-
-        def fake(msgs, **k):
-            sent.append(msgs)
-            return iter([{"type": "text", "delta": "no"}, {"type": "done", "model": None}])
-        orig_stream = agent.engine.stream_chat
-        agent.engine.stream_chat = fake
-        stop = threading.Event()
-        inbox = []
-        state = {"mode": "hold", "pins": {}, "muted": set(), "record": RECORD}
-        try:
-            msgs_in, src = self._turn()
-            gen = agent.run_turn(msgs_in,
-                                 project=None, ref="p/m", max_steps=2, stop=stop,
-                                 brain=inbox, brain_state=state, brain_src=src)
-            first = next(gen)
-            self.assertEqual(first["type"], "brain_review")
-            stop.set()
-            rest = list(gen)
-        finally:
-            agent.engine.stream_chat = orig_stream
-        self.assertEqual(sent, [], "a cancelled review must not send anything")
-        self.assertTrue(any(e.get("status") == "cancelled" or e.get("type") == "done"
-                            for e in rest), rest)
-
+    def test_the_loop_reports_no_transcript(self):
+        events, _sent = self._drive(second="whatever")
+        kinds = [e.get("type") for e in events]
+        for dead in ("brain_review", "brain_store", "brain_state"):
+            self.assertNotIn(dead, kinds, f"{dead} would mean the loop owns a copy")
 
 class TheRoutes(IsolatedTurn):
     def setUp(self):
@@ -493,13 +352,6 @@ class TheRoutes(IsolatedTurn):
         self.client = TestClient(app)
         rec = store.create("brain route", "p/m", None)
         self.sid = rec["id"]
-
-    def test_mode_round_trips_and_is_validated(self):
-        r = self.client.post(f"/api/brain/{self.sid}", json={"mode": "hold"})
-        self.assertTrue(r.json()["ok"], r.text)
-        self.assertEqual(self.client.get(f"/api/brain/{self.sid}").json()["mode"], "hold")
-        r = self.client.post(f"/api/brain/{self.sid}", json={"mode": "yes please"})
-        self.assertFalse(r.json()["ok"])
 
     def test_the_view_is_the_live_transcript_not_a_stored_copy(self):
         # Nothing is written for the panel to read back: the rows come from the
@@ -515,23 +367,28 @@ class TheRoutes(IsolatedTurn):
         fresh = store.get(self.sid)
         self.assertNotIn("brain_log", fresh,
                          "a panel view must not leave a copy behind in the record")
+        self.assertNotIn("brain_held", fresh,
+                         "a view is not a thing to store")
 
-    def test_a_held_call_is_reported_as_held(self):
+    def test_the_view_carries_no_switch(self):
+        # There is nothing to arm: the transcript is the session, and an interface
+        # field offering "off" would be an offer to stop being the session.
         body = self.client.get(f"/api/brain/{self.sid}").json()
-        self.assertFalse(body["held"], "no turn is running, so nothing is held")
+        self.assertNotIn("mode", body)
+        self.assertIn("running", body, "the panel needs to know a turn is streaming")
+        self.assertFalse(body["running"])
 
-    def test_disarming_drops_the_pins(self):
-        store = self.store
+    def test_the_view_identifies_its_rows_and_fingerprints_them(self):
+        from backend import store
         rec = store.get(self.sid)
-        rec["brain"] = "hold"
-        rec["brain_pins"] = {"standing": "mine"}
-        rec["brain_muted"] = ["guidance"]
+        rec["messages"] = [{"mid": "q1", "role": "user", "content": "one"},
+                           {"mid": "q2", "role": "assistant", "content": "two"}]
         store.save(rec)
-        r = self.client.post(f"/api/brain/{self.sid}", json={"mode": "off"})
-        self.assertTrue(r.json()["ok"])
-        fresh = store.get(self.sid)
-        self.assertNotIn("brain_pins", fresh)
-        self.assertNotIn("brain_muted", fresh)
+        view = self.client.get(f"/api/brain/{self.sid}").json()["view"]
+        self.assertTrue(view["stamp"], "a save without a stamp could delete unseen rows")
+        keys = [r["key"] for r in view["rows"]]
+        self.assertEqual(keys[0], "#standing", "the prompt the harness writes names itself")
+        self.assertEqual(keys[-2:], ["q1", "q2"], "record rows name the row behind them")
 
     def test_an_unknown_session_is_refused(self):
         r = self.client.get("/api/brain/does-not-exist")
@@ -584,6 +441,208 @@ class TheWritesReachTheRecord(IsolatedTurn):
         store_stub = rec
         pins = session_runtime._brain_pins(store_stub)
         self.assertEqual(pins["standing"], "PINNED PROMPT")
+
+
+class ThePanelWritesTheSession(TheRoutes):
+    """The claim the feature is built on: this panel edits the session itself.
+
+    Not a copy that gets adopted, not a rewrite event the main window has to
+    interpret: the record changes, and everything reading the record sees it.
+    """
+
+    def _seed(self):
+        from backend import store
+        rec = store.get(self.sid)
+        rec["messages"] = [
+            {"mid": "m-a", "role": "user", "content": "the first question"},
+            {"mid": "m-b", "role": "assistant", "content": "the first answer",
+             "tools": [{"id": "c1", "name": "read_file", "result": "body"}]},
+            {"mid": "m-c", "role": "user", "content": "and then?"},
+        ]
+        store.save(rec)
+        view = self.client.get(f"/api/brain/{self.sid}").json()["view"]
+        self.stamp = view["stamp"]
+        return view["rows"]
+
+    def _write(self, rows, stamp=None):
+        # What the panel actually sends: the rows as it shows them, plus the stamp
+        # of the view they came from.
+        return self.client.put(f"/api/brain/{self.sid}",
+                               json={"messages": rows,
+                                     "stamp": self.stamp if stamp is None else stamp}).json()
+
+    def test_saving_the_document_rewrites_the_record(self):
+        from backend import store
+        rows = [dict(r) for r in self._seed()]
+        next(r for r in rows if r["src"] == "m-a")["content"] = "a better question"
+        out = self._write(rows)
+        self.assertTrue(out["ok"], out)
+        self.assertEqual(out["writes"], 1)
+        rec = store.get(self.sid)
+        self.assertEqual(rec["messages"][0]["content"], "a better question")
+        self.assertEqual(rec["messages"][0]["mid"], "m-a",
+                         "an edit must not cost a row its identity")
+
+    def test_the_record_rows_the_panel_never_touched_survive_intact(self):
+        # Tool results and their ids are the spine of a transcript: a panel that
+        # rewrote the whole list from text alone would orphan them.
+        from backend import store
+        rows = [dict(r) for r in self._seed()]
+        next(r for r in rows if r["src"] == "m-a")["content"] = "changed"
+        self._write(rows)
+        kept = store.get(self.sid)["messages"][1]
+        self.assertEqual(kept["content"], "the first answer")
+        self.assertEqual(kept["tools"][0]["id"], "c1")
+        self.assertEqual(kept["tools"][0]["result"], "body")
+
+    def test_a_deleted_row_is_deleted_from_the_session(self):
+        from backend import store
+        rows = [dict(r) for r in self._seed() if r["src"] != "m-c"]
+        out = self._write(rows)
+        self.assertTrue(out["ok"], out)
+        self.assertEqual([m["mid"] for m in store.get(self.sid)["messages"]],
+                         ["m-a", "m-b"])
+
+    def test_an_unknown_identity_refuses_the_whole_write(self):
+        # A stale panel (the session moved on underneath it) must not write text
+        # onto a row that happens to sit where the old one did.
+        from backend import store
+        rows = [dict(r) for r in self._seed()]
+        rows[0]["key"] = rows[0]["src"] = "m-gone"
+        out = self._write(rows)
+        self.assertFalse(out["ok"])
+        self.assertIn("m-gone", out["error"])
+        self.assertEqual(store.get(self.sid)["messages"][0]["content"],
+                         "the first question")
+
+    def test_a_role_change_is_refused(self):
+        rows = [dict(r) for r in self._seed()]
+        next(r for r in rows if r["src"] == "m-a")["role"] = "assistant"
+        out = self._write(rows)
+        self.assertFalse(out["ok"])
+
+    def test_a_generated_block_can_be_named_by_kind(self):
+        # Plain text marks a block `[[system #standing]]`. That name is the only
+        # handle it has, and an unknown one must be refused, not pinned into a block
+        # that does not exist.
+        rows = [dict(r) for r in self._seed()]
+        head = next(r for r in rows if r["kind"] == "standing")
+        self.assertEqual(head["key"], "#standing")
+        head["key"] = "#nonsense"
+        head["content"] = "x"
+        out = self._write(rows)
+        self.assertFalse(out["ok"])
+
+    def test_saving_against_a_moved_transcript_is_refused(self):
+        # Two panels open, one saves, the other saves too: the second must not
+        # silently delete the row the first one added.
+        from backend import store
+        rows = [dict(r) for r in self._seed()]
+        rec = store.get(self.sid)
+        rec["messages"].append({"mid": "m-d", "role": "user", "content": "someone else's turn"})
+        store.save(rec)
+        out = self._write(rows)
+        self.assertFalse(out["ok"])
+        self.assertIn("reload", out["error"])
+        self.assertEqual(len(store.get(self.sid)["messages"]), 4)
+
+    def test_editing_a_generated_block_pins_it_instead_of_storing_it(self):
+        # The standing prompt is not in the record, so "write it back" has no row to
+        # land on. Pinning is the honest answer, and the record must not gain a
+        # fake message to make the UI's life easier.
+        from backend import store
+        rows = [dict(r) for r in self._seed()]
+        head = next(r for r in rows if r["kind"] == "standing")
+        head["content"] = "MY standing prompt"
+        out = self._write(rows)
+        self.assertTrue(out["ok"], out)
+        self.assertEqual(out["pins"], ["standing"])
+        rec = store.get(self.sid)
+        self.assertEqual(rec["brain_pins"]["standing"], "MY standing prompt")
+        self.assertNotIn("MY standing prompt",
+                         " ".join(m.get("content", "") for m in rec["messages"]))
+
+    def test_the_write_says_whether_a_running_call_took_it(self):
+        # `live` distinguishes "saved" from "saved and this turn is now using it",
+        # which is the difference the panel has to be honest about.
+        out = self._write([dict(r) for r in self._seed()])
+        self.assertTrue(out["ok"], out)
+        self.assertFalse(out["live"], "no turn is running to take it")
+
+    def test_the_written_view_is_what_the_next_turn_is_built_from(self):
+        # The end of the chain: the panel writes, and the transcript the following
+        # turn would send carries the new text rather than the old.
+        from backend import session_runtime
+        rows = [dict(r) for r in self._seed()]
+        next(r for r in rows if r["src"] == "m-a")["content"] = "rewritten question"
+        self._write(rows)
+        view = session_runtime._live_view(self.store.get(self.sid))
+        self.assertIn("rewritten question", [r["content"] for r in view["rows"]])
+
+
+class ThereIsNoSwitch(unittest.TestCase):
+    """The panel has no on/off, and nothing may quietly re-add one.
+
+    This is the design decision the feature rests on: the transcript is the session,
+    so a switch in front of it would mean the session is not the session unless
+    someone remembered to turn it on. Every one of these assertions is that sentence
+    written as a test.
+    """
+
+    def test_the_backend_offers_no_mode(self):
+        from backend import brain, session_runtime
+        for name in ("normalize", "mode_of", "brain_set_mode", "brain_pass"):
+            self.assertFalse(hasattr(brain, name), f"brain.{name} is a switch")
+            self.assertFalse(hasattr(session_runtime, name),
+                             f"session_runtime.{name} is a switch")
+        self.assertFalse(hasattr(brain, "MODES"))
+        self.assertFalse(hasattr(config, "brain_wait_s"),
+                         "a wait is only needed by a gate that blocks")
+
+    def test_no_route_or_command_takes_a_mode(self):
+        import inspect
+        from backend.routers import api, chat
+        self.assertNotIn("mode", inspect.getsource(api.brain_write))
+        self.assertNotIn("brain_set_mode", inspect.getsource(chat))
+        self.assertIn("write_transcript", inspect.getsource(api.brain_write))
+
+    def test_the_interface_has_no_mode_control(self):
+        html = Path(__file__).resolve().parent.parent / "static" / "index.html"
+        page = html.read_text(encoding="utf-8")
+        self.assertNotIn('id="brainMode"', page)
+        self.assertNotIn('id="brainPass"', page)
+        js = (html.parent / "brain.js").read_text(encoding="utf-8")
+        self.assertNotIn("brainMode", js)
+        self.assertIn('id="brainView"', page)
+
+    def test_a_write_reaches_every_window_on_the_session(self):
+        # The panel saves over REST and the redraw arrives on the socket: one write,
+        # every window following the same record.
+        from fastapi.testclient import TestClient
+        from backend import store, turn_bus
+        from backend.main import app
+        seen = []
+        orig = turn_bus.publish
+
+        def spy(sid, msg):
+            seen.append(msg)
+            return orig(sid, msg)
+        turn_bus.publish = spy
+        self.addCleanup(setattr, turn_bus, "publish", orig)
+        client = TestClient(app)
+        rec = store.create("brain bus", "p/m", None)
+        rec["messages"] = [{"mid": "b1", "role": "user", "content": "before"}]
+        store.save(rec)
+        view = client.get(f"/api/brain/{rec['id']}").json()["view"]
+        rows = [dict(r) for r in view["rows"]]
+        next(r for r in rows if r["key"] == "b1")["content"] = "after"
+        out = client.put(f"/api/brain/{rec['id']}",
+                         json={"messages": rows, "stamp": view["stamp"]}).json()
+        self.assertTrue(out["ok"], out)
+        written = [m for m in seen if m.get("type") == "brain_written"]
+        self.assertEqual(len(written), 1, seen)
+        self.assertEqual(store.get(rec["id"])["messages"][0]["content"], "after")
+        self.assertEqual(written[0]["messages"][0]["content"], "after")
 
 
 class LiveViewLabels(unittest.TestCase):

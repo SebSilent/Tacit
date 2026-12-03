@@ -98,7 +98,7 @@ abort cannot cross a session boundary.
 **Capabilities load on first use.** Skills and knowledge are listed by name and fetched
 only when asked (`backend/skills.py:50`). An MCP server's tool descriptions stay out of the prompt until
 activated, and with no server configured even the helper schemas are withdrawn
-(`backend/agent.py:1138-1125`). A server with fifty tools costs nothing until one is used.
+(`backend/agent.py:1125-1138`). A server with fifty tools costs nothing until one is used.
 
 **Long sessions are managed against a fixed reserve.** Compaction fires at the model's window
 minus about 33,000 tokens, because the room the next turn needs is roughly constant
@@ -186,7 +186,7 @@ actually supports.
 
 The last row matters most: a server that has never seen `cache_control` may reject the body outright, so
 nothing is added there. A rejection is retried once without the markers before any event streams
-(`backend/config.py:1148-1153`). One measured run on an OpenAI-compatible endpoint reported **71.1%** of
+(`backend/config.py:1134-1139`). One measured run on an OpenAI-compatible endpoint reported **71.1%** of
 prompt tokens served from cache.
 
 ---
@@ -237,7 +237,7 @@ That column is what a token table cannot show.
 
 - **The delivery guarantee,** on by default, finishes a write the turn started and missed when it is about
   to end with nothing on disk, gives the salvage phase three rounds rather than one, and spends the last
-  minutes of wall budget landing it (`backend/config.py:660-675`, `backend/agent.py:1038-2993`): on, a failed
+  minutes of wall budget landing it (`backend/config.py:660-675`, `backend/agent.py:1038-2964`): on, a failed
   cell is still a graded artifact, and `TACIT_DELIVER_GUARANTEE=0` is the raw mode for interactive turns;
   autonomous and benchmark policies keep the guarantee on (`backend/policy.py`).
 - **The repeat guard** answers an identical call from cache after three runs and ends a turn after four

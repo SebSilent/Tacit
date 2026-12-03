@@ -60,16 +60,16 @@ The lifecycle is three steps (`backend/turn_worker.py:9-21`):
    and nothing secret anywhere in the environment it did not already have.
 2. The worker runs the same `agent.run_turn` the in-process path ran, and streams events to the
    parent as JSON lines on stdout. The parent tracks the terminal `done` event: a clean exit without
-   one is an error, not a silently successful turn (`backend/turn_worker.py:272-312`).
+   one is an error, not a silently successful turn (`backend/turn_worker.py:270-310`).
 3. Stop is two-stage. The parent first sends `{"cancel": true}` on stdin, so the worker stops between
    events, closes its model stream, kills its own shell trees and exits with the partial transcript
    preserved. If it has not exited within the grace period the parent kills the process tree outright,
-   `taskkill /T /F` on Windows, `killpg` on POSIX (`backend/turn_worker.py:354-414`).
+   `taskkill /T /F` on Windows, `killpg` on POSIX (`backend/turn_worker.py:352-412`).
 
 The worker also bounds itself when no cancel can reach it: a watchdog exits it after `WORKER_MAX_S`
 (an infrastructure failure, reported before exit), and EOF on the control pipe without a cancel means
 the parent is gone, which starts the cooperative wind-down with a hard exit after a short grace
-(`backend/turn_worker.py:440-485`). On POSIX the worker runs in its own session, so this is what keeps
+(`backend/turn_worker.py:438-483`). On POSIX the worker runs in its own session, so this is what keeps
 a dead parent from leaving a live worker behind.
 
 `TACIT_TURN_WORKER=thread` restores the in-process path. It exists for the tests that fake the model
@@ -104,7 +104,7 @@ other's registrations, and a shell row carries the process's birth identity (cre
 Windows, `/proc` start time on Linux): a persisted pid is only killed after that identity proves it
 is still the process that was registered, never on a reused pid (`backend/proctools.py:295-320`,
 `:581-628`). When a worker dies, the parent settles the shell groups and containers it registered
-(`backend/turn_worker.py:244-269`, `backend/proctools.py:746-788`).
+(`backend/turn_worker.py:242-267`, `backend/proctools.py:746-788`).
 
 ## Blocking code does not run on the event loop
 
@@ -170,10 +170,10 @@ frontend with no build step (`backend/main.py:183`).
 ## Reasoning levels
 
 Levels are passed through under the provider's own names where it has them, and the table that maps
-them is `REASONING_EFFORT` (`backend/config.py:1142-1145`). One translation belongs to Tacit and it is
+them is `REASONING_EFFORT` (`backend/config.py:1128-1131`). One translation belongs to Tacit and it is
 the one that was wrong: `off` must send a value that actually turns thinking off, because sending
 nothing leaves thinking on. That was measured on a live endpoint, where every named effort produced
 1.5k to 1.8k characters of reasoning while `none` and `off` produced zero
-(`backend/config.py:1140-1141`).
+(`backend/config.py:1126-1127`).
 
 Next: [cost and profiles](cost-and-profiles.md).

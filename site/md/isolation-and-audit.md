@@ -62,7 +62,7 @@ including Windows, which is the reason it is offered at all (`backend/sandbox.py
 Nothing is faked to fill that gap. The isolation ladder is stated plainly in the module header
 (`backend/sandbox.py:21-27`), and a run on Windows carries a note saying that this system offers no
 isolation primitive Tacit can use, that the timeout and the change report still apply, and that
-nothing here is pretending otherwise (`backend/sandbox.py:732-731`).
+nothing here is pretending otherwise (`backend/sandbox.py:731-732`).
 
 ## What a run reports back
 
@@ -74,7 +74,7 @@ Every result has the same shape (`backend/sandbox.py:393-400`): `ok`, `backend`,
 can apply it and the box asked for it (`backend/sandbox.py:713-719`). `requested` records what the
 settings asked for (`backend/sandbox.py:748-750`), so a reader can compare the two. Where they disagree,
 a note says which guarantee is missing: network not cut off and proxy variables advisory only, the
-project not mountable read-only (`backend/sandbox.py:724-724`), or CPU and memory limits not enforced
+project not mountable read-only (`backend/sandbox.py:724`), or CPU and memory limits not enforced
 (`:732-735`).
 
 `changed` comes from scanning the project root before and after and diffing the two
@@ -157,7 +157,7 @@ is honoured where the binary exists (`backend/sudo.py:329`), which means Linux a
 
 | Backend | Supplies the saved password | What happens to a `sudo` command there |
 |---|---|---|
-| `none` | yes (`backend/sandbox.py:591-625`) | runs as root, and the audit line records how many commands it fed (`backend/sandbox.py:670-669`) |
+| `none` | yes (`backend/sandbox.py:591-625`) | runs as root, and the audit line records how many commands it fed (`backend/sandbox.py:669-670`) |
 | `tacit-micro` | no (`backend/sandbox.py:692-697`) | fails at once, with a note saying this backend does not supply it |
 | `container` | no (`backend/sandbox.py:1020-1022`) | fails at once, and the note says why: `no_new_privileges` drops sudo's setuid bit before any password matters |
 

@@ -775,41 +775,22 @@ def _drive_turn(sid: str, rec: dict, messages: list[dict], *, project, ref, chat
                         entry["state"] = "delivered"
                         pub({"type": "steer_state", "state": "delivered",
                              "steer_id": entry["id"]})
-        # A Brain Surgeon answer accepted in the same window arrives the same way:
-        # queued on the run, pushed down the control stream before the first read.
-        if worker is not None and run.get("brain_out"):
-            for payload in list(run["brain_out"]):
+        # A transcript edit accepted in this same window lands in the run's inbox,
+        # which is the list the in-process loop reads; across the process boundary it
+        # goes down the control stream instead.
+        if worker is not None:
+            for payload in list(run.get("brain_pending") or []):
                 if worker.brain(payload):
-                    run["brain_out"].remove(payload)
+                    run["brain_pending"].remove(payload)
         stream = (worker.events() if worker is not None else
                   agent.run_turn(messages, project=project, ref=ref, chat=chat,
                                  session=sid, has_instructions=has_instructions,
                                  stop=stop, steer=steer_q, reasoning=reasoning,
                                  trace=trace, policy=policy,
-                                 brain=(run.get("brain_inbox")
-                                        if run.get("brain") != "off" else None),
-                                 brain_state=run.get("brain_state"),
-                                 brain_src=run.get("brain_src")))
+                                 brain=run.get("brain_inbox"),
+                                 brain_state=run.get("brain_state")))
         for ev in stream:
             kind = ev.get("type")
-            if kind == "brain_review":
-                # Parked on the run so a panel that opens later reads the same
-                # list the turn is stopped on, then dropped once it is answered.
-                run["pending"] = ev.get("snapshot")
-                pub({"type": "brain_review", "snapshot": ev.get("snapshot")})
-                continue
-            if kind == "brain_store":
-                _apply_brain_edits(rec, ev.get("writes") or [],
-                                   ev.get("pins") or {}, ev.get("muted") or [])
-                run.pop("pending", None)
-                (run.get("brain_state") or {}).update(
-                    {"record": rec.get("messages") or []})
-                pub({"type": "brain_stored",
-                     "messages": rec.get("messages") or [],
-                     "writes": len(ev.get("writes") or []),
-                     "pins": sorted((ev.get("pins") or {}).keys()),
-                     "muted": sorted(set(ev.get("muted") or []))})
-                continue
             if man is not None:
                 man.event(ev)
             if kind == "error":
@@ -1235,33 +1216,26 @@ def start_turn(sid: str, rec: dict, text: str, images=None,
         # second special case.
         turn_policy = policy_mod.active(
             autonomy=bool((assistant.autonomy_of(rec) or {}).get("enabled")))
-        # Brain Surgeon: which mode this turn runs under, and the pins that
-        # override blocks the harness generates itself. off means the transcript
-        # is never walked for a snapshot, so an unarmed session pays nothing.
-        brain_mode = brain_mod.mode_of(disk)
-        pins = _brain_pins(disk) if brain_mode != "off" else {}
-        # Aligned to `messages`: which record row (mid) each one came from. None
-        # marks a row the harness generates, which is edited by pinning instead.
-        wire_src: list = []
+        # Brain Surgeon (backend/brain.py): the transcript is the session, so a
+        # turn is always open to an edit and there is no mode to arm. What the panel
+        # can change about *this* turn's composition is the pins and mutes - blocks
+        # the harness generates, which the person overrode instead of the record.
+        pins = _brain_pins(disk)
         messages = [{"role": "system",
                      "content": prompts.system_prompt(rec.get("project"), False, chat=chat,
                                                       session=rec.get("id") or "",
                                                       policy=turn_policy,
                                                       variant=profiles.active_variant())}]
-        if brain_mode != "off":
-            wire_src.append(None)          # the standing prompt is not a record row
-            if pins.get("standing"):
-                messages[0]["content"] = pins["standing"]
+        if pins.get("standing"):
+            messages[0]["content"] = pins["standing"]
         # The project's own instructions go in the standing prefix, before the
         # transcript: they depend only on the folder, so putting them here keeps
         # the cached prefix stable across turns instead of invalidating it.
         instructions = {} if chat else project_context.block(rec.get("project"))
         if instructions.get("text"):
-            messages.append({"role": "system", "content": instructions["text"]})
-            if brain_mode != "off":
-                wire_src.append(None)
-                if pins.get("instructions"):
-                    messages[-1]["content"] = pins["instructions"]
+            block_text = instructions["text"]
+            messages.append({"role": "system",
+                             "content": pins.get("instructions") or block_text})
             metrics.bump(rec, instruction_tokens=instructions.get("tokens") or 0)
             audit.record("project_instructions", session=sid, backend="context",
                          mode=str(instructions.get("mode") or ""),
@@ -1280,14 +1254,7 @@ def start_turn(sid: str, rec: dict, text: str, images=None,
             pointer = plan_mod.pointer(disk)
             if pointer:
                 messages.append({"role": "system", "content": pointer})
-                if brain_mode != "off":
-                    wire_src.append(None)
-        if brain_mode != "off":
-            hist, hist_src = _history_with_src(rec)
-            messages.extend(hist)
-            wire_src.extend(hist_src)
-        else:
-            messages.extend(_history(rec))
+        messages.extend(_history(rec))
 
         # The Goal is NOT injected here, and nothing on this side may start to
         # inject it. It belongs to the Assistant alone: the Goal exists so the
@@ -1317,8 +1284,6 @@ def start_turn(sid: str, rec: dict, text: str, images=None,
         text_block = (block or {}).get("text") or ""
         if text_block:
             messages.append({"role": "system", "content": text_block})
-            if brain_mode != "off":
-                wire_src.append(None)
             injected = token_mod.estimate_tokens(text_block)
             metrics.bump(rec, memory_tokens=injected)
             # What the budget refused is as much a fact as what it allowed. This
@@ -1364,20 +1329,12 @@ def start_turn(sid: str, rec: dict, text: str, images=None,
             project=project, ref=ref, chat=chat, session=sid,
             has_instructions=bool(instructions.get("text")),
             reasoning=reasoning, max_steps=None, messages=messages, trace=trace,
-            policy=turn_policy, brain=brain_mode,
-            brain_src=(wire_src if brain_mode != "off" else None))
+            policy=turn_policy, pins=dict(pins),
+            muted=sorted(set(disk.get("brain_muted") or ())))
         run["worker"] = worker if use_process else None
-        run["brain"] = brain_mode
         run["brain_inbox"] = []
-        run["brain_out"] = []
-        # The thread path shares this process with the record, so identity maps
-        # straight onto the message objects. The worker path cannot: id() does not
-        # cross a process, so turn_worker rebuilds it after transport.
-        run["brain_src"] = ({id(r): (wire_src[i] if i < len(wire_src) else None)
-                             for i, r in enumerate(messages)}
-                            if brain_mode != "off" else None)
-        run["brain_state"] = {"mode": brain_mode, "pins": dict(pins),
-                              "muted": set(),
+        run["brain_state"] = {"pins": dict(pins),
+                              "muted": set(disk.get("brain_muted") or ()),
                               "record": rec.get("messages") or []}
     except Exception as exc:  # noqa: BLE001
         # The turn never got its driver: the bus, the busy mark and the run
@@ -1625,88 +1582,108 @@ def _apply_brain_edits(rec: dict, writes: list, pins: dict, muted: list) -> None
         pass
 
 
-def brain_set_mode(sid: str, mode: str) -> dict:
-    """Arm, disarm or switch Brain Surgeon for a session. A live turn picks the
-    change up at its next gate; otherwise it applies from the next turn."""
-    mode = str(mode or "").strip().lower()
-    if mode not in brain_mod.MODES:
-        return {"ok": False, "error": f"mode must be one of {list(brain_mod.MODES)}"}
-    rec = store.get(sid)
-    if rec is None:
-        return {"ok": False, "error": "no such session"}
-    rec["brain"] = mode
-    if mode == "off":
-        # Disarming drops the overrides with it. A pin left behind from an old
-        # arming would keep replacing the generated prompt in a session whose
-        # panel says nothing is held.
-        rec.pop("brain_pins", None)
-        rec.pop("brain_muted", None)
-    store.save(rec)
-    with _lock:
-        run = _turns.get(sid)
-    if run is not None:
-        run["brain"] = mode
-        state = run.get("brain_state")
-        if isinstance(state, dict):
-            state["mode"] = mode
-            if mode == "off":
-                state["pins"], state["muted"] = {}, set()
-        brain_send(sid, {"mode": mode})
-    return {"ok": True, "mode": mode, "sid": sid}
-
-
 def brain_send(sid: str, payload: dict) -> bool:
-    """Answer a held call: the edited transcript, or a mode change.
+    """Hand a running turn the transcript the record now holds.
 
-    Mirrors `steer`. Across the process boundary the worker takes it over its
-    control stream; on the thread path it lands in the run\'s inbox, which is the
-    same list `run_turn` polls. False only when no turn is running to take it, so
-    the interface can say the edit went nowhere instead of implying it applied.
+    Mirrors `steer`: across the process boundary the worker takes it over its
+    control stream, and on the thread path it lands in the run's inbox - the same
+    list `run_turn` reads at the top of each step. False only when no turn is
+    running to take it, which is the difference between "the session is edited" and
+    "the session is edited and this call will use it".
     """
     payload = payload if isinstance(payload, dict) else {}
     with _lock:
         run = _turns.get(sid)
     if run is None:
         return False
-    run.pop("pending", None)
     worker = run.get("worker")
     if worker is not None and worker.brain(payload):
         return True
-    run.setdefault("brain_out", []).append(payload)
+    if worker is not None:
+        # A worker that exists but is not handshaken yet: the driver pushes these
+        # before it starts reading events, so the edit cannot be lost to ordering.
+        run.setdefault("brain_pending", []).append(payload)
+        return True
+    # The thread path shares this list with the loop, which reads it per step.
     run.setdefault("brain_inbox", []).append({"kind": "brain", **payload})
     return True
 
 
-def brain_view(sid: str) -> dict:
-    """The transcript, as the model will be shown it.
+def write_transcript(sid: str, edited: list, stamp: str | None = None) -> dict:
+    """Make an edited transcript be the session. The one way to change a past.
 
-    This is not a recording. The panel asks, and the answer is built from what the
-    session holds right now: the record rows the next turn is rebuilt from, with the
-    head the harness generates for them (standing prompt, project block) and the
-    tool schemas the next call would carry. Nothing is stored for the panel and
-    nothing is kept after it answers, so there is no copy that can disagree with
-    the transcript it came from.
+    There is no other route and nothing to arm first: the panel shows these rows,
+    writing them updates the record, and a turn in flight is handed the same list
+    for its next call. The order is the design - record first, loop second - so the
+    two cannot end up holding different versions of the same conversation, and a
+    window that is merely watching the session has nothing to interpret.
+
+    A refused edit changes nothing and says why. Half a transcript applied is worse
+    than one that stayed whole.
+    """
+    rec = store.get(sid)
+    if rec is None:
+        return {"type": "brain_written", "ok": False, "error": "no such session"}
+    if not isinstance(edited, list) or not edited:
+        return {"type": "brain_written", "ok": False, "error": "nothing to write"}
+    view = _live_view(rec)
+    if stamp and view.get("stamp") and stamp != view["stamp"]:
+        # The panel is describing rows that are no longer the transcript. Applying
+        # them would delete whatever arrived in between, so the save bounces and the
+        # panel reloads. This is the only race the panel can lose, and it loses it
+        # loudly.
+        return {"type": "brain_written", "ok": False,
+                "error": "the transcript changed since you read it, reload",
+                "stamp": view["stamp"]}
+    res = brain_mod.patch(snapshot=view, edited=edited, record=rec.get("messages") or [])
+    if res["errors"]:
+        return {"type": "brain_written", "ok": False,
+                "error": "; ".join(res["errors"][:3]), "rows": len(res["live"])}
+    _apply_brain_edits(rec, res["writes"], res["pins"], res["muted"])
+    with _lock:
+        run = _turns.get(sid)
+    if run is not None:
+        state = run.get("brain_state")
+        if isinstance(state, dict):
+            state["pins"] = {**(state.get("pins") or {}), **res["pins"]}
+            state["muted"] = set(state.get("muted") or ()) | set(res["muted"])
+            state["record"] = rec.get("messages") or []
+    took = bool(run is not None) and brain_send(
+        sid, {"live": res["live"], "pins": res["pins"], "muted": res["muted"]})
+    # The record rows as they now stand: the write happened here, so this *is* the
+    # transcript, and a window takes these rather than refetching. Published on the
+    # session bus as well, so a second tab following the same conversation follows
+    # this write instead of showing a version of it that no longer exists.
+    out = {"type": "brain_written", "ok": True, "sid": sid,
+           "rows": len(res["live"]), "live": took,
+           "writes": len(res["writes"]), "pins": sorted(res["pins"]),
+           "muted": sorted(set(res["muted"])),
+           "messages": rec.get("messages") or [], "rev": rec.get("rev"),
+           "stamp": _live_view(rec).get("stamp")}
+    turn_bus.publish(sid, out)
+    return out
+
+
+def brain_view(sid: str) -> dict:
+    """The transcript this session would send next. Not a recording of one.
+
+    Built from the record as it stands, with the head the harness generates for it
+    and the tool schemas the next call carries. Nothing is stored for the panel and
+    nothing is kept after it answers, so there is no copy that can drift from the
+    conversation it came from. `running` tells the interface that a turn is in
+    flight - the live rows it is streaming belong on the end of this list - and
+    `pins`/`muted` name the blocks the harness has been told to say differently.
     """
     rec = store.get(sid)
     if rec is None:
         return {"ok": False, "error": "no such session"}
-    mode = brain_mod.mode_of(rec)
     with _lock:
         run = _turns.get(sid)
-    busy = run is not None
-    if busy and isinstance(run.get("pending"), dict):
-        # A held call: the panel shows the list the turn is stopped on, because
-        # that is the live one and the record is behind it by exactly one step.
-        shown = dict(run["pending"])
-        shown["held"] = True
-    else:
-        shown = _live_view(rec)
-        shown["held"] = False
-    return {"ok": True, "sid": sid, "mode": mode,
-            "held": bool(busy and run.get("pending")),
+    return {"ok": True, "sid": sid,
+            "running": run is not None,
             "pins": sorted(_brain_pins(rec).keys()),
             "muted": sorted(set(rec.get("brain_muted") or [])),
-            "running": busy, "view": shown}
+            "view": _live_view(rec)}
 
 
 def _live_view(rec: dict) -> dict:

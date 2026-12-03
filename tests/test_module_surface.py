@@ -65,8 +65,13 @@ EXPECTED_EXPORTS = {
     # the record, and the panel cannot repaint the transcript itself without
     # wiping the live bubble mid-turn. It updates the session model and lets the
     # next render show it, so the seam is one function, not a second renderer.
+    # `liveRows` joined with the modeless panel: the transcript is always the
+    # session, so the only thing the panel cannot read for itself is the step this
+    # window is streaming and the record does not hold yet. It is a getter over
+    # app.js's own live bubble, not a second copy of the conversation.
     "Tacit": {"getSid", "getWorkdir", "md", "pickDir", "refreshInfo", "reloadTranscript",
-              "previewChimes", "refreshSoundPref", "sendMessage", "setDensity", "toast"},
+              "liveRows", "previewChimes", "refreshSoundPref", "sendMessage",
+              "setDensity", "toast"},
     "TacitTheme": {"apply", "current", "endPreview", "preview", "themes"},
     "TacitAssistant": {"handle", "load", "sessionChanged", "setExternalBusy",
                        "togglePanel"},
@@ -88,11 +93,12 @@ EXPECTED_EXPORTS = {
     # ceiling the card measures against is the same fact the standing prompt states,
     # and a panel that hardcodes its own copy of it is a second number to drift.
     "TacitReport": {"enabled", "view", "budget", "setEnabled", "setView"},
-    # Brain Surgeon. `handle` is the event sink app.js routes the three wire events
-    # to; `open` lets another surface (the review notification, a shortcut) raise the
-    # panel; `sessionChanged` drops a snapshot that belongs to another session, which
-    # is the difference between showing the wire and showing someone else's wire.
-    "TacitBrain": {"handle", "open", "sessionChanged", "boot"},
+    # Brain Surgeon, after the modes went: there is no event to handle, because the
+    # panel reads the session and writes it. `tick` is app.js saying the live bubble
+    # moved, `turnEnded` drops the streamed tail so the saved rows can show it once,
+    # `sessionChanged` stops one session's transcript painting over another's, and
+    # `refresh` is how a write in a second window reloads this one.
+    "TacitBrain": {"boot", "open", "refresh", "sessionChanged", "tick", "turnEnded"},
 }
 
 EXPECTED_READS = {
@@ -108,7 +114,8 @@ EXPECTED_READS = {
     # wiping the live bubble mid-turn. It updates the session model and lets the
     # next render show it, so the seam is one function, not a second renderer.
     "Tacit": {"getSid", "getWorkdir", "md", "pickDir", "refreshInfo", "reloadTranscript",
-              "previewChimes", "refreshSoundPref", "sendMessage", "setDensity", "toast"},
+              "liveRows", "previewChimes", "refreshSoundPref", "sendMessage",
+              "setDensity", "toast"},
     # `preview`/`endPreview` reviewed in the hover-preview change: the Appearance
     # panel reads them through the `const T =` alias. `apply` is exported but never
     # shows up here; the detector subtracts call/apply/bind as Function.prototype
@@ -135,7 +142,7 @@ EXPECTED_READS = {
     # app.js routes the three wire events here and tells the panel when the session
     # changes. It never reads a private member, which is the point of this file: the
     # seam is these two names or it is nothing.
-    "TacitBrain": {"handle", "sessionChanged"},
+    "TacitBrain": {"refresh", "sessionChanged", "tick", "turnEnded"},
 }
 
 

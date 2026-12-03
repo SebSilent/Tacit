@@ -1292,17 +1292,20 @@ function handle(m) {
       // like it had said nothing.
       if (!streaming) ensureStreamingBubble();
       if (streaming) { streaming.msg.content += m.delta; appendText(m.delta); }
+      if (window.TacitBrain && window.TacitBrain.tick) window.TacitBrain.tick();
       break;
     case 'reason':
       if (!streaming) ensureStreamingBubble();
       if (streaming) {
         streaming.msg.reason = (streaming.msg.reason || '') + m.delta;
+      if (window.TacitBrain && window.TacitBrain.tick) window.TacitBrain.tick();
         appendReason(m.delta);
       }
       break;
     case 'tool_start':
       if (!streaming) ensureStreamingBubble();
       if (streaming) { addToolCard(m); streaming.msg.tools.push({ id: m.id, name: m.name, args: m.args }); }
+      if (window.TacitBrain && window.TacitBrain.tick) window.TacitBrain.tick();
       // a tasks call can add items, so the strip is scheduled on the start
       // as well as refreshed on the end
       if (m.name === 'tasks') scheduleTaskStrip();
@@ -1325,6 +1328,7 @@ function handle(m) {
       if (streaming) {
         const t = streaming.msg.tools.find(t => t.id === m.id);
         if (t) { t.result = m.result; t.is_error = m.is_error; }
+        if (window.TacitBrain && window.TacitBrain.tick) window.TacitBrain.tick();
       }
       refreshTaskStrip();
       break;
@@ -1422,12 +1426,16 @@ function handle(m) {
         window.TacitDelegation.handle(m);
       }
       break;
-    case 'brain_review':
-    case 'brain_stored':
-    case 'brain_state':
-      // The wire transcript is the panel's business, never the transcript's: a
-      // review snapshot is what the model was sent, not what the person typed.
-      if (window.TacitBrain && window.TacitBrain.handle) window.TacitBrain.handle(m);
+    case 'brain_written':
+      // The write returned the record rows as they now stand, so this window takes
+      // them instead of refetching: no guess about what changed. Mid-turn it only
+      // swaps the model's copy, because the live bubble is still receiving events.
+      if (window.Tacit.reloadTranscript(m.messages) && !streaming) {
+        renderTranscript(cur());
+        renderTokMeter();
+        persist();
+      }
+      if (window.TacitBrain && window.TacitBrain.refresh) window.TacitBrain.refresh(true);
       break;
     default:
       // The side assistant owns its own events; it must never touch the main
@@ -1673,7 +1681,35 @@ function previewChimes() {
   return 4;
 }
 
+// The row this window is streaming and the record cannot have yet: the step in flight,
+// with the tool calls it made and the results that came back. The Brain Surgeon panel
+// shows it under the transcript so the conversation looks written as it happens; the row
+// becomes a record row when the step lands, and the panel stops showing it twice.
+function liveRows() {
+  if (!streaming || !streaming.msg) return [];
+  const m = streaming.msg;
+  const tools = m.tools || [];
+  const out = [{
+    role: 'assistant',
+    content: m.content || '',
+    reasoning: m.reason || '',
+    tool_calls: tools.map((t) => ({ id: t.id, name: t.name,
+                                    arguments: JSON.stringify(t.args || {}) })),
+  }];
+  tools.forEach((t) => {
+    // A tool that has answered is a transcript row the model will see; one still
+    // running is not, so it stays out of the tail rather than appearing twice.
+    if (t.result != null && t.result !== '') {
+      out.push({ role: 'tool', tool_call_id: t.id, content: String(t.result) });
+    }
+  });
+  return out;
+}
+
 function endStream() {
+  // The turn's rows are in the record now, so the panel drops its streamed tail and
+  // re-reads the transcript. A closed panel does nothing: the fetch is the panel's.
+  if (window.TacitBrain && window.TacitBrain.turnEnded) window.TacitBrain.turnEnded();
   const ranHere = !!streaming;
   if (streaming) {
     // flush any unthrottled tail content (rAF may still be pending)
@@ -3693,6 +3729,7 @@ window.Tacit = Object.assign(window.Tacit || {}, {
   toast,
   // and this renderer: the assistant's answers are markdown from the same source
   md: (src) => md(src),
+  liveRows: () => liveRows(),
   // Brain Surgeon writes record rows back to the session. Only the model is
   // replaced here, deliberately: a mid-turn re-render would wipe the live bubble
   // that every arriving event is still being written into. The record is now

@@ -206,6 +206,92 @@ class TurnWorkerTest(unittest.TestCase):
         w.proc.wait(timeout=10)
         self.assertFalse(w.alive())
 
+    def test_a_transcript_edit_crosses_into_the_running_worker(self):
+        """The process path, which is how the app actually runs.
+
+        A real worker subprocess, a real engine, a local HTTP server standing in for
+        the provider. Step one asks for a tool, and the edit is written to the
+        worker's stdin while that first request is still open, so step two composes
+        from the transcript the panel wrote. The ordering is forced rather than raced:
+        the fake provider holds the first response for a second and a half, so by the
+        time the loop reaches its next step the inbox already holds the list.
+
+        This is the claim that the panel edits the conversation the model is in. On
+        the in-process path the same thing is a list, and a test of it proves less.
+        """
+        import threading
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+
+        bodies, hold = [], threading.Event()
+
+        class Fake(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def do_POST(self):
+                raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                bodies.append(json.loads(raw or b"{}"))
+                if len(bodies) == 1:
+                    # Stay inside step one until the parent has had its turn.
+                    hold.wait(10)
+                    sse = ('data: ' + json.dumps({"choices": [{"delta": {
+                        "content": "",
+                        "tool_calls": [{"index": 0, "id": "call_1",
+                                        "function": {"name": "no_such_tool_here",
+                                                     "arguments": "{}"}}]}}]}) + '\n\n'
+                        + 'data: ' + json.dumps({"choices": [{"delta": {},
+                                                            "finish_reason": "tool_calls"}]}) + '\n\n'
+                        + 'data: [DONE]\n\n').encode()
+                else:
+                    sse = ('data: ' + json.dumps({"choices": [{"delta": {
+                        "content": "second answer"}}]}) + '\n\n'
+                        + 'data: ' + json.dumps({"choices": [{"delta": {},
+                                                            "finish_reason": "stop"}]}) + '\n\n'
+                        + 'data: [DONE]\n\n').encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Content-Length", str(len(sse)))
+                self.end_headers()
+                self.wfile.write(sse)
+                self.wfile.flush()
+
+            def log_message(self, *a):
+                pass
+
+        server = HTTPServer(("127.0.0.1", 0), Fake)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.shutdown)
+        self.addCleanup(server.server_close)
+        self.addCleanup(hold.set)
+        port = server.server_address[1]
+        config.save_registry({"default": "p/m", "providers": {
+            "p": {"baseUrl": f"http://127.0.0.1:{port}/v1", "apiKey": "k",
+                  "models": [{"id": "m", "contextWindow": 100000}]}}})
+
+        w, ok = self._spawn()
+        self.assertTrue(ok)
+        deadline = time.time() + 10
+        while not bodies and time.time() < deadline:
+            time.sleep(0.05)
+        self.assertTrue(bodies, "the worker never reached the provider")
+        sent_edit = w.brain({"live": [
+            {"role": "system", "content": "EDITED BY THE PANEL"},
+            {"role": "user", "content": "go"}]})
+        hold.set()
+        events = list(w.events())
+        w.proc.wait(timeout=15)
+        kinds = [e.get("type") for e in events]
+        self.assertTrue(sent_edit, f"the edit did not reach a live worker: {kinds}")
+        self.assertIn("done", kinds, kinds)
+        second = [b for b in bodies if b is not bodies[0]]
+        self.assertTrue(second, f"the turn never composed a second call: {kinds}")
+        text = json.dumps(second[0])
+        self.assertIn("EDITED BY THE PANEL", text,
+                      "step two must be built from the transcript the panel wrote")
+        rows = second[0].get("messages") or []
+        self.assertNotIn("s", [m.get("content") for m in rows
+                               if m.get("role") == "system"],
+                         "the row the edit replaced must not still be in the call")
+
     def test_cancel_on_an_exited_worker_is_honest(self):
         w, ok = self._spawn()
         self.assertTrue(ok)
