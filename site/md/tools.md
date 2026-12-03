@@ -152,7 +152,7 @@ on the next start; running jobs are never pruned (`backend/extras.py:303-340`).
 
 `MUTATING` is `write_file`, `edit_file` and `run_shell` (`backend/agent.py:982-986`). The first use
 of any of them in a turn takes a snapshot of the workspace before it runs, and the result says so
-(`backend/agent.py:1079-1105`, `:3479-3484`). `run_shell` is in that set because a command can rewrite
+(`backend/agent.py:1079-1105`, `:2355-2361`). `run_shell` is in that set because a command can rewrite
 the tree, and the sandbox layer reports every file a command changed regardless of which tool ran it.
 
 Snapshots are not agent tools. The agent cannot save its own work or rewind it; the undo belongs to
