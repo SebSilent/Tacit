@@ -645,6 +645,52 @@ class ThereIsNoSwitch(unittest.TestCase):
         self.assertEqual(written[0]["messages"][0]["content"], "after")
 
 
+class ThePanelShowsOneBodyPerRow(unittest.TestCase):
+    """The styling is part of the claim, not decoration.
+
+    A block that renders its text and also shows an input holding the same text is
+    the duplication this panel exists to remove, and it happened: the rules that hide
+    the field were never written, so both faces showed at once. These assertions are
+    the ones that would have caught it.
+    """
+
+    def setUp(self):
+        root = Path(__file__).resolve().parent.parent
+        self.css = (root / "static" / "style.css").read_text(encoding="utf-8")
+        self.js = (root / "static" / "brain.js").read_text(encoding="utf-8")
+        self.html = (root / "static" / "index.html").read_text(encoding="utf-8")
+
+    def test_the_field_is_hidden_until_the_row_is_being_edited(self):
+        self.assertRegex(self.css, r"\.br-edit \{ display: none;")
+        self.assertRegex(self.css, r"\.br-row\.editing \.br-edit \{ display: block; \}")
+        self.assertRegex(self.css, r"\.br-row\.editing \.br-view \{ display: none; \}")
+
+    def test_saving_and_resetting_are_always_available(self):
+        # The footer used to hide its buttons outside a held call. There is no held
+        # call any more, and a session can always be written, so the buttons stay.
+        self.assertNotIn(".brain-foot button { display: none; }", self.css)
+        self.assertIn('id="brainSave"', self.html)
+        self.assertIn('id="brainRevert"', self.html)
+        self.assertIn(">reset</button>", self.html)
+
+    def test_a_block_is_edited_where_it_stands(self):
+        # Clicking the rendered body opens the field in the same row, and leaving it
+        # renders the edit back: no second pane, no separate editor per block.
+        self.assertIn("row.classList.add('editing')", self.js)
+        self.assertIn("row.classList.remove('editing')", self.js)
+        self.assertIn("view.innerHTML = renderBody(ta.value)", self.js)
+
+    def test_a_repaint_does_not_steal_the_caret(self):
+        # Ticks arrive many times a second while a turn streams; rebuilding the list
+        # under a focused field would make the panel impossible to type into.
+        self.assertIn("function typing()", self.js)
+        self.assertIn("if (typing() && list.children.length)", self.js)
+
+    def test_the_plain_document_is_one_field(self):
+        self.assertIn('class="br-doc"', self.js)
+        self.assertNotIn("br-pass", self.js)
+
+
 class LiveViewLabels(unittest.TestCase):
     """The panel must say what a row IS, from the transcript's own structure."""
 

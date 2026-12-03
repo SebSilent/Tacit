@@ -108,6 +108,22 @@
     return 'md';
   }
 
+  // A field that fits its text: the transcript keeps its shape while you type in it,
+  // rather than every row becoming a four-line box the moment it is touched.
+  function grow(ta) {
+    ta.style.height = 'auto';
+    ta.style.height = Math.max(48, ta.scrollHeight) + 'px';
+  }
+
+  function renderBody(val) {
+    const lang = detect(val);
+    if (lang === 'json' || lang === 'xml' || lang === 'code') {
+      return `<pre class="br-code br-${lang}">${esc(val)}</pre>`;
+    }
+    const md = window.TacitMarkdown && window.TacitMarkdown.md;
+    return `<div class="br-md">${md ? md(val) : esc(val)}</div>`;
+  }
+
   function rowValue(r, i) {
     const key = r.key || ('#' + i);
     if (Object.prototype.hasOwnProperty.call(edits, key)) return edits[key];
@@ -121,13 +137,7 @@
     const chips = [`<span class="br-role br-${esc(r.role)}">${esc(r.role)}</span>`,
       `<span class="br-kind${r.key && r.key[0] === '#' ? ' br-pinnable' : ''}">${esc(KIND_LABEL[r.kind] || r.kind)}</span>`,
       `<span class="br-tok">${tok(val.length / 4)} tk</span>`];
-    let body;
-    if (lang === 'json' || lang === 'xml' || lang === 'code') {
-      body = `<pre class="br-code br-${lang}">${esc(val)}</pre>`;
-    } else {
-      const md = window.TacitMarkdown && window.TacitMarkdown.md;
-      body = `<div class="br-md">${md ? md(val) : esc(val)}</div>`;
-    }
+    const body = renderBody(val);
     const calls = (r.tool_calls || []).length
       ? `<div class="br-calls">${r.tool_calls.map((c) =>
         `<span class="br-call">${esc(c.name)}()</span>`).join('')}</div>` : '';
@@ -138,12 +148,12 @@
       return `<div class="br-row br-live-row" data-key="${esc(key)}">
         <div class="br-bar">${chips.join('')}</div>${calls}${body}</div>`;
     }
-    // The rendering is the point of blocks mode, so it is what you see; the field is
-    // one click away rather than a second pane duplicating the same text.
-    return `<div class="br-row" data-key="${esc(key)}">
+    // One body, two faces: the rendering to read, the field to type in, the same box.
+    // Clicking the block edits it where it stands; leaving it renders what was typed.
+    return `<div class="br-row" data-key="${esc(key)}" data-lang="${esc(lang)}">
       <div class="br-bar">${chips.join('')}</div>${calls}
-      <div class="br-view" data-edit="${esc(key)}">${body}</div>
-      <textarea class="br-edit" rows="4" spellcheck="false" data-k="${esc(key)}">${esc(val)}</textarea>
+      <div class="br-view" data-edit="${esc(key)}" title="click to edit">${body}</div>
+      <textarea class="br-edit" spellcheck="false" data-k="${esc(key)}">${esc(val)}</textarea>
     </div>`;
   }
 
@@ -155,10 +165,31 @@
     return ((shown || {}).rows || []).map((r, i) => Object.assign({ i: i }, r));
   }
 
+  // A repaint must not steal the caret. While a turn streams, ticks arrive many times
+  // a second, and rebuilding the list would destroy the field being typed in - so
+  // when a field has focus the rows are left alone and only the tail moves.
+  function typing() {
+    const el = document.activeElement;
+    return !!el && !!el.closest && !!el.closest('#brainList')
+      && (el.classList.contains('br-edit') || el.classList.contains('br-doc'));
+  }
+
+  function renderTail(all) {
+    const list = $('#brainList');
+    if (!list) return;
+    const old = list.querySelector('.br-tail');
+    const html = live.length ? `<div class="br-tail">${tail()}</div>` : '';
+    if (old) { old.outerHTML = html; } else if (html) { list.insertAdjacentHTML('beforeend', html); }
+    $('#brainCount').textContent = (all.length || live.length)
+      ? `${all.length + live.length} \u00b7 ${tok((shown || {}).messages_tokens || 0)} tk`
+      : '';
+  }
+
   function render() {
     const list = $('#brainList');
     if (!list) return;
     const all = rows();
+    if (typing() && list.children.length) { renderTail(all); return; }
     $('#brainSub').textContent = running ? 'live' : 'idle';
     $('#brainCount').textContent = (all.length || live.length)
       ? `${all.length + live.length} \u00b7 ${tok((shown || {}).messages_tokens || 0)} tk`
@@ -180,10 +211,15 @@
         + (live.length ? `<div class="br-tail">${tail()}</div>` : '');
       list.querySelectorAll('.br-view').forEach((v) => {
         v.addEventListener('click', () => {
+          // Dragging to select text is reading, not editing: a click that ended in a
+          // selection must not turn the block into a field under the caret.
+          const sel = window.getSelection && window.getSelection();
+          if (sel && String(sel).length) return;
           const row = v.closest('.br-row');
-          row.classList.add('editing');
           const ta = row.querySelector('.br-edit');
           if (!ta) return;
+          row.classList.add('editing');
+          grow(ta);
           ta.focus();
           ta.setSelectionRange(ta.value.length, ta.value.length);
         });
@@ -192,11 +228,19 @@
         ta.addEventListener('input', () => {
           edits[ta.dataset.k] = ta.value;
           dirty = true;
+          grow(ta);
           if (note) note.textContent = 'unsaved';
+        });
+        // Leaving the field renders the edit back into the block, so the row you
+        // changed reads like the rows around it instead of staying a raw box.
+        ta.addEventListener('blur', () => {
+          const row = ta.closest('.br-row');
+          const view = row.querySelector('.br-view');
+          row.classList.remove('editing');
+          if (view) view.innerHTML = renderBody(ta.value);
         });
       });
     }
-    const foot = document.querySelector('.brain-foot');
   }
 
   // ── server ──────────────────────────────────────────────────────────────

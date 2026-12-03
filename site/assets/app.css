@@ -5660,6 +5660,33 @@ html[data-report="working"] .work-body {
      in the same grey as the text they introduce */
   tab-size: 2; }
 .br-doc::selection { background: var(--bg-hover); }
+
+/* Blocks mode: one body per row. The rendering is what you read; clicking it turns
+   that same box into the field, and blurring turns it back. Two elements exist so
+   nothing is re-laid out on the swap, but only one is ever visible - a rendered
+   block with a second input underneath it is the same text twice, which is what
+   this panel exists to stop being. */
+.br-view { cursor: text; }
+.br-view:hover { background: var(--bg-hover); }
+.br-edit { display: none; width: 100%; box-sizing: border-box; resize: none;
+  border: 0; outline: 0; overflow: hidden;
+  padding: var(--sp-5) var(--sp-6); color: var(--text); background: var(--bg-3);
+  font: 400 var(--fs-3)/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.br-row.editing .br-edit { display: block; }
+.br-row.editing .br-view { display: none; }
+.br-row.editing { border-color: var(--accent); }
+/* The field wears the row's own typography: clicking a paragraph must not turn it
+   into monospace, and clicking JSON must not turn it into a paragraph. */
+.br-row[data-lang="md"] .br-edit, .br-row[data-lang="empty"] .br-edit {
+  font-family: var(--font); }
+.br-row[data-lang="json"] .br-edit, .br-row[data-lang="xml"] .br-edit,
+.br-row[data-lang="code"] .br-edit {
+  background: var(--code-bg); color: var(--code-text); }
+/* A row still arriving has no record row to write to yet, so it reads as provisional
+   rather than as something a save would take. */
+.br-tail { flex: 0 0 auto; margin-top: var(--sp-5);
+  border-top: 1px dashed var(--line-2); padding-top: var(--sp-5); opacity: .8; }
+.br-live-row { border-style: dashed; }
 .br-bar { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap;
   padding: var(--sp-4) var(--sp-5); background: var(--bg-3);
   border-bottom: 1px solid var(--line); }
@@ -5689,9 +5716,8 @@ html[data-report="working"] .work-body {
 .brain-foot { display: flex; align-items: center; gap: var(--sp-5);
   padding: var(--sp-5) var(--sp-6); border-top: 1px solid var(--line); }
 .brain-foot .as-sub { flex: 1; }
-/* The two send controls only exist while a review is actually waiting: outside a
-   pause there is nothing to answer, and a dead button invites a click that does
-   nothing. The class sits on the footer itself, which is what the panel toggles. */
-.brain-foot button { display: none; }
-.brain-foot.br-live button { display: inline-block; }
+/* Save and reset are always there. This panel is the session, so there is no state
+   in which writing it is unavailable - the buttons used to hide outside a held call,
+   which was a rule from a design where the transcript had to be captured first. */
+.brain-foot button { display: inline-block; }
 .ho-btn.tiny { font-size: var(--fs-meta); padding: var(--sp-1) var(--sp-4); }
