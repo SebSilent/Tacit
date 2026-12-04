@@ -70,6 +70,11 @@ _BUDGET = ("{n} step(s) left in this turn. Stop gathering and answer now: the fi
 _FAILED = ("The last step's tool call failed{detail}. Fix the cause before repeating it: wrong path, "
            "wrong arguments, or a tool this mode does not allow.")
 _DO_IT = ("Do it now with your tools. Do not describe what you are going to do next.")
+# The same failure at low autonomy. "Fix the cause before repeating it" is an
+# instruction to investigate, which is exactly the latitude the person withdrew.
+_FAILED_ASK = ("The last step's tool call failed{detail}. At this autonomy level an obstacle is a "
+               "question, not a research task: say what failed and what you need decided, then stop. "
+               "Do not investigate alternatives or retry on your own.")
 # The plan_like guard above only reaches a step that runs NO tool. A model that
 # calls a tool between every paragraph of prose sails past it, and the prose is
 # replayed as the next step's example, so the turn spends its budget narrating.
@@ -199,6 +204,14 @@ _PLAN = re.compile(
 # ...unless it clearly contains an answer already.
 _ANSWERED = re.compile(r"```|\|\s|^\s*[-*]\s|^\s*\d+[\.\)]\s|total|error|fixed|pass(?:ed|ing)\b",
                        re.I | re.M)
+# A question put to the person is the turn handing a decision back, which is the
+# opposite of a plan. Without this the guard read "Let me know if you want me to
+# proceed" as planning and answered it with "Do it now with your tools", so an
+# agent that tried to ask was ordered to investigate instead - twenty calls on a
+# task that needed one, and the question arriving only at the end of them.
+_ASKS = re.compile(
+    r"\?|\b(let me know|want me to|should i|shall i|do you want|would you like|"
+    r"which (?:one|option|do you)|your call|up to you|prefer)\b", re.I)
 
 _enabled: bool | None = None
 _on_state = None      # cached config lookup, reset by set_enabled
@@ -256,7 +269,7 @@ def plan_like(text: str) -> bool:
     body = (text or "").strip()
     if not body or len(body) > 400:
         return False
-    if _ANSWERED.search(body):
+    if _ANSWERED.search(body) or _ASKS.search(body):
         return False
     return bool(_PLAN.search(body))
 
@@ -277,6 +290,8 @@ def for_step(*, step: int = 0, steps: int = 0, errors=(), repeated=(),
     """
     if not enabled():
         return ""
+    from . import config
+    latitude = config.autonomy_level()
 
     if errors:
         names = [str(e[0]) for e in errors]
@@ -291,8 +306,14 @@ def for_step(*, step: int = 0, steps: int = 0, errors=(), repeated=(),
         if any("timed out" in str(e[1]) for e in errors):
             text = _TIMEOUT.format(
                 detail=" (" + ", ".join(dict.fromkeys(names)) + ")")
+        elif latitude <= 3:
+            text = _FAILED_ASK.format(detail=" (" + ", ".join(dict.fromkeys(names)) + ")")
         else:
             text = _FAILED.format(detail=" (" + ", ".join(dict.fromkeys(names)) + ")") + detail
+    elif nothing_written and latitude <= 3:
+        # Nothing is owed on disk at this latitude: the task may have been a
+        # question, and nagging for an artifact is how a short errand grows a file.
+        return ""
     elif nothing_written:
         # Ahead of the repeat nudge: breaking the loop only helps if the run ends with
         # something on disk, which is what is actually graded.

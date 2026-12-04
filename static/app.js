@@ -3583,6 +3583,47 @@ if (taskStrip) {
   });
 }
 
+// ── autonomy dial ────────────────────────────────────────────────────
+// Under the composer, not in Settings: this is the control a person reaches for
+// between messages, and a setting three clicks away is a setting nobody changes.
+// 0 asks at the first obstacle, 7 is the shipped behaviour, 10 decides alone.
+const autoLevel = $('#autoLevel');
+const autoVal = $('#autoVal');
+const autoBand = $('#autoBand');
+
+function paintAutonomy(n, band) {
+  if (autoLevel) autoLevel.value = String(n);
+  if (autoVal) autoVal.textContent = String(n);
+  if (autoBand) autoBand.textContent = band || '';
+}
+
+async function loadAutonomyDial() {
+  try {
+    const r = await fetch('/api/harness/autonomy-level');
+    if (!r.ok) return;
+    const d = await r.json();
+    if (d && d.ok) paintAutonomy(d.autonomy_level, d.band);
+  } catch (e) { /* offline: the dial keeps the value in its markup */ }
+}
+
+if (autoLevel) {
+  autoLevel.addEventListener('input', () => {
+    if (autoVal) autoVal.textContent = autoLevel.value;
+  });
+  autoLevel.addEventListener('change', async () => {
+    try {
+      const r = await fetch('/api/harness/autonomy-level', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ level: Number(autoLevel.value) }),
+      });
+      const d = await r.json();
+      if (!d || !d.ok) { toast('could not set the autonomy level', true); return; }
+      paintAutonomy(d.autonomy_level, d.band);
+      toast(`autonomy ${d.autonomy_level} (${d.band})`);
+    } catch (e) { toast('could not set the autonomy level', true); }
+  });
+}
+
 // ── plan mode UI ─────────────────────────────────────────────────────
 const planToggle = $('#planToggle');
 const planStrip = $('#planStrip');
@@ -4033,6 +4074,7 @@ updateSteerHint();
   if (activeId !== bootId) connect();
   await loadInfo();
   await loadSoundPref();
+  await loadAutonomyDial();
   renderModelPickers();
   renderThinkSelect();
   renderModelChip();

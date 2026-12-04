@@ -3543,8 +3543,13 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
             # A step that announces intent and runs nothing is deliberation, not
             # progress. It gets one directive to act and another chance, which is
             # how the loop stops describing work it was supposed to be doing.
+            # Below four the person has asked to be consulted, so a step that
+            # stops to talk is the behaviour they want and must not be ordered back
+            # into acting. The question exemption in plan_like covers every level;
+            # this covers the rest of the talking shapes at low latitude.
             if (not chat and tools and not nested and depth == 0 and not capsule_on
                     and guidance.mechanism("plan_like")
+                    and config.autonomy_level() > 3
                     and guidance.plan_like(narration)
                     and forced < 2 and i + 1 < steps):
                 forced += 1

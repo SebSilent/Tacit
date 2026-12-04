@@ -170,11 +170,11 @@ frontend with no build step (`backend/main.py:183`).
 ## Reasoning levels
 
 Levels are passed through under the provider's own names where it has them, and the table that maps
-them is `REASONING_EFFORT` (`backend/config.py:1164-1167`). One translation belongs to Tacit and it is
+them is `REASONING_EFFORT` (`backend/config.py:1212-1215`). One translation belongs to Tacit and it is
 the one that was wrong: `off` must send a value that actually turns thinking off, because sending
 nothing leaves thinking on. That was measured on a live endpoint, where every named effort produced
 1.5k to 1.8k characters of reasoning while `none` and `off` produced zero
-(`backend/config.py:1162-1163`).
+(`backend/config.py:1210-1211`).
 
 ### What is replayed, and what is kept
 

@@ -190,6 +190,57 @@ SUMMARISED = ("[Compacted history of earlier work, reference only. This is a rec
               "force is the user's most recent message.]")
 
 
+# Autonomy level: how much deciding the agent does on its own inside a turn.
+# Seven is the shipped behaviour and adds NOTHING, so the default prompt is byte
+# for byte what it was; the dial only tightens below seven or loosens above it.
+# The wording is behavioural because the failure was behavioural: an obstacle
+# became a research project instead of a question.
+_AUTONOMY_ASK = (
+    "Autonomy level {n}/10, minimal. Do exactly what was asked, by the shortest path, and nothing "
+    "else. Do not investigate, gather context you were not asked for, or fix adjacent problems. "
+    "Uncertainty about what the person means is a question for them, not something to reason your "
+    "way to an answer: if the request is ambiguous, ask at once, even on the first step. At the first "
+    "obstacle, missing fact, or decision the request did not settle, stop and ask one short question "
+    "naming the options you see. Stopping early to ask is the correct outcome, not a failure. An "
+    "obstacle is a question, not a research task: \"not enough disk space, want me to check what can "
+    "be deleted?\" is the whole turn.")
+_AUTONOMY_LOW = (
+    "Autonomy level {n}/10, low. Do what was asked with the least inspection that makes it correct; "
+    "read what you are about to change. If you are unsure what was meant, ask instead of choosing an "
+    "interpretation and reasoning your way to a conclusion. Any decision the request did not settle "
+    "- deleting files, freeing space, changing scope, choosing between approaches - belongs to the "
+    "person: stop and ask with options before spending calls on it, not after.")
+_AUTONOMY_MID = (
+    "Autonomy level {n}/10, moderate. Resolve small obstacles yourself when the fix is obvious and "
+    "reversible. Ask when the meaning is unclear instead of picking an interpretation and running "
+    "with it. Anything that spends real work, destroys data, or changes what was asked goes back "
+    "to the person as a question with options, before the investigation rather than after it.")
+_AUTONOMY_HIGH = (
+    "Autonomy level {n}/10, high. Use your judgement: investigate when it materially helps, decide "
+    "the small things yourself, and say what you decided. Ask only when a choice is genuinely the "
+    "person's - destructive, irreversible, or a change of scope.")
+_AUTONOMY_FULL = (
+    "Autonomy level {n}/10, full. Decide and proceed. Investigate obstacles yourself, choose between "
+    "approaches, and carry the task to a finished result without checking in. Report the decisions "
+    "you made and why at the end. Ask only when truly blocked with no defensible option.")
+
+
+def autonomy_directive(level: int | None = None) -> str:
+    """The standing-prompt block for this latitude. Empty at the default."""
+    n = config.autonomy_level() if level is None else int(level)
+    if n <= 2:
+        return _AUTONOMY_ASK.format(n=n)
+    if n <= 4:
+        return _AUTONOMY_LOW.format(n=n)
+    if n <= 6:
+        return _AUTONOMY_MID.format(n=n)
+    if n == 7:
+        return ""
+    if n == 8:
+        return _AUTONOMY_HIGH.format(n=n)
+    return _AUTONOMY_FULL.format(n=n)
+
+
 def system_prompt(project: str | None = None, readonly: bool = False,
                   subagent: bool = False, chat: bool = False,
                   session: str = "", policy: str | None = None,
@@ -252,6 +303,12 @@ def system_prompt(project: str | None = None, readonly: bool = False,
         directive = _policy_mod.directive(mode)
         if directive:
             parts.append(directive)
+    # Latitude applies to a sub-agent too: it is the one spending calls on a
+    # delegated errand, and a parent that asks early wants its errands short.
+    if not chat:
+        latitude = autonomy_directive()
+        if latitude:
+            parts.append(latitude)
     if not chat:
         from .. import skills as _skills
         listing = _skills.index()

@@ -30,7 +30,7 @@ question so the switch can say so instead of lying (`backend/config.py:630-637`)
 
 `TACIT_TEMPERATURE` is the exception to "environment always wins": it is a person typing a number,
 so a per-model `temperature` in the catalog beats it for that model
-(`backend/config.py:899-902`, `backend/ai/engine.py:21`).
+(`backend/config.py:947-950`, `backend/ai/engine.py:21`).
 
 ## Environment variables
 
@@ -43,7 +43,7 @@ the README.
 |---|---|---|
 | `TACIT_HOME` | `~/.tacit` | `backend/config.py:84` |
 | `TACIT_USER_HOME` | your home directory | `backend/config.py:84` |
-| `TACIT_PROJECTS_ROOTS` | none | `backend/config.py:924` |
+| `TACIT_PROJECTS_ROOTS` | none | `backend/config.py:972` |
 
 `TACIT_USER_HOME` moves where `~/.tacit` is looked for without moving the state directory itself,
 which is what the tests use to keep a run off your real data.
@@ -193,17 +193,17 @@ swallow it.
 | `TACIT_VCS_TIMEOUT` | `120` | `backend/vcs.py:26` |
 | `TACIT_VCS_NAME` | none | `backend/vcs.py:177` |
 | `TACIT_VCS_EMAIL` | none | `backend/vcs.py:178` |
-| `TACIT_PROMPT_CACHE` | `auto` | `backend/config.py:1175` |
-| `TACIT_ANTHROPIC_MAX_TOKENS` | `8192` | `backend/config.py:1177` |
-| `TACIT_ANTHROPIC_VERSION` | `2023-06-01` | `backend/config.py:1178` |
-| `TACIT_ANTHROPIC_THINKING` | `4096` | `backend/config.py:1179` |
+| `TACIT_PROMPT_CACHE` | `auto` | `backend/config.py:1223` |
+| `TACIT_ANTHROPIC_MAX_TOKENS` | `8192` | `backend/config.py:1225` |
+| `TACIT_ANTHROPIC_VERSION` | `2023-06-01` | `backend/config.py:1226` |
+| `TACIT_ANTHROPIC_THINKING` | `4096` | `backend/config.py:1227` |
 
 The two git identity variables work only as a pair (`backend/vcs.py:176-180`), and they are read
 before the values stored in **Settings**, not after.
 
 `TACIT_PROMPT_CACHE=auto` marks cache breakpoints only on endpoints known to understand them,
 because an OpenAI-compatible server that has never seen `cache_control` may reject the request
-outright (`backend/config.py:1113-1118`).
+outright (`backend/config.py:1161-1166`).
 
 ### Test and portability hooks
 
@@ -231,7 +231,7 @@ Plain JSON at `~/.tacit/prefs.json` (`backend/config.py:88`), written through
 | `sudoEnabled` | `backend/sudo.py:341` | absent means no elevation; honoured only where `sudo` exists |
 | `disabledTools` | `backend/agent.py:1109-1119`, `backend/profiles.py:361` | tool names removed from the registry |
 | `archiveTool` | `backend/config.py:560` | the archive reader's switch; absent means on |
-| `projectRoots` | `backend/config.py:916` | folders the workspace picker offers |
+| `projectRoots` | `backend/config.py:964` | folders the workspace picker offers |
 | `noContextFiles` | `backend/routers/api.py:936`, `:897` | stop reading `AGENTS.md` and friends |
 | `memoryBudget` | `backend/memory_store.py:142` | startup memory ceiling in tokens |
 | `memoryBudgetOverride` | `backend/memory_store.py:147` | lifts the 500 ceiling to 100,000 |
@@ -244,7 +244,7 @@ silent.
 
 | File | Written by | Holds |
 |---|---|---|
-| `~/.tacit/models.json` | `backend/config.py:834`, seeded at `:402-403` | providers, models, the default ref |
+| `~/.tacit/models.json` | `backend/config.py:882`, seeded at `:402-403` | providers, models, the default ref |
 | `~/.tacit/.env` | `backend/config.py:87` | API keys, masked in the interface |
 | `~/.tacit/secrets.json` | `backend/secrets.py:175`, read at `:192` | encrypted values, one per name; the sudo password is the only one today |
 | `~/.tacit/secret.key` | `backend/secrets.py:63` | the key the store is encrypted under, hex, written `0600` |

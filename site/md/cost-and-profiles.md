@@ -12,10 +12,10 @@ The standing prompt is assembled in one function (`backend/ai/prompts.py:183`-19
 |---|---|---|
 | Base instructions | `backend/ai/prompts.py:10-26` | always, or `SUBAGENT` (`:69-76`) for a delegated run |
 | The version-control rule | `backend/ai/prompts.py:4-8`, chosen at `:179` | always, and it tracks the setting so the prompt never claims something the shell guard would refuse |
-| Project scope | `backend/ai/prompts.py:69`-37`, added at `:167-168` | when the session has a usable project (`backend/config.py:846`) |
+| Project scope | `backend/ai/prompts.py:69`-37`, added at `:167-168` | when the session has a usable project (`backend/config.py:894`) |
 | Scratch-workspace notice | `backend/ai/prompts.py:62`-44`, added at `:169-174` | when there is no usable project and a session id, so the model is told where it is working |
 | Read-only or chat notice | `backend/ai/prompts.py:69`-50`, added at `:179-182` | per mode |
-| Skill index | added at `backend/ai/prompts.py:224`-195` | only when skills exist; bodies are fetched on demand by the `skill` tool |
+| Skill index | added at `backend/ai/prompts.py:275`-195` | only when skills exist; bodies are fetched on demand by the `skill` tool |
 
 On top of that sits the tool schemas, then plugin tools, then memory, then any eagerly injected MCP
 schemas. `cost_of` returns those five numbers separately rather than one total, so a reader can see

@@ -2971,6 +2971,35 @@ body.compacting #sendBtn { opacity: .55; cursor: progress; }
   font-size: var(--fs-3);
   line-height: 1.4;
 }
+/* The autonomy dial lives under the composer, beside the connection hint: it is
+   the control a person reaches for between messages, so it is where the messages
+   are written. The number and its band sit beside the thumb, readable without
+   dragging it. */
+.composer-dial {
+  max-width: var(--content-w);
+  margin: var(--sp-4) auto 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-5);
+  font-size: var(--fs-2);
+  color: var(--fadetext);
+}
+.cd-label { font-family: var(--mono); }
+.composer-dial input[type="range"] {
+  width: 130px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.cd-val {
+  font-family: var(--mono);
+  font-size: var(--fs-2);
+  font-weight: 600;
+  color: var(--text);
+  min-width: 2ch;
+  text-align: right;
+}
+.cd-band { font-family: var(--mono); opacity: .8; }
 .tgl {
   width: 38px;
   height: 20px;

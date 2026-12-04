@@ -54,31 +54,31 @@ now ignored: a session is created by the user, not by a mention of an id (`backe
 
 ## Where a session's tools operate
 
-One rule, shared by every caller (`backend/config.py:1058-1076`):
+One rule, shared by every caller (`backend/config.py:1106-1124`):
 
 - a project that exists always wins, because a session with a workdir must never be re-rooted into a
   scratch folder;
 - a project that is named but missing counts as no project, because silently working in the home
   folder is worse than working in a scratch folder and stale paths arrive from stored sessions;
 - only then does the session get `~/.tacit/workspaces/<sanitized id>`, created on demand
-  (`backend/config.py:1008-1022`).
+  (`backend/config.py:1056-1070`).
 
 The home directory is not a fallback any more. It used to be, which meant a session with no project,
 or with a project that had since been deleted, read and wrote in your home folder with only a short
-blocklist in the way (`backend/config.py:1063-1066`). The scratch folder is why
+blocklist in the way (`backend/config.py:1111-1114`). The scratch folder is why
 `WORKSPACES_DIR` exists at all (`backend/config.py:91-93`).
 
 Session ids are sanitised to alphanumerics, dot, underscore and hyphen, with anything else replaced by
-an underscore and the result capped at 48 characters (`backend/config.py:1004-1005`).
+an underscore and the result capped at 48 characters (`backend/config.py:1052-1053`).
 
 ## Deleting
 
 `remove_workspace` deletes one session's scratch folder when the session is removed, because a deleted
 session's files would otherwise sit in `workspaces/` forever: nothing else collects them, and they are
-the thing the model wrote while nobody had chosen a project for it (`backend/config.py:1025-1048`). It
+the thing the model wrote while nobody had chosen a project for it (`backend/config.py:1073-1096`). It
 refuses anything that is not a real per-session folder, since an empty id maps to the shared `default`
 and a path outside `WORKSPACES_DIR` is not Tacit's to delete, and it returns false rather than raising,
-because a failed cleanup must not make the delete look like it failed (`backend/config.py:1032-1048`).
+because a failed cleanup must not make the delete look like it failed (`backend/config.py:1080-1096`).
 
 The audit ledger is the exception. It is append-only and nothing in it is edited or removed, so the
 interface action that looks like clearing it is a rotation: the file is renamed, kept, and the rotation
@@ -101,7 +101,7 @@ runtime is three packages (`requirements.txt:3-5`). What that buys: the password
 What it does not buy: anything reading both files as this user can decrypt it, and the agent runs as
 this user. Its own file tools are stopped by the name list above, and `run_shell` cannot reach
 `~/.tacit` at all, because a shell without a project is rooted in a scratch folder rather than in your
-home (`backend/config.py:1008-1022`), so `cat ~/.tacit/secret.key` comes back `outside the project`. A
+home (`backend/config.py:1056-1070`), so `cat ~/.tacit/secret.key` comes back `outside the project`. A
 process running as your user with no such rule in the way is not stopped by this.
 
 The ledger masks on the way in rather than on the way out, at any depth, and the MCP layer redacts

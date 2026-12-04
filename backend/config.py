@@ -745,6 +745,54 @@ def set_snapshot_budget(nbytes) -> int:
     return n
 
 
+# How much deciding the agent does without asking. This is NOT the autonomous
+# policy (backend/policy.py), which is about whether anyone is watching the turn;
+# it is about latitude inside a turn a person is driving. The measured complaint:
+# asked to download one model, the agent spent twenty calls investigating a disk
+# space problem nobody had delegated, and only then asked. Seven is the behaviour
+# Tacit shipped with, so seven adds no prompt text at all and the default is
+# unchanged; below it the agent asks earlier, above it decides more.
+AUTONOMY_LEVEL_DEFAULT = 7
+AUTONOMY_LEVEL_MAX = 10
+
+
+def autonomy_level() -> int:
+    """0-10, clamped. The pref wins over the environment, as the budget does."""
+    v = prefs().get("autonomyLevel")
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        return max(0, min(AUTONOMY_LEVEL_MAX, int(v)))
+    raw = os.environ.get("TACIT_AUTONOMY_LEVEL")
+    if raw:
+        try:
+            return max(0, min(AUTONOMY_LEVEL_MAX, int(float(raw))))
+        except ValueError:
+            pass
+    return AUTONOMY_LEVEL_DEFAULT
+
+
+# The name of each band, so the interface can say what a number means without
+# keeping its own copy of the thresholds.
+AUTONOMY_BANDS = ((0, 2, "minimal"), (3, 4, "low"), (5, 6, "moderate"),
+                  (7, 7, "default"), (8, 8, "high"), (9, 10, "full"))
+
+
+def autonomy_band(n: int | None = None) -> str:
+    v = autonomy_level() if n is None else int(n)
+    for lo, hi, name in AUTONOMY_BANDS:
+        if lo <= v <= hi:
+            return name
+    return "default"
+
+
+def set_autonomy_level(n) -> int:
+    try:
+        v = max(0, min(AUTONOMY_LEVEL_MAX, int(n)))
+    except (TypeError, ValueError):
+        v = AUTONOMY_LEVEL_DEFAULT
+    save_prefs({"autonomyLevel": v})
+    return v
+
+
 def save_prefs(patch: dict) -> dict:
     merged = {**prefs(), **patch}
     write_json(PREFS_FILE, merged)

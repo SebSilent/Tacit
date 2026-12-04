@@ -186,7 +186,7 @@ actually supports.
 
 The last row matters most: a server that has never seen `cache_control` may reject the body outright, so
 nothing is added there. A rejection is retried once without the markers before any event streams
-(`backend/config.py:1170-1175`). One measured run on an OpenAI-compatible endpoint reported **71.1%** of
+(`backend/config.py:1218-1223`). One measured run on an OpenAI-compatible endpoint reported **71.1%** of
 prompt tokens served from cache.
 
 ---

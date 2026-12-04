@@ -21,7 +21,7 @@ from it, so tests that believed they were isolated wrote fixture sessions into t
 deliberately excluded, because tests must be able to read those (`:14-15`).
 
 Redirecting a path works because the store re-reads it on every call rather than caching it at import
-(`backend/store.py:9-17`, `backend/config.py:916-921`). A test that redirected `WORKSPACES_DIR` had to
+(`backend/store.py:9-17`, `backend/config.py:964-969`). A test that redirected `WORKSPACES_DIR` had to
 actually redirect it.
 
 ## What the suite holds down
@@ -249,7 +249,7 @@ because one cell spent 26 of its 29 shell calls on refused repeats and ended wit
 canonical argument hash covering every character, so two long calls that differ only in their tail stay
 distinct (`backend/agent.py:1325-1334`). A mutation clears the repeat cache while keeping the
 mutating call's own entry, so an identical read after a write executes again instead of quoting the
-bytes it replaced (`backend/agent.py:3627-3656`). What counts as verification is structural: a run
+bytes it replaced (`backend/agent.py:3632-3661`). What counts as verification is structural: a run
 verifies only when it followed this turn's most recent successful write,
 its exit comes from the structured result rather than the text, and it did not fail
 (`backend/agent.py:2857-2905`), and the run and write are ordered by a logical sequence because a

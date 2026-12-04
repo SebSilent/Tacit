@@ -1086,6 +1086,29 @@ async def set_deliver_guarantee(request: Request):
     return _ok(deliver_guarantee=config.deliver_guarantee())
 
 
+@router.get("/api/harness/autonomy-level")
+async def get_autonomy_level():
+    """How much deciding the agent does without asking, 0-10.
+
+    Distinct from the autonomous policy: that one is about whether anyone is
+    watching the turn, this one is about latitude inside a turn a person is driving.
+    """
+    n = config.autonomy_level()
+    return _ok(autonomy_level=n, band=config.autonomy_band(n),
+               default=config.AUTONOMY_LEVEL_DEFAULT, max=config.AUTONOMY_LEVEL_MAX)
+
+
+@router.post("/api/harness/autonomy-level")
+async def set_autonomy_level(request: Request):
+    try:
+        body = await request.json()
+    except Exception:  # noqa: BLE001
+        body = {}
+    n = config.set_autonomy_level(body.get("level"))
+    return _ok(autonomy_level=n, band=config.autonomy_band(n),
+               default=config.AUTONOMY_LEVEL_DEFAULT, max=config.AUTONOMY_LEVEL_MAX)
+
+
 @router.get("/api/harness/limits")
 async def get_limits():
     """The turn budgets, as the next turn will read them, plus their bounds."""

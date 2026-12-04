@@ -143,10 +143,23 @@ GZIP_BASELINE = 115_372
 # gzip (the same files plus index.html). Each budget below is that figure plus
 # ~4%, the margin this file re-measures on every prior addition instead of nudging
 # upward - re-measuring is the note.
-RAW_BUDGET = 597_000
-GZIP_BUDGET = 164_000
-SHIPPED_RAW_BUDGET = 625_000
-SHIPPED_GZIP_BUDGET = 171_000
+# Re-measured 2026-12-03, after three additions and one rework: the sidebar became
+# an explorer (folders, drag to order), the Snapshots panel gained a storage block
+# with an allocation and a collector, the autonomy dial moved under the composer,
+# and Brain Surgeon stopped being a review of a captured list and became the
+# transcript itself. Measured: page 598,753 raw / 164,234 gzip; union 627,450 /
+# 170,748. Figures plus ~4%, as every note above was set.
+#
+# What the bytes bought: a person can file their sessions and drag them into order
+# instead of hunting a recency list; they can see what snapshots cost and cap them
+# before the disk fills; and they can set how much the agent decides without asking
+# from beside the input, between messages, instead of three clicks into Settings.
+# The Brain Surgeon rework is a net simplification - the mode switch, the wait, the
+# review gate and the identity map that only existed to label a snapshot are gone.
+RAW_BUDGET = 623_000
+GZIP_BUDGET = 171_000
+SHIPPED_RAW_BUDGET = 653_000
+SHIPPED_GZIP_BUDGET = 178_000
 
 # What one delegated handler on the transcript surface is allowed to route.
 # `.msg-snap` joined this set with PLAN item 4: the undo-point control on a message.
