@@ -559,6 +559,154 @@ async function syncServerRegistry() {
   }
 }
 
+// ── the sidebar's arrangement ──────────────────────────────────────────
+// Folders and a manual order, kept on the server beside the sessions they
+// organise and mirrored here so an offline reload keeps the shape. Recency still
+// decides where a session with no entry goes: one started in another window must
+// appear, not hide behind a layout that has never heard of it.
+const LAYOUT_KEY = 'tacit.layout';
+let layout = { folders: [], items: [] };
+let layoutTimer = null;
+let dragNode = null;        // {kind: 'session'|'folder', id}
+let hintEl = null;
+let hintZone = '';
+
+function readLocalLayout() {
+  try {
+    const p = JSON.parse(localStorage.getItem(LAYOUT_KEY) || 'null');
+    if (p && Array.isArray(p.folders) && Array.isArray(p.items)) return p;
+  } catch (e) { /* corrupt mirror: the server copy is the arrangement */ }
+  return { folders: [], items: [] };
+}
+
+async function loadLayout() {
+  layout = readLocalLayout();
+  try {
+    const r = await fetch('/api/sessions/layout');
+    if (r.ok) {
+      const d = await r.json();
+      if (d && Array.isArray(d.folders) && Array.isArray(d.items)) layout = d;
+    }
+  } catch (e) { /* offline: the mirror holds */ }
+  renderSessionList();
+}
+
+function persistLayout() {
+  try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout)); } catch (e) { /* quota */ }
+  if (layoutTimer) clearTimeout(layoutTimer);
+  layoutTimer = setTimeout(async () => {
+    try {
+      const r = await fetch('/api/sessions/layout', {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(layout),
+      });
+      if (!r.ok) return;
+      const d = await r.json();
+      // The server reparents what it cannot keep (a cycle, a too-deep chain). Draw
+      // what it kept rather than assuming the move stuck.
+      if (d && Array.isArray(d.folders)) { layout = d; renderSessionList(); }
+    } catch (e) { /* offline: the mirror holds it until the next change */ }
+  }, 350);
+}
+
+const folderById = id => layout.folders.find(f => f.id === id) || null;
+const itemById = id => layout.items.find(i => i.id === id) || null;
+const parentOf = c => (c.node.parent || null);
+
+// One sequence per parent, folders and sessions together: an explorer lets a file
+// sit above a folder, and two separate orders cannot express that position.
+function childrenOf(pid) {
+  const want = pid || null;
+  const out = [];
+  for (const f of layout.folders) if ((f.parent || null) === want) out.push({ kind: 'folder', node: f });
+  for (const i of layout.items) if ((i.parent || null) === want) out.push({ kind: 'session', node: i });
+  out.sort((a, b) => (a.node.pos - b.node.pos)
+    || (a.kind === b.kind ? 0 : a.kind === 'folder' ? -1 : 1));
+  return out;
+}
+
+function renumber(pid) {
+  childrenOf(pid).forEach((c, n) => { c.node.pos = n; });
+}
+
+// Before the first move, adopt the order already on screen. Without this the
+// unplaced sessions (drawn first, newest first) would jump below the placed ones
+// the moment a drag gave them positions.
+function materialiseLayout() {
+  const placed = new Set(layout.items.map(i => i.id));
+  const loose = sessions.filter(s => !placed.has(s.id));
+  if (!loose.length) return;
+  const roots = childrenOf(null);
+  const merged = loose.map(s => ({ kind: 'session', node: { id: s.id, parent: null, pos: 0 } }))
+    .concat(roots);
+  layout.items = layout.items.filter(i => (i.parent || null) !== null);
+  merged.forEach((c, n) => {
+    c.node.pos = n;
+    if (!itemById(c.node.id)) layout.items.push(c.node);
+  });
+}
+
+function isInside(folderId, ancestorId) {
+  let cur = folderById(folderId);
+  const seen = new Set();
+  while (cur && !seen.has(cur.id)) {
+    if (cur.id === ancestorId) return true;
+    seen.add(cur.id);
+    cur = cur.parent ? folderById(cur.parent) : null;
+  }
+  return false;
+}
+
+function moveNode(src, destParent, index) {
+  const node = src.kind === 'folder' ? folderById(src.id) : itemById(src.id);
+  if (!node) return false;
+  const oldParent = node.parent || null;
+  node.parent = destParent || null;
+  const sibs = childrenOf(destParent).filter(c => !(c.kind === src.kind && c.node.id === src.id));
+  sibs.splice(Math.max(0, Math.min(index, sibs.length)), 0, { kind: src.kind, node });
+  sibs.forEach((c, n) => { c.node.pos = n; });
+  if ((destParent || null) !== oldParent) renumber(oldParent);
+  return true;
+}
+
+function newFolder(parent) {
+  materialiseLayout();
+  const id = 'f-' + Math.random().toString(36).slice(2, 10);
+  const sibs = childrenOf(parent || null);
+  layout.folders.push({ id, name: 'New folder', parent: parent || null, pos: sibs.length, open: true });
+  if (parent) { const p = folderById(parent); if (p) p.open = true; }
+  renumber(parent || null);
+  persistLayout();
+  renderSessionList();
+  const row = sessionListEl.querySelector(`[data-folder="${id}"] .s-title`);
+  if (row) inlineRename(row, 'New folder', v => renameFolder(id, v));
+}
+
+function renameFolder(id, name) {
+  const f = folderById(id);
+  if (!f) return;
+  const v = String(name || '').trim().slice(0, 60);
+  if (!v || v === f.name) { renderSessionList(); return; }
+  f.name = v;
+  persistLayout();
+  renderSessionList();
+}
+
+// Deleting a folder files its contents back out; it never deletes a session.
+function deleteFolder(id) {
+  const f = folderById(id);
+  if (!f) return;
+  const par = f.parent || null;
+  const at = childrenOf(par).findIndex(c => c.kind === 'folder' && c.node.id === id);
+  const kids = childrenOf(id);
+  layout.folders = layout.folders.filter(x => x.id !== id);
+  kids.forEach((c, n) => { c.node.parent = par; c.node.pos = Math.max(0, at) + n; });
+  renumber(par);
+  persistLayout();
+  renderSessionList();
+  toast(kids.length ? `Folder removed, ${kids.length} item(s) moved out` : 'Folder removed');
+}
+
 async function loadServerRegistry() {
   try {
     const r = await fetch('/api/sessions/registry');
@@ -662,6 +810,7 @@ async function ensureFull(s) {
 
 async function initSessions() {
   await loadServerRegistry();
+  await loadLayout();
   if (!activeId || !sessions.find(s => s.id === activeId)) {
     activeId = sessions.length ? sessions[0].id : null;
   }
@@ -2282,14 +2431,29 @@ function markActiveSessionState(state) {
   renderSessionList();
 }
 
+// An explorer, not a recency dump: folders, a manual order, and a drag that means
+// what it looks like. The row cap is a render budget, not a filing rule - a session
+// past it is still in the layout and still reachable by search or by its own URL.
+const SIDEBAR_ROW_CAP = 200;
+
 function renderSessionList() {
   sessionListEl.innerHTML = '';
-  for (const s of sessions.slice(0, 30)) {
+  hintEl = null;
+  hintZone = '';
+  let drawn = 0;
+  const placed = new Set(layout.items.map(i => i.id));
+
+  function drawSession(s, depth) {
+    if (drawn >= SIDEBAR_ROW_CAP) return;
+    drawn++;
     const st = sessionStates[s.id] || {};
     const working = !!(st.busy || s._busy);
     const el = document.createElement('div');
     el.className = 'session-item' + (s.id === activeId ? ' active' : '')
       + (working ? ' working' : '');
+    el.draggable = true;
+    el.dataset.sid = s.id;
+    el.style.setProperty('--depth', String(depth));
     el.innerHTML = `
       <span class="s-dot" title="${working ? 'working' : 'idle'}"></span>
       <svg class="s-icon" viewBox="0 0 24 24" fill="none"><path d="M5 4h14v11H8l-3 3V4z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
@@ -2298,7 +2462,7 @@ function renderSessionList() {
       <button class="s-del" title="Delete"><svg viewBox="0 0 24 24" fill="none"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>`;
     const titleEl = el.querySelector('.s-title');
     titleEl.textContent = s.title || 'untitled';
-    titleEl.title = working ? 'Working…' : 'Double-click to rename';
+    titleEl.title = working ? 'Working…' : 'Double-click to rename, drag to file';
     titleEl.addEventListener('dblclick', e => {
       e.stopPropagation();
       inlineRename(titleEl, s.title, v => renameSession(s.id, v));
@@ -2316,9 +2480,174 @@ function renderSessionList() {
       e.stopPropagation();
       deleteSession(s.id);
     });
+    wireDrag(el, { kind: 'session', id: s.id });
     sessionListEl.appendChild(el);
   }
+
+  function drawFolder(f, depth) {
+    if (drawn >= SIDEBAR_ROW_CAP) return;
+    drawn++;
+    const kids = childrenOf(f.id);
+    const el = document.createElement('div');
+    el.className = 'session-item folder' + (f.open ? ' open' : '');
+    el.draggable = true;
+    el.dataset.folder = f.id;
+    el.style.setProperty('--depth', String(depth));
+    el.innerHTML = `
+      <svg class="s-chev" viewBox="0 0 24 24" fill="none"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <svg class="s-icon" viewBox="0 0 24 24" fill="none"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+      <span class="s-title"></span>
+      <span class="s-count">${kids.length || ''}</span>
+      <button class="s-del" title="Remove folder; its contents move out"><svg viewBox="0 0 24 24" fill="none"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>`;
+    const titleEl = el.querySelector('.s-title');
+    titleEl.textContent = f.name;
+    titleEl.title = 'Click to ' + (f.open ? 'collapse' : 'expand') + ', double-click to rename';
+    titleEl.addEventListener('dblclick', e => {
+      e.stopPropagation();
+      inlineRename(titleEl, f.name, v => renameFolder(f.id, v));
+    });
+    el.addEventListener('click', e => {
+      if (e.target.closest('.s-del')) return;
+      f.open = !f.open;
+      persistLayout();
+      renderSessionList();
+    });
+    el.querySelector('.s-del').addEventListener('click', e => {
+      e.stopPropagation();
+      deleteFolder(f.id);
+    });
+    wireDrag(el, { kind: 'folder', id: f.id });
+    sessionListEl.appendChild(el);
+    if (!f.open) return;
+    for (const c of kids) {
+      if (c.kind === 'folder') drawFolder(c.node, depth + 1);
+      else {
+        const s = sessions.find(x => x.id === c.node.id);
+        if (s) drawSession(s, depth + 1);
+      }
+    }
+  }
+
+  // A session with no entry is drawn first, newest first: it exists, it is new, and
+  // a layout that has never heard of it must not be the reason it is invisible.
+  for (const s of sessions) if (!placed.has(s.id)) drawSession(s, 0);
+  for (const c of childrenOf(null)) {
+    if (c.kind === 'folder') drawFolder(c.node, 0);
+    else {
+      const s = sessions.find(x => x.id === c.node.id);
+      if (s) drawSession(s, 0);
+    }
+  }
 }
+
+// ── drag and drop ──────────────────────────────────────────────────────
+// Three zones on a folder (above, inside, below) and two on a session (above,
+// below), which is what an explorer does and what a person expects when they let
+// go. The hint is drawn on the row itself, so the drop is visible before it happens.
+function clearHint() {
+  if (hintEl) hintEl.classList.remove('drop-before', 'drop-after', 'drop-into');
+  hintEl = null;
+  hintZone = '';
+}
+
+function zoneFor(e, el, kind) {
+  const r = el.getBoundingClientRect();
+  const y = (e.clientY - r.top) / Math.max(1, r.height);
+  if (kind === 'folder') return y < 0.25 ? 'before' : y > 0.75 ? 'after' : 'into';
+  return y < 0.5 ? 'before' : 'after';
+}
+
+function wireDrag(el, node) {
+  el.addEventListener('dragstart', e => {
+    dragNode = node;
+    el.classList.add('dragging');
+    if (e.dataTransfer) {
+      e.dataTransfer.effectAllowed = 'move';
+      // Firefox refuses to start a drag without data on the transfer.
+      try { e.dataTransfer.setData('text/plain', node.id); } catch (err) { /* older engine */ }
+    }
+  });
+  el.addEventListener('dragend', () => {
+    el.classList.remove('dragging');
+    dragNode = null;
+    clearHint();
+  });
+  el.addEventListener('dragover', e => {
+    if (!dragNode) return;
+    if (dragNode.kind === node.kind && dragNode.id === node.id) return;
+    // A folder cannot be dropped into its own subtree; the row is not a target.
+    if (dragNode.kind === 'folder' && node.kind === 'folder' && isInside(node.id, dragNode.id)) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+    const zone = zoneFor(e, el, node.kind);
+    if (hintEl !== el || hintZone !== zone) {
+      clearHint();
+      hintEl = el;
+      hintZone = zone;
+      el.classList.add('drop-' + zone);
+    }
+  });
+  el.addEventListener('dragleave', () => { if (hintEl === el) clearHint(); });
+  el.addEventListener('drop', e => {
+    if (!dragNode) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const zone = zoneFor(e, el, node.kind);
+    const src = dragNode;
+    clearHint();
+    dropOn(src, node, zone);
+  });
+}
+
+function dropOn(src, target, zone) {
+  if (src.kind === target.kind && src.id === target.id) return;
+  if (src.kind === 'folder' && target.kind === 'folder' && isInside(target.id, src.id)) {
+    toast('A folder cannot go inside itself', true);
+    return;
+  }
+  // Give every visible session a position first, so the order on screen is the
+  // order the move is computed against and nothing jumps on the first drag.
+  materialiseLayout();
+  let dest, index;
+  if (zone === 'into') {
+    dest = target.id;
+    const f = folderById(dest);
+    if (!f) return;
+    f.open = true;
+    index = childrenOf(dest).filter(c => !(c.kind === src.kind && c.node.id === src.id)).length;
+  } else {
+    const tn = target.kind === 'folder' ? folderById(target.id) : itemById(target.id);
+    if (!tn) return;
+    dest = tn.parent || null;
+    const sibs = childrenOf(dest).filter(c => !(c.kind === src.kind && c.node.id === src.id));
+    const ti = sibs.findIndex(c => c.kind === target.kind && c.node.id === target.id);
+    index = zone === 'before' ? Math.max(0, ti) : Math.max(0, ti) + 1;
+  }
+  if (!moveNode(src, dest, index)) return;
+  persistLayout();
+  renderSessionList();
+}
+
+// Empty space below the rows is the top level's end, so a drag out of a folder has
+// somewhere to land that does not require aiming at another row.
+sessionListEl.addEventListener('dragover', e => {
+  if (!dragNode || e.target !== sessionListEl) return;
+  e.preventDefault();
+  if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+});
+sessionListEl.addEventListener('drop', e => {
+  if (!dragNode || e.target !== sessionListEl) return;
+  e.preventDefault();
+  const src = dragNode;
+  clearHint();
+  materialiseLayout();
+  moveNode(src, null, childrenOf(null).length);
+  persistLayout();
+  renderSessionList();
+});
+
+const newFolderBtn = $('#newFolderBtn');
+if (newFolderBtn) newFolderBtn.addEventListener('click', () => newFolder(null));
 
 // Stop a session's turn from its row; possibly a session you are not
 // looking at. Its own socket carries the abort; nothing else is touched.

@@ -776,6 +776,26 @@ async def post_registry(request: Request):
     return store.merge(await request.json())
 
 
+@router.get("/api/sessions/layout")
+def get_layout():
+    """The sidebar's folders and manual order. Declared before /{sid} so "layout"
+    is a route and not a session id."""
+    return store.layout()
+
+
+@router.put("/api/sessions/layout")
+async def put_layout(request: Request):
+    """Write the arrangement. Returns what was kept, so a client whose move was
+    reparented or dropped redraws from the truth instead of assuming it stuck."""
+    try:
+        body = await request.json()
+    except Exception:  # noqa: BLE001
+        # An empty or unparseable body is an empty arrangement, not a 500: the
+        # caller is a sidebar trying to save, and a crash here loses the move.
+        body = {}
+    return store.save_layout(body)
+
+
 @router.get("/api/sessions/{sid}")
 def get_session(sid: str):
     rec = store.get(sid)

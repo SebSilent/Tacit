@@ -393,3 +393,123 @@ def merge(payload: dict) -> dict:
         save(local)
         by_id[sid] = local
     return registry(list(by_id.values()))
+# ── the sidebar's arrangement ──────────────────────────────────────────
+# Recency is a good default and a bad filing system. Twenty sessions from three
+# unrelated jobs interleave by last touch, so the one you want is wherever the
+# last turn happened to leave it. This is the person's own arrangement: folders
+# and a manual order, kept beside the index it organises.
+#
+# It is an OVERLAY, not a replacement. A session with no entry here still shows,
+# at the top level in recency order, so a session created in another window is
+# never hidden by a layout that has not heard of it. Nothing in here can delete a
+# session or move a transcript: it says where a row is drawn, and nothing else.
+
+LAYOUT_NAME_MAX = 60
+LAYOUT_DEPTH_MAX = 6
+
+
+def _layout_path() -> Path:
+    return config.SESSIONS_DIR / "layout.json"
+
+
+def layout() -> dict:
+    """The arrangement as stored, cleaned. Never raises on a malformed file."""
+    return _clean_layout(config.read_json(_layout_path(), None))
+
+
+def save_layout(doc) -> dict:
+    """Validate, normalise and write an arrangement. Returns what was kept.
+
+    A bad node is dropped or reparented rather than refusing the whole document:
+    the interface has already drawn the move, and a refusal would leave the screen
+    and the disk disagreeing about where a session lives.
+    """
+    clean = _clean_layout(doc)
+    config.write_json(_layout_path(), clean)
+    return clean
+
+
+def _clean_layout(doc) -> dict:
+    raw = doc if isinstance(doc, dict) else {}
+    # A hand-edited file can hold anything at these keys, and a string is iterable:
+    # without the type guard a scalar became a loop over characters or a TypeError.
+    raw_folders = raw.get("folders")
+    raw_items = raw.get("items")
+    raw_folders = raw_folders if isinstance(raw_folders, list) else []
+    raw_items = raw_items if isinstance(raw_items, list) else []
+    folders: dict = {}
+    for f in raw_folders:
+        if not isinstance(f, dict):
+            continue
+        fid = f.get("id")
+        if not isinstance(fid, str) or not fid.strip() or fid in folders:
+            continue
+        name = f.get("name")
+        name = name.strip()[:LAYOUT_NAME_MAX] if isinstance(name, str) else ""
+        parent = f.get("parent")
+        folders[fid] = {
+            "id": fid, "name": name or "Folder",
+            "parent": parent if isinstance(parent, str) and parent else None,
+            "pos": f.get("pos") if isinstance(f.get("pos"), int) else 0,
+            "open": bool(f.get("open", True)),
+        }
+    # A parent that is not a folder is no parent. Cycles and over-deep chains are
+    # broken by returning the node to the top level, which keeps every folder
+    # reachable and every session inside it visible.
+    for _ in range(3):
+        changed = False
+        for fid, f in folders.items():
+            par = f["parent"]
+            if par is not None and par not in folders:
+                f["parent"] = None
+                changed = True
+                continue
+            seen, cur, depth = set(), fid, 0
+            while cur is not None:
+                if cur in seen:
+                    f["parent"] = None
+                    changed = True
+                    break
+                seen.add(cur)
+                cur = folders[cur]["parent"] if cur in folders else None
+                depth += 1
+            else:
+                if depth > LAYOUT_DEPTH_MAX:
+                    f["parent"] = None
+                    changed = True
+        if not changed:
+            break
+
+    gone = set(deleted())
+    items: dict = {}
+    for it in raw_items:
+        if not isinstance(it, dict):
+            continue
+        sid = it.get("id")
+        if not isinstance(sid, str) or not sid.strip() or sid in items or sid in gone:
+            continue
+        parent = it.get("parent")
+        items[sid] = {
+            "id": sid,
+            "parent": parent if isinstance(parent, str) and parent in folders else None,
+            "pos": it.get("pos") if isinstance(it.get("pos"), int) else 0,
+        }
+
+    # Positions become a dense 0..n-1 per sibling group, so a drop between two rows
+    # is expressible without inventing fractional keys, and two clients writing the
+    # same arrangement produce the same file. Folders and sessions share ONE sequence
+    # per parent: an explorer lets a file sit above a folder, and two separate orders
+    # would make that position inexpressible.
+    by_parent: dict = {}
+    for kind, group in (("folder", folders), ("session", items)):
+        for node in group.values():
+            by_parent.setdefault(node["parent"], []).append((kind, node))
+    for siblings in by_parent.values():
+        # A tie keeps folders first, which is the order they were drawn in before
+        # anyone moved anything.
+        siblings.sort(key=lambda kn: (kn[1]["pos"], 0 if kn[0] == "folder" else 1))
+        for n, (_kind, node) in enumerate(siblings):
+            node["pos"] = n
+    return {"version": 1,
+            "folders": sorted(folders.values(), key=lambda f: (f["parent"] or "", f["pos"])),
+            "items": sorted(items.values(), key=lambda i: (i["parent"] or "", i["pos"]))}

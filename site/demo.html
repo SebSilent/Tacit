@@ -32,7 +32,11 @@
       New session
     </button>
 
-    <div class="section-label">Sessions</div>
+    <div class="section-label with-action">Sessions
+      <button class="icon-btn label-btn" id="newFolderBtn" title="New folder">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 11v5M9.5 13.5h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+    </div>
     <nav class="session-list" id="sessionList">
       <div class="session-item active" data-key="shell-timeout">
         <span class="s-dot" title="working"></span>
@@ -454,7 +458,7 @@
 </div>
 
 <script>
-window.TACIT_VERSION = "2.0.2";
+window.TACIT_VERSION = "2.1.0";
 window.TACIT_THEMES = [
   { id: 'graphite', name: 'Graphite', tone: 'dark', hint: 'warm graphite, petrol accent' },
   { id: 'verdigris', name: 'Verdigris', tone: 'dark', hint: 'cool grey-green, copper' },

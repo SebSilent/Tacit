@@ -12,7 +12,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 
 <title>Tacit</title>
-<link rel="stylesheet" href="/static/style.css?v=44">
+<link rel="stylesheet" href="/static/style.css?v=45">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='%237c6cf0' d='M8 4 2 12l6 8 1.6-1.2L4.8 12l4.8-6.8zm8 0-1.6 1.2 4.8 6.8-4.8 6.8L16 20l6-8z'/></svg>">
 </head>
 <body>
@@ -29,7 +29,11 @@
       New session
     </button>
 
-    <div class="section-label">Sessions</div>
+    <div class="section-label with-action">Sessions
+      <button class="icon-btn label-btn" id="newFolderBtn" title="New folder">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 11v5M9.5 13.5h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+    </div>
     <nav class="session-list" id="sessionList"></nav>
 
     <div class="section-label">Mode</div>
@@ -422,7 +426,7 @@
 </div>
 <script src="/static/transport.js?v=46"></script>
   <script src="/static/markdown.js?v=2"></script>
-  <script src="/static/app.js?v=50"></script>
+  <script src="/static/app.js?v=51"></script>
 <script src="/static/git.js?v=15"></script>
 <script src="/static/harness.js?v=23"></script>
 <script src="/static/platform.js?v=22"></script>
