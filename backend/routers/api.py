@@ -618,6 +618,45 @@ async def snapshot_restore(request: Request):
     return _ok(message=out, name=name, project=project)
 
 
+@router.get("/api/snapshots/usage")
+def snapshot_usage():
+    """Where snapshots live, what they cost, and the allocation they must fit."""
+    from .. import extras
+    return extras.snapshot_usage()
+
+
+@router.put("/api/snapshots/budget")
+async def snapshot_budget(request: Request):
+    """Set the allocation and collect down to it in the same call.
+
+    A ceiling that only applied to future snapshots would leave the gigabytes the
+    person was trying to get rid of exactly where they were, so setting a budget
+    also enforces it.
+    """
+    from .. import extras
+    try:
+        body = await request.json()
+    except Exception:  # noqa: BLE001
+        body = {}
+    n = config.set_snapshot_budget(body.get("bytes"))
+    collected = extras.gc_snapshots(n)
+    return {**extras.snapshot_usage(), "collected": collected}
+
+
+@router.post("/api/snapshots/gc")
+def snapshot_gc():
+    """Collect now, on request. The newest undo point is never taken."""
+    from .. import extras
+    return {**extras.gc_snapshots(), "usage": extras.snapshot_usage()}
+
+
+@router.delete("/api/snapshots/{name}")
+def snapshot_delete(name: str):
+    from .. import extras
+    res = extras.delete_snapshot(name)
+    return res if res.get("ok") else _fail(res.get("error") or "could not delete")
+
+
 @router.get("/api/assistant/{sid}")
 def assistant_state(sid: str):
     """The side conversation, its settings, and what those settings cost."""

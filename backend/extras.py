@@ -3,6 +3,7 @@ import html
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -428,6 +429,11 @@ def fetch(url: str, max_chars: int | None = None) -> str:
     return head + (body[:limit] + f"\n...(truncated, {len(body)} chars total)" if len(body) > limit else body)
 
 
+# Tacit's own metadata about a snapshot. None of it is a file of the project, so
+# none of it is counted, compared, or restored into the workspace.
+_SIDECARS = (".label", ".session", ".message", ".bytes")
+
+
 def snapshot(root: str, label: str = "", session: str = "", message=None) -> str:
     src = Path(str(root or "")).expanduser()
     if not src.is_dir():
@@ -481,6 +487,20 @@ def snapshot(root: str, label: str = "", session: str = "", message=None) -> str
             (dest / ".message").write_text(str(int(message)), encoding="utf-8")
         except Exception:
             pass
+    # What this snapshot cost, written beside it. Usage and the collector read one
+    # small file per snapshot instead of re-walking every tree in the home, which is
+    # the difference between a panel that opens and a panel that stats a gigabyte.
+    try:
+        (dest / ".bytes").write_text(str(_tree_bytes(dest)), encoding="utf-8")
+    except Exception:  # noqa: BLE001
+        pass
+    # The allocation is enforced where the growth happens. A budget checked only
+    # when someone opens a panel is a budget that a week of unattended turns walks
+    # straight past.
+    try:
+        gc_snapshots()
+    except Exception:  # noqa: BLE001
+        pass
     return f"snapshot {dest.name}: {count} file(s)" + (f", {label}" if label else "")
 
 
@@ -583,7 +603,7 @@ def snapshot_index(limit: int = 200, session: str = "") -> list[dict]:
             message = None
         files, total = [], 0
         for f in path.rglob("*"):
-            if f.is_file() and f.name not in (".label", ".session", ".message"):
+            if f.is_file() and f.name not in _SIDECARS:
                 files.append(str(f.relative_to(path)))
                 try:
                     total += f.stat().st_size
@@ -613,6 +633,129 @@ def snapshot_detail(name: str) -> dict | None:
     return next((s for s in snapshot_index(1000) if s["name"] == str(name or "").strip()), None)
 
 
+# ── how much room snapshots take, and keeping them inside it ────────────
+# Undo points are worth disk, but not all the disk. These three answer where they
+# are, what they cost, and what to let go of, and the collector's one rule is that
+# the newest snapshot survives: an undo point taken a second ago is the one a
+# person is about to need, and deleting it to satisfy a budget would be the
+# opposite of what a snapshot is for.
+
+def _tree_bytes(path: Path) -> int:
+    total = 0
+    for f in path.rglob("*"):
+        if f.is_file() and f.name not in _SIDECARS:
+            try:
+                total += f.stat().st_size
+            except Exception:  # noqa: BLE001
+                pass
+    return total
+
+
+def _snapshot_bytes(path: Path) -> int:
+    """A snapshot's size, from its sidecar when it has one.
+
+    Snapshots taken before the sidecar existed are measured once and then carry
+    it, so the cost of a legacy home is paid on the first look rather than on every
+    look after it.
+    """
+    try:
+        return int((path / ".bytes").read_text(encoding="utf-8").strip())
+    except Exception:  # noqa: BLE001
+        pass
+    total = _tree_bytes(path)
+    try:
+        (path / ".bytes").write_text(str(total), encoding="utf-8")
+    except Exception:  # noqa: BLE001
+        pass
+    return total
+
+
+def _snapshot_dirs() -> list[Path]:
+    root = config.CHECKPOINT_DIR
+    if not root.is_dir():
+        return []
+    # Modification time, not the name: the stamp in a name has second resolution
+    # and a random suffix after it, so two snapshots taken in the same second would
+    # sort by that suffix and the collector could call the newer one older.
+    def _key(p: Path):
+        try:
+            return (p.stat().st_mtime, p.name)
+        except OSError:
+            return (0.0, p.name)
+    return sorted((p for p in root.iterdir() if p.is_dir()), key=_key, reverse=True)
+
+
+def snapshot_usage() -> dict:
+    """Where snapshots live, what they cost, and what the allocation is."""
+    dirs = _snapshot_dirs()
+    sizes = [(p.name, _snapshot_bytes(p)) for p in dirs]
+    total = sum(b for _, b in sizes)
+    budget = config.snapshot_budget()
+    return {"ok": True, "dir": str(config.CHECKPOINT_DIR),
+            "bytes": total, "count": len(sizes), "budget": budget,
+            "over": max(0, total - budget) if budget else 0,
+            "newest": sizes[0][0] if sizes else "",
+            "oldest": sizes[-1][0] if sizes else "",
+            "default_budget": config.SNAPSHOT_BUDGET_DEFAULT}
+
+
+def _safe_snapshot_dir(name: str) -> Path | None:
+    """A snapshot directory by name, and nothing else.
+
+    The name reaches this from a request body, so it is resolved and checked to be
+    a direct child of the checkpoint directory: a name carrying a path separator or
+    a parent segment must not turn a delete into an arbitrary rmtree.
+    """
+    text = str(name or "").strip()
+    if not text or text != Path(text).name or text in (".", ".."):
+        return None
+    root = config.CHECKPOINT_DIR
+    path = (root / text).resolve()
+    try:
+        path.relative_to(root.resolve())
+    except ValueError:
+        return None
+    return path if path.is_dir() else None
+
+
+def delete_snapshot(name: str) -> dict:
+    path = _safe_snapshot_dir(name)
+    if path is None:
+        return {"ok": False, "error": "no such snapshot"}
+    size = _snapshot_bytes(path)
+    try:
+        shutil.rmtree(path)
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "error": str(e)}
+    return {"ok": True, "name": path.name, "freed": size}
+
+
+def gc_snapshots(budget: int | None = None) -> dict:
+    """Delete oldest-first until the total fits the allocation.
+
+    The newest snapshot is never collected, even when it alone exceeds the budget:
+    the report says so (`over`) rather than deleting the undo point a person is
+    about to reach for. Unlimited (0) collects nothing.
+    """
+    budget = config.snapshot_budget() if budget is None else max(0, int(budget))
+    dirs = _snapshot_dirs()
+    sizes = [(p.name, _snapshot_bytes(p)) for p in dirs]
+    total = sum(b for _, b in sizes)
+    removed, freed = [], 0
+    if budget and total > budget and len(sizes) > 1:
+        for name, size in reversed(sizes[1:]):
+            if total <= budget:
+                break
+            res = delete_snapshot(name)
+            if res.get("ok"):
+                removed.append(name)
+                freed += size
+                total -= size
+    return {"ok": True, "removed": removed, "freed": freed, "bytes": total,
+            "count": len(sizes) - len(removed), "budget": budget,
+            "over": max(0, total - budget) if budget else 0}
+
+
 def snapshot_compare(name: str, root: str, limit: int = 500) -> dict:
     """Compare a snapshot with the project as it stands now.
 
@@ -630,7 +773,10 @@ def snapshot_compare(name: str, root: str, limit: int = 500) -> dict:
     def collect(base: Path) -> dict:
         out = {}
         for path in base.rglob("*"):
-            if not path.is_file() or path.name == ".label":
+            # Every sidecar, not just the label: Tacit's own metadata about a
+            # snapshot is not a file of the project, and comparing or restoring it
+            # into the workspace puts Tacit's bookkeeping in the person's tree.
+            if not path.is_file() or path.name in _SIDECARS:
                 continue
             try:
                 rel = path.relative_to(base)
@@ -685,7 +831,7 @@ def restore(name: str, root: str) -> str:
         return f"ERROR: {root} is not a directory"
     restored = 0
     for path in src.rglob("*"):
-        if not path.is_file() or path.name == ".label":
+        if not path.is_file() or path.name in _SIDECARS:
             continue
         rel = path.relative_to(src)
         out = dest / rel

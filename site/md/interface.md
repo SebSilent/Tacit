@@ -48,6 +48,8 @@ Before the first write, edit or shell command of a turn, the server checkpoints 
 
 Two limits decide what gets captured, and both are reported rather than skipped silently: files over `TACIT_SNAPSHOT_MAX_FILE` (2 MB) and a workspace over `TACIT_SNAPSHOT_MAX_FILES` (3,000 files).
 
+The panel also says where the checkpoints live and what they cost, because a capture per turn is the fastest-growing thing in the home directory. The allocation defaults to 5 GB (`backend/config.py:335`) and is set in the panel in GB, with 0 meaning unlimited by explicit choice. Setting a limit collects down to it in the same call, and every new snapshot enforces it as it is taken (`backend/extras.py:872`), so a week of unattended turns cannot walk past a ceiling nobody was watching. The collector takes oldest first and keeps the newest: an undo point taken a second ago is the one about to be needed, and when it alone exceeds the limit the panel reports the excess and keeps it. Usage reads a size sidecar written beside each snapshot (`backend/extras.py:827`), so opening the panel avoids stat-ing every tree in the home. A single snapshot can be deleted on its own, and a name arriving from a request is resolved and checked to be a direct child of the checkpoint directory before anything is removed.
+
 ## Restart, and what it costs
 
 **Settings > General > Restart server** stops the process and brings it back on the same port. Any turn that was running is cut off, and the transcript records the reason. The action is audited as `server_restart`.
@@ -60,7 +62,7 @@ General also holds the profile selector, the permission list, the server section
 
 ## Sounds
 
-Four chimes, two switches, both switches server settings rather than per-device ones because they describe the machine: a person who silenced it wants every device pointed at this install to stay silent. `turnSound` is **on** by default and covers the two that announce finished work, `done` and `error`. `alertSound` is **off** by default and covers the two that fire *during* work: `warn`, the budget warning, and `tick`, one per cycle of a loop that can run for hours unattended. Sound that repeats by itself is the kind a person reaches for the mute on, so it starts silent and is opted into. The **General** tab's Interface section auditions all four in order, past both switches, on purpose: you clicked to hear them. The switches are `turnSound` and `alertSound` in `prefs.json`, read at `backend/config.py:532` and `:586`, and there is no environment variable for either.
+Four chimes, two switches, both switches server settings rather than per-device ones because they describe the machine: a person who silenced it wants every device pointed at this install to stay silent. `turnSound` is **on** by default and covers the two that announce finished work, `done` and `error`. `alertSound` is **off** by default and covers the two that fire *during* work: `warn`, the budget warning, and `tick`, one per cycle of a loop that can run for hours unattended. Sound that repeats by itself is the kind a person reaches for the mute on, so it starts silent and is opted into. The **General** tab's Interface section auditions all four in order, past both switches, on purpose: you clicked to hear them. The switches are `turnSound` and `alertSound` in `prefs.json`, read at `backend/config.py:537` and `:586`, and there is no environment variable for either.
 
 ## The dashboard
 

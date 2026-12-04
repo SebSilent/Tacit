@@ -77,7 +77,7 @@ switch is off (`backend/agent.py:1142-1146`), and the same gate is enforced agai
 a model that remembers the name from an earlier turn can still emit it and a refusal it can read is
 the honest answer (`backend/agent.py:2273-2276`). The switch lives in Settings > Tools and its
 default is on: a fold the model cannot read back is the loss the person feels, and the reader is
-what makes a fold a reorganisation instead of a deletion (`backend/config.py:617-634`). It shipped
+what makes a fold a reorganisation instead of a deletion (`backend/config.py:622-639`). It shipped
 off and paid nothing for it, which was the problem: the fold still happened. `TACIT_ARCHIVE_TOOL=0`
 pins it off for an install that wants neither.
 
@@ -129,24 +129,24 @@ as before.
 ## Background jobs outlive their turn
 
 `bg_start` deliberately releases the command from the per-turn worker's process containment
-(`backend/extras.py:259-300`). Its stdin is disconnected and its combined stdout/stderr goes to
+(`backend/extras.py:260-301`). Its stdin is disconnected and its combined stdout/stderr goes to
 `~/.tacit/jobs/<id>.log`; the adjacent JSON row records the owning session, root pid, process-group
 id on POSIX, the process's birth identity, command, working directory and start time
 (`:264-269`). An ordinary turn or worker exit therefore leaves the job running. `bg_output` reads
 that log from the end rather than loading it all, so a later worker using the same `TACIT_HOME` can
-read a job without owning its original process handle (`backend/extras.py:108-126`, `:343-362`).
+read a job without owning its original process handle (`backend/extras.py:109-127`, `:343-362`).
 
 `bg_stop` kills the whole tree (`taskkill /T /F` on Windows, the process group on POSIX), waits for it
 to die, and returns an error rather than claiming success if it is still running
-(`backend/extras.py:137-256`, `:371-376`). A stop from a process that does not own the original
+(`backend/extras.py:138-257`, `:372-377`). A stop from a process that does not own the original
 handle first proves the persisted pid is still the process the record registered, by its birth
 identity; a reused pid or a record with no identity is refused, not killed
-(`backend/extras.py:183-211`). The Stop control stops every persisted job belonging to
+(`backend/extras.py:184-212`). The Stop control stops every persisted job belonging to
 that session, without touching another session's jobs (`backend/session_runtime.py:1418-1468`). A
-normal server exit stops all remaining jobs (`backend/extras.py:373-397`). Stopped and exited rows
+normal server exit stops all remaining jobs (`backend/extras.py:374-398`). Stopped and exited rows
 and logs remain available for later `bg_output` calls; stopping a job which has already exited does
 not claim to have killed it. Finished records and logs are kept for a week and capped at 200, pruned
-on the next start; running jobs are never pruned (`backend/extras.py:303-340`).
+on the next start; running jobs are never pruned (`backend/extras.py:304-341`).
 
 ## Which tools can change your files
 

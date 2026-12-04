@@ -5304,6 +5304,35 @@ body.compacting #sendBtn { opacity: .55; cursor: progress; }
 }
 
 /* ── snapshot timeline ─────────────────────────────────────────────── */
+/* Snapshot storage: where the undo points live, what they cost, and the ceiling
+   the collector enforces. The number is the point of the block, so it is the
+   largest thing in it. */
+.snap-store {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  padding: var(--sp-6) var(--sp-7);
+  margin-bottom: var(--sp-6);
+}
+.snap-store-line {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-5);
+  flex-wrap: wrap;
+}
+.snap-used {
+  font-family: var(--mono);
+  font-size: var(--fs-3);
+  font-weight: 600;
+  color: var(--text);
+}
+.snap-budget { width: 6em; flex: none; }
+.badge.warn {
+  background: color-mix(in srgb, var(--warn) 18%, var(--bg-3));
+  color: var(--warn);
+}
 .snap-list {
   display: flex;
   flex-direction: column;

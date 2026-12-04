@@ -323,6 +323,11 @@ SNAPSHOT_SKIP = {".git", "node_modules", "__pycache__", ".venv", "venv", "dist",
                  "checkpoints", ".pytest_cache", ".mypy_cache"}
 SNAPSHOT_MAX_FILE = int(os.environ.get("TACIT_SNAPSHOT_MAX_FILE", str(2 * 1024 * 1024)))
 SNAPSHOT_MAX_FILES = int(os.environ.get("TACIT_SNAPSHOT_MAX_FILES", "3000"))
+# A snapshot is a copy of the workspace, taken before the first edit of a turn, so
+# the checkpoint directory is the fastest-growing thing in the home and the one
+# nobody thinks about until the disk is full. Five gigabytes is the allocation by
+# default; the collector keeps the newest undo points inside it.
+SNAPSHOT_BUDGET_DEFAULT = 5 * 1024 ** 3
 
 
 
@@ -707,6 +712,37 @@ def shell_overlap() -> str:
         raw = str(prefs().get("shellOverlap") or "")
     v = raw.strip().lower()
     return v if v in SHELL_OVERLAP_MODES else "block"
+
+
+def snapshot_budget() -> int:
+    """Bytes snapshots may occupy. 0 means unlimited, and only by explicit choice.
+
+    The pref wins over the environment because it is the one a person set in the
+    interface, and an env var left over from a benchmark run must not quietly
+    shrink the allocation they chose.
+    """
+    v = prefs().get("snapshotBudget")
+    if isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 0:
+        return int(v)
+    raw = os.environ.get("TACIT_SNAPSHOT_BUDGET")
+    if raw:
+        try:
+            n = int(float(raw))
+            if n >= 0:
+                return n
+        except ValueError:
+            pass
+    return SNAPSHOT_BUDGET_DEFAULT
+
+
+def set_snapshot_budget(nbytes) -> int:
+    """Persist the allocation. Clamped at zero, which is the unlimited setting."""
+    try:
+        n = max(0, int(nbytes))
+    except (TypeError, ValueError):
+        n = SNAPSHOT_BUDGET_DEFAULT
+    save_prefs({"snapshotBudget": n})
+    return n
 
 
 def save_prefs(patch: dict) -> dict:

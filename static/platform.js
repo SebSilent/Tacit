@@ -1349,6 +1349,71 @@
   // The backend marks each snapshot with the session that took it; snapshots
   // from before that change carry no marker and are counted in the note line
   // rather than silently vanishing.
+  // ── snapshot storage ───────────────────────────────────────────────────
+  // Undo points are worth disk, but not all the disk. This says where they are,
+  // what they cost, and lets a person allocate a ceiling the collector enforces.
+  // The default is 5 GB; 0 is unlimited, and only by saying so.
+  const GB = 1024 ** 3;
+
+  function fmtStore(n) {
+    n = Number(n) || 0;
+    const u = ['B', 'KB', 'MB', 'GB', 'TB'];
+    let i = 0;
+    while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
+    return (i === 0 ? String(Math.round(n)) : String(parseFloat(n.toFixed(2)))) + ' ' + u[i];
+  }
+
+  async function renderSnapshotStorage() {
+    const box = $('#snapStorage');
+    if (!box) return;
+    const u = await api('/api/snapshots/usage');
+    if (!u || u.ok === false) { box.innerHTML = ''; return; }
+    const gb = u.budget ? parseFloat((u.budget / GB).toFixed(2)) : 0;
+    const say = (t, err) => {
+      const el = $('#snapStoreNote');
+      if (el) { el.textContent = t || ''; el.classList.toggle('err', !!err); }
+    };
+    box.innerHTML = `
+      <div class="snap-store">
+        <div class="ho-sub sm">Stored in <code>${esc(u.dir)}</code></div>
+        <div class="snap-store-line">
+          <span class="snap-used">${esc(fmtStore(u.bytes))}</span>
+          <span class="ho-sub">${u.count} snapshot(s) · ${u.budget ? 'limit ' + esc(fmtStore(u.budget)) : 'unlimited'}</span>
+          ${u.over ? `<span class="badge warn">${esc(fmtStore(u.over))} over</span>` : ''}
+        </div>
+        <div class="snap-store-line">
+          <label class="ho-sub sm" for="snapBudget">Max space (GB, 0 = unlimited)</label>
+          <input id="snapBudget" class="mcp-in snap-budget" type="number" min="0" step="0.5" value="${gb}">
+          <button class="ho-btn small" id="snapBudgetSave">Set limit</button>
+          <button class="ho-btn small" id="snapClean">Clean now</button>
+        </div>
+        <div class="ho-sub sm" id="snapStoreNote"></div>
+      </div>`;
+
+    $('#snapBudgetSave').addEventListener('click', async () => {
+      const v = parseFloat($('#snapBudget').value);
+      if (!Number.isFinite(v) || v < 0) { say('enter a number of GB, 0 or more', true); return; }
+      const r = await put('/api/snapshots/budget', { bytes: Math.round(v * GB) });
+      if (!r || r.ok === false) { say((r && r.error) || 'could not set the limit', true); return; }
+      const c = r.collected || {};
+      say(`limit ${fmtStore(r.budget)}` + (c.removed && c.removed.length
+        ? ` · collected ${c.removed.length} oldest, freed ${fmtStore(c.freed)}`
+        : ' · nothing to collect'));
+      renderSnapshotStorage();
+      renderSnapshots();
+    });
+    $('#snapClean').addEventListener('click', async () => {
+      const r = await post('/api/snapshots/gc');
+      if (!r || r.ok === false) { say((r && r.error) || 'could not collect', true); return; }
+      say(r.removed && r.removed.length
+        ? `collected ${r.removed.length} oldest, freed ${fmtStore(r.freed)}`
+        : (r.over ? 'the newest snapshot alone is over the limit; it is kept'
+                  : 'already inside the limit'));
+      renderSnapshotStorage();
+      renderSnapshots();
+    });
+  }
+
   async function renderSnapshots() {
     const box = $('#snapList');
     if (!box) return;
@@ -1372,6 +1437,7 @@
         <span class="ho-sub">${rows.length} snapshot(s) · ${esc(fmt(d.bytes))} bytes · target workspace: <code>${esc(project || '(none selected)')}</code></span>
         <button class="ho-btn small" id="snRefresh">Refresh</button>
       </div>
+      <div id="snapStorage"></div>
       ${project ? '' : '<div class="ho-err">Pick a workspace first, restoring needs a target.</div>'}
       ${rows.length === 0 && unfiled ? `<div class="ho-sub sm">${unfiled} earlier snapshot(s) predate per-session tracking and are not listed here.</div>` : ''}
       <div class="snap-list">
@@ -1387,12 +1453,14 @@
             <div class="card-actions mcp-actions">
               <button class="ho-btn small" data-act="compare">Compare</button>
               <button class="ho-btn small" data-act="restore">Restore</button>
+              <button class="ho-btn small" data-act="delete">Delete</button>
             </div>
             <div class="snap-extra" hidden></div>
           </div>`).join('') || '<div class="ho-empty sm">No snapshots in this session yet, the agent takes one automatically before its first edit of a turn.</div>'}
       </div>`;
 
     $('#snRefresh').addEventListener('click', renderSnapshots);
+    renderSnapshotStorage();
 
     box.querySelectorAll('.snap-card').forEach((card) => {
       const name = card.dataset.name;
@@ -1418,6 +1486,12 @@
         const r = await post('/api/snapshots/restore', { name, project });
         snapNote(r.ok ? (r.message || 'restored') : (r.error || 'restore failed'), !r.ok);
         if (r.ok) renderSnapshots();
+      });
+      card.querySelector('[data-act="delete"]').addEventListener('click', async () => {
+        if (!confirm(`Delete snapshot ${name}?\n\nThis undo point is gone for good. Files in your workspace are untouched.`)) return;
+        const r = await api('/api/snapshots/' + encodeURIComponent(name), { method: 'DELETE' });
+        snapNote(r.ok ? `deleted, freed ${fmtStore(r.freed)}` : (r.error || 'delete failed'), !r.ok);
+        if (r.ok) { renderSnapshotStorage(); renderSnapshots(); }
       });
     });
   }
