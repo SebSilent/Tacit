@@ -185,7 +185,7 @@
           <svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></svg>
         </button>
       </div>
-      <div class="composer-dial" title="How much the agent decides without asking. 0 does only what was asked and stops at the first obstacle to ask you; 7 is the behaviour Tacit shipped with; 10 investigates and decides on its own.">
+      <div class="composer-dial" title="Who is driving. Low: you are the operator and the agent is the instrument - it does what was asked, hands you commands, and stops to ask at the first obstacle. 7 is the behaviour Tacit shipped with. High: the agent carries the outcome, decides, verifies and looks after you.">
         <label class="cd-label" for="autoLevel">autonomy</label>
         <input type="range" id="autoLevel" min="0" max="10" step="1" value="7" aria-label="Autonomy level">
         <span class="cd-val" id="autoVal">7</span>
@@ -464,7 +464,7 @@
 </div>
 
 <script>
-window.TACIT_VERSION = "2.3.0";
+window.TACIT_VERSION = "2.4.0";
 window.TACIT_THEMES = [
   { id: 'graphite', name: 'Graphite', tone: 'dark', hint: 'warm graphite, petrol accent' },
   { id: 'verdigris', name: 'Verdigris', tone: 'dark', hint: 'cool grey-green, copper' },

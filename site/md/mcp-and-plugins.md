@@ -22,14 +22,14 @@ explicitly activates it for a bounded number of turns (`backend/mcp_registry.py:
 ## The four helpers
 
 `mcp_list_servers`, `mcp_search_tools`, `mcp_activate_tools` and `mcp_call`
-(`backend/agent.py:941-953`, handlers at `:788`, `:769`, `:782`, `:796`). They appear only when a
+(`backend/agent.py:960-972`, handlers at `:788`, `:769`, `:782`, `:796`). They appear only when a
 server is configured, because with nothing in `mcp.json` they are four dead ends that cost tokens and
-invite calls that can only fail (`backend/agent.py:1136-1174`). Presence is the gate rather than
+invite calls that can only fail (`backend/agent.py:1155-1198`). Presence is the gate rather than
 connectivity: a configured but stopped server still gets them, because listing and searching are how
 the model learns what it could start.
 
 `mcp_call` is the cheap path. It costs no schema tokens, and a destructive tool requires `confirm=true`
-(`backend/agent.py:949-953`). Whether a tool looks destructive is a word list, not a guess: `delete`,
+(`backend/agent.py:968-972`). Whether a tool looks destructive is a word list, not a guess: `delete`,
 `remove`, `drop`, `destroy`, `kill`, `exec`, `shell`, `write`, `create`, `push`, `deploy`, `publish`,
 `rm `, `unlink`, `truncate`, `reset`, `overwrite`, `send`, `post`, `install`
 (`backend/mcp_registry.py:36-38`).
@@ -64,7 +64,7 @@ at most three times (`backend/mcp_registry.py:43-44`).
 The allow and deny lists are checked when a tool is *called*, not only when it is offered, which is why
 `mcp_call` is removed from read-only callers entirely: a model can hand itself `confirm=true`
 (`backend/agent.py:836-875`). Dispatch enforces both the read-only refusal and the set of schemas
-actually offered to the caller (`backend/agent.py:2273-2281`, `:2314-2321`).
+actually offered to the caller (`backend/agent.py:2297-2305`, `:2314-2321`).
 
 ## Plugins
 
@@ -87,10 +87,10 @@ under `~/.tacit/plugins/` (`backend/config.py:107`). Each plugin keeps a log cap
 **Settings > Plugins > Install .zip / .rar** installs an archive containing `manifest.json` and `plugin.py`, either at its root or inside one folder. Installation reads the manifest and copies files only: it does not import the plugin, enable it, or replace an existing id. Absolute paths, parent traversal, links, special files and oversized archives are refused before installation, and the new plugin appears atomically, still disabled. ZIP needs no extra package. RAR is read through `rarfile`, which needs `unrar`, `unar`, 7-Zip or `bsdtar` on the host; the interface names that requirement if no decoder is available.
 
 Plugin tools are appended to the registry at request time, never baked into the base list, and a failure
-there must never break an ordinary turn (`backend/agent.py:1158-1165`). A read-only caller receives only
+there must never break an ordinary turn (`backend/agent.py:1182-1189`). A read-only caller receives only
 plugin schemas whose `function` object declares `x-tacit-readonly: true`. Undeclared plugin tools fail
 closed at schema collection and again at dispatch (`backend/plugin_manager.py:458-478`,
-`backend/agent.py:2285-2288`).
+`backend/agent.py:2309-2312`).
 
 ### Bundled plugins
 
@@ -115,7 +115,7 @@ something in it, so an unused task list costs nothing (`:8-12`).
 may still have it listed as enabled, so a retired feature cannot come back as a row in Settings, a tool in
 the prompt, or a line in a cost estimate. Memory moved into the backend, where one switch decides both
 what is injected and what the agent may call (`backend/plugin_manager.py:60-61`,
-`backend/agent.py:1131-1145`, `README.md:169-171`).
+`backend/agent.py:1150-1169`, `README.md:169-171`).
 
 ## What a profile does to both
 

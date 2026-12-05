@@ -1929,7 +1929,45 @@ body.compacting #sendBtn { opacity: .55; cursor: progress; }
 /* One call in a bordered box inside a message that is already a box is a frame around
    a frame, and two is still a list rather than a pile - so the box only appears when
    there is something to contain. */
-.tools:has(.tool-card:nth-of-type(3)) > .tool-card {
+.tools:has(.tool-card:nth-of-type(3)) > /* A question is the turn handing a decision back, so it reads as one: the question
+   in the reading font, the options one click from being the answer. Only the newest
+   question is live; an older one is a record of what was asked, not a prompt. */
+.tool-card.ask {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line-2));
+}
+.ask-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+  padding: var(--sp-6) var(--sp-7);
+}
+.ask-q {
+  font-size: var(--fs-3);
+  line-height: 1.5;
+  color: var(--text);
+  white-space: pre-wrap;
+}
+.ask-opts { display: flex; flex-wrap: wrap; gap: var(--sp-4); }
+.ask-opt {
+  font-family: var(--font);
+  font-size: var(--fs-2);
+  font-weight: 500;
+  line-height: 1.4;
+  padding: var(--sp-4) var(--sp-6);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line-2);
+  background: var(--bg-3);
+  color: var(--muted);
+  cursor: default;
+}
+.ask-live .ask-opt {
+  cursor: pointer;
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line-2));
+}
+.ask-live .ask-opt:hover { background: var(--bg-hover); border-color: var(--accent); }
+.ask-hint { font-size: var(--fs-2); color: var(--fadetext); }
+.tool-card {
   /* The card's own turn margin is right in transcript flow and wrong in a padded
      scroll area, where it fattens the top and bottom of the box. In here, the gap
      between cards is the box's business. */

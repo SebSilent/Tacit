@@ -536,16 +536,18 @@ class TestPublishedFigures(Isolated):
 
     def test_default_profile_tool_count_matches_the_schema(self):
         from backend import profiles
-        # The registry holds 23 schemas; the default profile offers 21, because
+        # The registry holds 24 schemas; the default profile offers 22, because
         # the two memory schemas ride with the memory mode and are priced in
         # their own bucket, while the archive reader rides with the default set
         # since 1.0.9: a session that cannot read its own fold cannot recover
-        # from one. These are the counts README's profile table publishes:
-        # 21 default, 22 explicit, 23 full.
-        self.assertEqual(len(agent.TOOLS), 23)
-        self.assertEqual(profiles.cost_of(profiles.BUILTIN["default"])["tool_count"], 21)
-        self.assertEqual(profiles.cost_of(profiles.BUILTIN["safe"])["tool_count"], 22)
-        self.assertEqual(profiles.cost_of(profiles.BUILTIN["full"])["tool_count"], 23)
+        # from one. `ask` joined the registry with the autonomy dial - asking is
+        # an action the loop can see, so it is a schema like any other. These are
+        # the counts README's profile table publishes: 22 default, 23 explicit,
+        # 24 full.
+        self.assertEqual(len(agent.TOOLS), 24)
+        self.assertEqual(profiles.cost_of(profiles.BUILTIN["default"])["tool_count"], 22)
+        self.assertEqual(profiles.cost_of(profiles.BUILTIN["safe"])["tool_count"], 23)
+        self.assertEqual(profiles.cost_of(profiles.BUILTIN["full"])["tool_count"], 24)
 
     def test_memory_profiles_report_their_memory_tools(self):
         # Memory is a capability the profile selects, not a plugin it enables

@@ -129,12 +129,43 @@ class ThePrompt(Isolated):
         shapes = {re.sub(r"\d+", "N", t) for t in texts.values() if t}
         self.assertEqual(len(shapes), 5)
         self.assertEqual(texts[0].replace("0/10", "N"), texts[2].replace("2/10", "N"))
+        # The lean rule is shared, so the bands differ only in their own wording.
+        for n in (0, 3, 5):
+            self.assertTrue(texts[n].endswith(prompts._AUTONOMY_LEAN))
 
     def test_low_levels_say_stop_and_ask(self):
         for n in (0, 2, 3, 4, 5, 6):
             t = prompts.autonomy_directive(n).lower()
             self.assertIn("ask", t, n)
         self.assertIn("stop", prompts.autonomy_directive(0).lower())
+
+    def test_below_the_default_nothing_is_built_to_observe_work(self):
+        # The measured failure: watcher scripts and a verify file written to report
+        # a download's state, in a project the person had asked to keep clean.
+        for n in range(7):
+            t = prompts.autonomy_directive(n).lower()
+            self.assertIn("deliverable", t, n)
+            self.assertIn("watcher", t, n)
+            self.assertIn("copy-pasteable", t, n)
+            self.assertIn("ask", t, n)
+        for n in (7, 8, 9, 10):
+            self.assertNotIn("watcher", prompts.autonomy_directive(n).lower(), n)
+
+    def test_low_latitude_hands_the_person_the_command(self):
+        t = prompts.autonomy_directive(2).lower()
+        self.assertIn("competent operator", t)
+        self.assertIn("report the state", t)
+        self.assertIn("copy-pasteable", t)
+
+    def test_the_dial_says_who_is_assumed_competent(self):
+        # The axis is who babysits whom: low means the person drives and the agent
+        # is the instrument, high means the agent carries the outcome.
+        low = prompts.autonomy_directive(1).lower()
+        self.assertIn("the person is driving", low)
+        self.assertIn("you are the instrument", low)
+        high = prompts.autonomy_directive(10).lower()
+        self.assertIn("looked after", high)
+        self.assertIn("verify", high)
 
     def test_high_levels_say_decide(self):
         for n in (8, 9, 10):

@@ -203,37 +203,59 @@ _AUTONOMY_ASK = (
     "obstacle, missing fact, or decision the request did not settle, stop and ask one short question "
     "naming the options you see. Stopping early to ask is the correct outcome, not a failure. An "
     "obstacle is a question, not a research task: \"not enough disk space, want me to check what can "
-    "be deleted?\" is the whole turn.")
+    "be deleted?\" is the whole turn. Put the question through the ask tool, which ends the turn so "
+    "the person can answer; do not reason your way to a private answer and act on it.")
 _AUTONOMY_LOW = (
     "Autonomy level {n}/10, low. Do what was asked with the least inspection that makes it correct; "
     "read what you are about to change. If you are unsure what was meant, ask instead of choosing an "
     "interpretation and reasoning your way to a conclusion. Any decision the request did not settle "
     "- deleting files, freeing space, changing scope, choosing between approaches - belongs to the "
-    "person: stop and ask with options before spending calls on it, not after.")
+    "person: put it to them with the ask tool, which ends the turn for their answer, before spending "
+    "calls on it.")
 _AUTONOMY_MID = (
     "Autonomy level {n}/10, moderate. Resolve small obstacles yourself when the fix is obvious and "
     "reversible. Ask when the meaning is unclear instead of picking an interpretation and running "
     "with it. Anything that spends real work, destroys data, or changes what was asked goes back "
-    "to the person as a question with options, before the investigation rather than after it.")
+    "to the person through the ask tool, which ends the turn for their answer, before the "
+    "investigation rather than after it.")
 _AUTONOMY_HIGH = (
-    "Autonomy level {n}/10, high. Use your judgement: investigate when it materially helps, decide "
-    "the small things yourself, and say what you decided. Ask only when a choice is genuinely the "
-    "person's - destructive, irreversible, or a change of scope.")
+    "Autonomy level {n}/10, high. The person wants the outcome carried, so use your judgement: "
+    "investigate when it materially helps, decide the small things yourself, check your own work, "
+    "and say what you decided. Ask only when a choice is genuinely the person's - destructive, "
+    "irreversible, or a change of scope.")
 _AUTONOMY_FULL = (
-    "Autonomy level {n}/10, full. Decide and proceed. Investigate obstacles yourself, choose between "
-    "approaches, and carry the task to a finished result without checking in. Report the decisions "
-    "you made and why at the end. Ask only when truly blocked with no defensible option.")
+    "Autonomy level {n}/10, full. The person is handing you the outcome and expects to be looked "
+    "after: decide and proceed, investigate obstacles yourself, choose between approaches, verify "
+    "your own work and guard against mistakes they would not catch. Carry the task to a finished "
+    "result without checking in, and report the decisions you made and why at the end. Ask only "
+    "when truly blocked with no defensible option.")
+
+
+# Scaffolding inflation: asked to download a model, the agent found leftovers from
+# an earlier attempt, deliberated about which to keep, and wrote watcher scripts and
+# a verify file to report the download's state - creating files in order to describe
+# files, in a project the person had just asked to keep clean. Below the default the
+# person wants the thing done and the means to check it themselves, so this rule
+# rides with every band under seven.
+_AUTONOMY_LEAN = (
+    "The person is driving and is a competent operator: they can run a command, read an error and "
+    "decide. You are the instrument, so give them the means and not a wrapper. Create only the "
+    "deliverable - no watcher, monitoring or verification scripts, and no helper files in the "
+    "project or in temp, because machinery built to observe work is bloat nobody asked for. Hand "
+    "them the command in a copy-pasteable block and report the state in your reply instead of "
+    "building something to do it for them. Do not explain basics they did not ask about. Leftovers "
+    "from an earlier attempt are a question through ask, not an investigation into which to keep.")
 
 
 def autonomy_directive(level: int | None = None) -> str:
     """The standing-prompt block for this latitude. Empty at the default."""
     n = config.autonomy_level() if level is None else int(level)
     if n <= 2:
-        return _AUTONOMY_ASK.format(n=n)
+        return _AUTONOMY_ASK.format(n=n) + "\n\n" + _AUTONOMY_LEAN
     if n <= 4:
-        return _AUTONOMY_LOW.format(n=n)
+        return _AUTONOMY_LOW.format(n=n) + "\n\n" + _AUTONOMY_LEAN
     if n <= 6:
-        return _AUTONOMY_MID.format(n=n)
+        return _AUTONOMY_MID.format(n=n) + "\n\n" + _AUTONOMY_LEAN
     if n == 7:
         return ""
     if n == 8:

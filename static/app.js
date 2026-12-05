@@ -1859,6 +1859,7 @@ function endStream() {
   // The turn's rows are in the record now, so the panel drops its streamed tail and
   // re-reads the transcript. A closed panel does nothing: the fetch is the panel's.
   if (window.TacitBrain && window.TacitBrain.turnEnded) window.TacitBrain.turnEnded();
+  markAskActive();
   const ranHere = !!streaming;
   if (streaming) {
     // flush any unthrottled tail content (rAF may still be pending)
@@ -2086,11 +2087,53 @@ function appendReason(delta) {
   scheduleStreamPaint();
 }
 
+// A question is not a tool result to scroll past. It is the turn handing a
+// decision back, so it reads as a question and its options are one click from
+// being the answer. Only the newest one is live: answering a question three turns
+// old would send text nobody was waiting for.
+function paintAsk(card, args) {
+  card.className = 'tool-card ask';
+  const a = args || {};
+  const opts = Array.isArray(a.options) ? a.options : [];
+  card.innerHTML = `
+    <div class="tool-head"><span class="tool-badge">ask</span><span class="tool-args">a question for you</span></div>
+    <div class="ask-body">
+      <div class="ask-q"></div>
+      <div class="ask-opts"></div>
+      <div class="ask-hint">Pick one, or type your own answer below.</div>
+    </div>`;
+  card.querySelector('.ask-q').textContent = String(a.question || '');
+  const box = card.querySelector('.ask-opts');
+  opts.slice(0, 6).forEach((o) => {
+    const b = document.createElement('button');
+    b.className = 'ask-opt';
+    b.type = 'button';
+    b.textContent = String(o);
+    b.addEventListener('click', () => {
+      if (card.classList.contains('ask-live')) send(String(o));
+    });
+    box.appendChild(b);
+  });
+  if (!opts.length) box.remove();
+}
+
+function markAskActive() {
+  let last = null;
+  messagesEl.querySelectorAll('.tool-card.ask').forEach((c) => {
+    c.classList.remove('ask-live');
+    last = c;
+  });
+  if (last && !streaming) last.classList.add('ask-live');
+}
+
 function addToolCard(m) {
   const tools = streaming.el.querySelector('.tools');
   const card = document.createElement('div');
   card.className = 'tool-card run';
   card.dataset.id = m.id || '';
+  if (m.name === 'ask') {
+    paintAsk(card, m.args);
+  } else {
   const argStr = m.name === 'bash' ? (m.args.command || '') :
     (m.args.path || m.args.file_path || m.args.pattern || JSON.stringify(m.args)).slice(0, 120);
   card.innerHTML = `
@@ -2103,6 +2146,7 @@ function addToolCard(m) {
     <div class="tool-body"><pre></pre></div>`;
   card.querySelector('.tool-badge').textContent = m.name || 'tool';
   card.querySelector('.tool-args').textContent = argStr;
+  }
   // Follow the block's end only if the reader was already there. Measured BEFORE the
   // append: after it the block has already grown, so atEnd would read false for every
   // long result and the newest call would land below the fold.
@@ -2319,6 +2363,12 @@ function renderTranscript(s, midTurn) {
         const tools = body.querySelector('.tools');
         const card = document.createElement('div');
         card.className = 'tool-card' + (t.is_error ? ' err' : '');
+        if (t.name === 'ask') {
+          paintAsk(card, t.args);
+          card.dataset.id = t.id || '';
+          tools.appendChild(card);
+          continue;
+        }
         const argStr = t.name === 'bash' ? ((t.args || {}).command || '') :
           JSON.stringify(t.args || {}).slice(0, 120);
         card.innerHTML = `
@@ -2366,6 +2416,7 @@ function renderTranscript(s, midTurn) {
   // Async on purpose: the transcript paints the instant the rows are known, and
   // the undo points arrive when the snapshot directory has been read.
   decorateSnapshots(s.id);
+  markAskActive();
   stickToBottom = true;
   scrollBottom();
 }

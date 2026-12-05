@@ -21,7 +21,7 @@ four: an item that is injected can be pointed at, explained, and measured (`:15-
 `RETRIEVAL_MODES` is `jit` and `full` (`backend/memory_modes.py:29`). That set is why the tool list
 moves: under `explicit` a recall tool could only ever answer "retrieval is not enabled", which is a dead
 end with a schema attached, so it is not offered (`backend/memory_modes.py:26-28`,
-`backend/agent.py:1141-1145`).
+`backend/agent.py:1165-1169`).
 
 Memory is not a plugin and has not been for some time. It used to be, and the plugin's switch decided
 what the agent could call while the memory mode decided what was injected, so the two could disagree
@@ -125,7 +125,7 @@ supplies a name and a description; without it the file's stem and its first non-
 (`backend/skills.py:6-18`, `:33-34`).
 
 Only the index goes into the prompt, capped at 24 entries (`backend/config.py:271`), and the body is
-fetched by the `skill` tool when the model actually wants it (`backend/agent.py:937-943`, `:721-722`). That
+fetched by the `skill` tool when the model actually wants it (`backend/agent.py:956-962`, `:721-722`). That
 is the lazy-loading rule the cost figures depend on.
 
 Next: [MCP and plugins](mcp-and-plugins.md).

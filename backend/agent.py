@@ -904,6 +904,15 @@ def _fn(name: str, description: str, props: dict, required: list[str]) -> dict:
 _S = {"type": "string"}
 _I = {"type": "integer"}
 
+# Asking is an action, not a hope. A doubt resolved inside the reasoning never
+# reaches the person: they have to read the thinking stream to catch it, and the
+# turn carries on with an interpretation nobody approved. `ask` makes the question
+# a call the loop can see, and the call ends the turn, so the answer arrives as the
+# next message and the work continues from what the person actually said.
+ASK = "ask"
+ASK_RESULT = ("Question put to the person; the turn ended so they can answer. "
+              "Their reply is the next user message.")
+
 # Said only where it is true. On cmd.exe a multi-line quoted body runs, exits 0 and does
 # nothing, which is the worst failure an agent can meet: the tool reports success.
 _SHELL_NOTE = ("A quoted command cannot span lines here, so write a script file and run it."
@@ -927,6 +936,16 @@ TOOLS = [
                      f"stderr. {_SHELL_NOTE}", {"command": _S, "timeout": _I}, ["command"]),
     _fn("skill", "Read a skill's full instructions. Skills are listed by name and description in "
                  "your system prompt; call this before following one.", {"name": _S}, ["name"]),
+    _fn(ASK, "Ask the person a question and stop. Calling this ENDS the turn: the question is "
+             "shown with its options and their reply arrives as the next message. Use it for "
+             "anything the request did not settle - an ambiguous instruction, a missing fact, a "
+             "choice between approaches, an obstacle whose fix is the person's decision. Asking "
+             "early is the correct outcome, not a failure; do not reason your way to a private "
+             "answer and act on it. options are short answers they can pick in one click.",
+        {"question": _S,
+         "options": {"type": "array", "items": {"type": "string"},
+                     "description": "Up to 6 short candidate answers."}},
+        ["question"]),
     _fn("bg_start", "Start a long-running command in the background (dev server, watcher, slow "
                     "build). Returns an id you can poll.", {"command": _S, "cwd": _S}, ["command"]),
     _fn("bg_output", "Read a background job's output and whether it is still running.",
@@ -1134,6 +1153,11 @@ def tools_for(readonly: bool = False, depth: int = 0) -> list[dict]:
         rows = [t for t in rows if t["function"]["name"] not in READONLY_BLOCKED]
     if depth >= config.SUBAGENT_MAX_DEPTH:
         rows = [t for t in rows if t["function"]["name"] != SUBTASK]
+    # A sub-agent's output goes to its parent, never to the person: a question
+    # asked from down there would end a turn nobody is watching and strand it.
+    # It reports the uncertainty in its summary and the parent decides.
+    if depth > 0:
+        rows = [t for t in rows if t["function"]["name"] != ASK]
 
     # The MCP helper tools only earn their schemas when an MCP server is
     # configured: with none in mcp.json they are four dead ends that cost
@@ -3631,6 +3655,32 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
         # pair back up with the call that requested it.
         parsed = [(c, parse_args(c["arguments"])) for c in calls]
         broken = _severed(calls, required)
+        # `ask` is intercepted before anything executes: it is the turn handing a
+        # decision back, so the other calls in the same step are not run. Doing
+        # work and then asking about it is the behaviour this exists to stop.
+        asked = next(((c, a) for c, a in parsed
+                      if c["name"] == ASK and c["id"] not in broken), None)
+        if asked and not nested and depth == 0:
+            c, a = asked
+            question = str((a or {}).get("question") or "").strip()
+            options = [str(o).strip() for o in ((a or {}).get("options") or [])
+                       if str(o).strip()][:6]
+            if question:
+                step_tools.append({"id": c["id"], "name": ASK,
+                                   "args": {"question": question, "options": options},
+                                   "result": ASK_RESULT, "is_error": False,
+                                   "elapsed_ms": 0})
+                messages.append({"role": "tool", "tool_call_id": c["id"],
+                                 "content": ASK_RESULT})
+                yield {"type": "tool_start", "name": ASK,
+                       "args": {"question": question, "options": options}, "id": c["id"]}
+                yield {"type": "tool_end", "name": ASK, "id": c["id"],
+                       "result": ASK_RESULT, "is_error": False, "elapsed_ms": 0}
+                if trace is not None:
+                    trace.append({"text": narration, "reason": thinking,
+                                  "tools": step_tools})
+                yield {"type": "done", "status": "completed"}
+                return
         batch = [(c["id"], c["name"], a) for c, a in parsed if c["name"] == SUBTASK]
         parallel: dict = {}
         if len(batch) > 1 and depth == 0 and not readonly:
