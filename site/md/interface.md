@@ -26,7 +26,7 @@ Under the composer sits the **autonomy dial**, 0 to 10, default 7. It sets how m
 
 One bug fixed alongside it: a step that talked and called no tool was read as planning and answered with "Do it now with your tools", which caught questions shaped like "Let me know if you want me to proceed" and ordered the agent to investigate instead of asking. A question put to the person is an answer now, at every level (`backend/guidance.py:277`).
 
-**Asking is a tool.** `ask` puts a question to you and ends the turn, so a doubt becomes a call the loop can see instead of a thought resolved privately in the reasoning (`backend/agent.py:3715`). The question renders as a card with its options as one-click answers; picking one sends it as your next message and the work continues from what you actually said. The other calls in that step are not run, because doing work and then asking about it is the behaviour this exists to stop. A sub-agent is not offered the tool: its output goes to its parent, so it reports the uncertainty there.
+**Asking is a tool.** `ask` puts a question to you and ends the turn, so a doubt becomes a call the loop can see instead of a thought resolved privately in the reasoning (`backend/agent.py:3765`). The question renders as a card with its options as one-click answers; picking one sends it as your next message and the work continues from what you actually said. The other calls in that step are not run, because doing work and then asking about it is the behaviour this exists to stop. A sub-agent is not offered the tool: its output goes to its parent, so it reports the uncertainty there.
 
 Below the default the dial also carries a lean rule (`backend/ai/prompts.py:259`): create only the deliverable. No watcher, monitoring or verification scripts, and no helper files in the project or in temp, because machinery built to observe work is bloat nobody asked for. The agent assumes you want to act yourself, so it hands you the command in a copy-pasteable block and reports the state in its reply. Leftovers from an earlier attempt become a question through `ask` instead of an investigation into which to keep.
 
@@ -79,7 +79,7 @@ Cost and context live in Settings, not in a bar above the composer. The meter is
 Compaction is visible while it happens. The meter reads `compacting…` and the composer is disabled for
 the session doing it, so a prompt typed during a fold cannot land in the transcript the fold is
 rewriting (`static/app.js:1224-1231`, refused at `:1128`). The state arrives on the same socket as
-everything else, from `compacting_notice` in `backend/session_runtime.py:533`, and it is cleared when
+everything else, from `compacting_notice` in `backend/session_runtime.py:539`, and it is cleared when
 the fold is written, not when the model answers: a fold that reclaimed nothing clears too. The figure
 the meter shows afterwards is the surviving record, floored at what is actually stored, because the
 number that matters is what the next request will pay.

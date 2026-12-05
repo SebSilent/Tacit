@@ -2016,6 +2016,37 @@ def _digest_wire(m: dict) -> str:
     return "\n".join(lines) or f"{role}: (nothing recorded)"
 
 
+# A refusal that names the input ceiling is the most accurate budget statement
+# available: it comes from the tokenizer that will actually bill the request, not
+# from a character heuristic, and it accounts for the provider's own output reserve
+# (one vendor reserves 16,384 of a million, another 33,000). Tacit used to throw it
+# away and end the turn, so a session that had grown past the real ceiling could not
+# be continued at all - the person was stuck, with the answer in the error message.
+_INPUT_CAP_PATTERNS = (
+    re.compile(r"input length should be \[\s*\d+\s*,\s*(\d+)\s*\]", re.I),
+    re.compile(r"maximum context length is (\d+)", re.I),
+    re.compile(r"prompt is too long[^\d]*(\d+)[^\d]*(\d+)\s*maximum", re.I),
+    re.compile(r"context (?:window|length) (?:is|of) (\d+)", re.I),
+)
+
+
+def input_cap(err) -> int:
+    """The input ceiling a 400 names, or 0 when it names none."""
+    # EngineError carries the status as an attribute; RuntimeError.args holds only
+    # the message, so reading args[1] silently skipped the 400-only guard.
+    status = getattr(err, "status", None)
+    text = str(err or "")
+    if status is not None and status != 400:
+        return 0
+    if not re.search(r"length|context|too long|tokens", text, re.I):
+        return 0
+    for pat in _INPUT_CAP_PATTERNS:
+        m = pat.search(text)
+        if m:
+            return int(m.groups()[-1])
+    return 0
+
+
 def wire_chars(messages: list[dict]) -> int:
     """Size of a live wire transcript, measured the same way it will be sent."""
     return sum(_size(m) for m in messages or [])
@@ -3468,41 +3499,60 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
                         ctx_msgs = live
                     break
 
-            stream = engine.stream_chat(ctx_msgs,
-                                        ref=ref, tools=tools, temperature=temperature,
-                                        max_tokens=prof_tokens, reasoning_effort=reasoning)
-            for ev in stream:
-                if stop is not None and stop.is_set():
-                    cancelled = True
+            # One retry, and only against a ceiling the provider itself named.
+            overflow_tried = False
+            while True:
+                try:
+                    stream = engine.stream_chat(ctx_msgs,
+                                                ref=ref, tools=tools, temperature=temperature,
+                                                max_tokens=prof_tokens, reasoning_effort=reasoning)
+                    for ev in stream:
+                        if stop is not None and stop.is_set():
+                            cancelled = True
+                            break
+                        if ev["type"] == "text":
+                            step_text.append(ev["delta"])
+                            yield {"type": "text", "delta": ev["delta"]}
+                        elif ev["type"] == "reason":
+                            step_reason.append(ev["delta"])
+                            yield {"type": "reason", "delta": ev["delta"]}
+                        elif ev["type"] == "tool_calls":
+                            calls = ev["calls"]
+                        elif ev["type"] == "usage":
+                            u = ev.get("usage") or {}
+                            turn_tokens += int(u.get("input") or 0) + int(u.get("output") or 0)
+                            yield {"type": "usage", "usage": u}
+                        elif ev["type"] == "done":
+                            model_used = ev.get("model")
+                            finish = ev.get("finish") or finish
+                        elif ev["type"] == "error":
+                            # Engine yielded an error event (e.g., encoding warning);
+                            # treat as non-fatal: notify and continue the turn
+                            msg = ev.get("message", "")
+                            if "utf-8" in msg.lower() and "decode" in msg.lower():
+                                yield {"type": "notify", "level": "warn",
+                                       "message": "model stream had encoding issues; continuing"}
+                            else:
+                                yield ev
                     break
-                if ev["type"] == "text":
-                    step_text.append(ev["delta"])
-                    yield {"type": "text", "delta": ev["delta"]}
-                elif ev["type"] == "reason":
-                    step_reason.append(ev["delta"])
-                    yield {"type": "reason", "delta": ev["delta"]}
-                elif ev["type"] == "tool_calls":
-                    calls = ev["calls"]
-                elif ev["type"] == "usage":
-                    u = ev.get("usage") or {}
-                    turn_tokens += int(u.get("input") or 0) + int(u.get("output") or 0)
-                    yield {"type": "usage", "usage": u}
-                elif ev["type"] == "done":
-                    model_used = ev.get("model")
-                    finish = ev.get("finish") or finish
-                elif ev["type"] == "error":
-                    # Engine yielded an error event (e.g., encoding warning);
-                    # treat as non-fatal: notify and continue the turn
-                    msg = ev.get("message", "")
-                    if "utf-8" in msg.lower() and "decode" in msg.lower():
-                        yield {"type": "notify", "level": "warn",
-                               "message": "model stream had encoding issues; continuing"}
-                    else:
-                        yield ev
-        except engine.EngineError as e:
-            yield {"type": "error", "message": str(e)}
-            yield {"type": "done", "status": "infrastructure_failed"}
-            return
+                except engine.EngineError as e:
+                    cap = input_cap(e)
+                    if cap and not overflow_tried and not nested and depth == 0:
+                        overflow_tried = True
+                        # Nine tenths of the stated ceiling: the fold is measured
+                        # with the same heuristic that missed it the first time.
+                        budget = min(budget, int(cap * 0.9) * token_mod.CHARS_PER_TOKEN)
+                        folded = compact_messages(messages, ref, budget_chars=budget)
+                        if folded:
+                            ctx_msgs = windowed(messages, budget)
+                            yield {"type": "notify", "level": "warn",
+                                   "message": (f"the provider refused the input length "
+                                               f"(ceiling {cap:,} tokens): folded "
+                                               f"{folded.get('compacted') or 0} rows, retrying")}
+                            continue
+                    yield {"type": "error", "message": str(e)}
+                    yield {"type": "done", "status": "infrastructure_failed"}
+                    return
         except Exception as e:
             # Catch any other exception from the engine stream (e.g., UnicodeError)
             yield {"type": "error", "message": f"engine stream error: {e}"}

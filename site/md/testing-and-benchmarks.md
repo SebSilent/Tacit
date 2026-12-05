@@ -146,7 +146,7 @@ manifest and a benchmark row cannot disagree about what a token is (`backend/met
 
 Interactive recording is opt-in with `TACIT_MANIFEST=on` (`backend/config.py:567-575`); the turn
 driver feeds the same event stream it already consumes, in both worker modes
-(`backend/session_runtime.py:748-758`). A headless benchmark run always records, whatever the
+(`backend/session_runtime.py:754-764`). A headless benchmark run always records, whatever the
 interactive setting says, because a comparison without manifests is exactly the unverifiable claim
 the manifest exists to prevent (`backend/headless.py:170-184`).
 
@@ -238,7 +238,7 @@ order, and only the sentence says which; a turn that wrote nothing and attempted
 nudge and the closing summary, and the nudge names no file. The salvage phase gets three rounds rather than
 one, because writing the file is step one and the model then needs to run it and fix what the run shows; it
 is bounded, because an unbounded "one more chance" is how a turn becomes two turns
-(`backend/agent.py:1057-2992`).
+(`backend/agent.py:1057-3023`).
 
 **The repeat guard** runs an identical call three times and answers from cache afterwards, and four
 blocked repeats in a row ends the turn early (`backend/agent.py:1026-1035`, `:3834-3885`). It exists
@@ -249,10 +249,10 @@ because one cell spent 26 of its 29 shell calls on refused repeats and ended wit
 canonical argument hash covering every character, so two long calls that differ only in their tail stay
 distinct (`backend/agent.py:1353-1362`). A mutation clears the repeat cache while keeping the
 mutating call's own entry, so an identical read after a write executes again instead of quoting the
-bytes it replaced (`backend/agent.py:3660-3715`). What counts as verification is structural: a run
+bytes it replaced (`backend/agent.py:3710-3765`). What counts as verification is structural: a run
 verifies only when it followed this turn's most recent successful write,
 its exit comes from the structured result rather than the text, and it did not fail
-(`backend/agent.py:2885-2933`), and the run and write are ordered by a logical sequence because a
+(`backend/agent.py:2916-2964`), and the run and write are ordered by a logical sequence because a
 fast turn's write and run can land on the same clock tick. A failing check earns the bounded verify
 rounds; a pass ends the phase the moment it lands.
 
@@ -261,7 +261,7 @@ deadline's last minute (`backend/agent.py:1036-1045`, the severed-call check in 
 wall of consecutive failures warns once after six and stops the turn past twelve
 (`backend/agent.py:1029-1035`). Salvage extraction refuses to pair fenced blocks with files when the
 counts disagree (`backend/agent.py:1352-1356`), and an extracted write is recorded as a synthetic
-tool call so the replayed history stays provider-valid (`backend/agent.py:3130-3167`): a bare tool
+tool call so the replayed history stays provider-valid (`backend/agent.py:3161-3198`): a bare tool
 message after a plain assistant used to be rejected by the provider's own shape check.
 
 **The uncapped retry** re-asks a round that our own output ceiling destroyed, so the model's thinking is

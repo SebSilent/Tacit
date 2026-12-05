@@ -189,7 +189,7 @@ None of this was invented here.
   failed and the most recent activity (`backend/agent.py:1632-1646`).
 - **The note is framed as a record, not an instruction.** A handover that reads as a task list gets
   acted on, which is how a compacted session restarts work it already finished.
-- **Compaction runs during a turn, not only between them** (`backend/agent.py:1991-2038`). Checking the
+- **Compaction runs during a turn, not only between them** (`backend/agent.py:1991-2069`). Checking the
   size once before a turn begins is what let one investigation reach 1.9M prompt tokens on a
   108,000-token transcript with nothing reclaimed.
 - **The standing prompt and the task are pinned against elision** (`backend/agent.py:1454-1458`). Pinning

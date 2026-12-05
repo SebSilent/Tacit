@@ -403,15 +403,21 @@ def _autonomy_after_assistant(sid: str, rec: dict, loop, answer: str | None = No
 
 # ── shared helpers (moved here from the socket handler they used to live in) ─
 def _context_window(rec: dict) -> int:
-    """This session's model context window, or 0 when it is not known."""
-    ctx = (rec.get("usage") or {}).get("context") or {}
-    window = ctx.get("window") or 0
-    if window:
-        return int(window)
+    """This session's model context window, or 0 when it is not known.
+
+    The resolved answer wins over the cached one. The cache is a memo of an earlier
+    resolution, not a measurement, so a session budgeted against a small window kept
+    that window forever after the catalog learned the real one: the meter read 28%
+    of 262k while the model behind it had a million.
+    """
     try:
-        return int((config.resolve_model(rec.get("model")) or {}).get("contextWindow") or 0)
+        window = int((config.resolve_model(rec.get("model")) or {}).get("contextWindow") or 0)
     except Exception:  # noqa: BLE001
-        return 0
+        window = 0
+    if window:
+        return window
+    ctx = (rec.get("usage") or {}).get("context") or {}
+    return int(ctx.get("window") or 0)
 
 
 def _set_context(rec: dict, tokens: int) -> None:

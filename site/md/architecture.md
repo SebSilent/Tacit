@@ -130,13 +130,13 @@ frontend with no build step (`backend/main.py:183`).
   `stored_tokens` at `backend/agent.py:1476`): a mid-turn compaction shrinks the prompt on
   purpose, so the prompt alone cannot be the measure. `compact_history` writes the summary
   between turns (`backend/agent.py:1854-1910`) and `compact_messages` does it inside a growing turn
-  (`backend/agent.py:1991-2038`), which is what `TACIT_COMPACT_MID_TURN` controls
+  (`backend/agent.py:1991-2069`), which is what `TACIT_COMPACT_MID_TURN` controls
   (`backend/config.py:234-237`). A turn runs in its own process while its parent writes the
   transcript, so a note written mid-turn has to cross that boundary or nothing was reclaimed:
   `apply_stored_summary` folds it into the record when the turn ends (`backend/agent.py:1907-1957`),
   keeping a tail at least as wide as the one the worker kept. `compact_now` owns the
   accounting for both the turn start and the forced command
-  (`backend/session_runtime.py:568-617`), because a hand compaction that moves neither the meter
+  (`backend/session_runtime.py:574-623`), because a hand compaction that moves neither the meter
   nor the ledger leaves the bar disagreeing with the record it describes.
 - **The repeat guard and the delivery guarantee**, described in [tools](tools.md) and
   [testing and benchmarks](testing-and-benchmarks.md).
@@ -162,7 +162,7 @@ frontend with no build step (`backend/main.py:183`).
   gets its own bounded call count, and bills the caller's pool by reference;
   research shares the clock and can only ever shrink it. A turn whose slice is
   spent refuses the next fan-out with a reason the model can act on
-  (`backend/agent.py:2074-2088`, `:696-716`).
+  (`backend/agent.py:2105-2119`, `:696-716`).
 - **Project context.** `AGENTS.md` and friends are indexed by name and fetched on demand, and
   `backend/project_context.py:50` chooses between `off`, `index` and `inline`, with a 1200-token
   inline budget (`backend/project_context.py:52`).
@@ -180,13 +180,13 @@ nothing leaves thinking on. That was measured on a live endpoint, where every na
 
 A thinking model imitates the reasoning it is shown, so the copy a request is built from and the copy
 the session stores are deliberately different. The record keeps the model's own words whole: the
-trace is written to the session verbatim (`backend/session_runtime.py:896`), and repetitive planning
+trace is written to the session verbatim (`backend/session_runtime.py:902`), and repetitive planning
 prose is ordinary reasoning, so it is stored and replayed whole. The request carries a bounded copy
 of an intermediate step instead, prose at 1500 characters and reasoning at 2500
-(`backend/agent.py:2687-2688`), and one rewrite earns its place there: a block that disclaims the
+(`backend/agent.py:2718-2719`), and one rewrite earns its place there: a block that disclaims the
 replay ("there is no previous thinking to reproduce") becomes a neutral note, because replayed back
-it is the example the next step imitates (`backend/agent.py:2703`). The same bound and the same note
-are applied when a later turn rebuilds its request from stored rows (`backend/agent.py:2755`), so
+it is the example the next step imitates (`backend/agent.py:2734`). The same bound and the same note
+are applied when a later turn rebuilds its request from stored rows (`backend/agent.py:2786`), so
 storage is never where a transform happens. A final answer is never capped.
 
 Loops are caught where they do damage rather than in prose style. An identical call repeated a third

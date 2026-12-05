@@ -80,12 +80,16 @@ def _pid(provider_id) -> str:
     text = str(provider_id or "").strip()
     if text in MODELS or text in PROVIDERS:
         return text
-    low = text.lower()
+    # Separators as well as case: a provider typed `alibaba_coding_plan` is the
+    # catalog's `alibaba-coding-plan`, and model ids have always been matched that
+    # way. Without it the whole provider missed the catalog, every model under it
+    # kept a zero window, and the budget fell back to about 30k tokens.
+    low = _norm(text)
     for key in MODELS:
-        if key.lower() == low:
+        if _norm(key) == low:
             return key
     for key in PROVIDERS:
-        if key.lower() == low:
+        if _norm(key) == low:
             return key
     return text
 
