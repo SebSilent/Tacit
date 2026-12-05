@@ -34,7 +34,7 @@
   const S = {
     busy: false,
     paused: false,
-    speed: 2,
+    speed: 1.5,
     tokens: 0,
     compacting: false,
     autoCompact: true,
@@ -2233,8 +2233,9 @@
     e.currentTarget.textContent = S.paused ? 'Resume' : 'Pause';
     e.currentTarget.classList.toggle('on', S.paused);
   });
+  const SPEEDS = [1, 1.5, 2, 4];
   $('#demoSpeed').addEventListener('click', (e) => {
-    S.speed = S.speed === 1 ? 2 : S.speed === 2 ? 4 : 1;
+    S.speed = SPEEDS[(SPEEDS.indexOf(S.speed) + 1) % SPEEDS.length];
     e.currentTarget.textContent = S.speed + 'x';
   });
   $('#demoReplay').addEventListener('click', () => {

@@ -74,7 +74,7 @@ CHROME = """\
 <div class="demo-chrome">
   <span class="demo-chrome-label">Interface mock, no server</span>
   <button class="demo-chrome-btn" id="demoPause" type="button">Pause</button>
-  <button class="demo-chrome-btn" id="demoSpeed" type="button">2x</button>
+  <button class="demo-chrome-btn" id="demoSpeed" type="button">1.5x</button>
   <button class="demo-chrome-btn" id="demoReplay" type="button">Replay</button>
   <a class="demo-chrome-link" href="index.html" target="_top">Docs</a>
 </div>
