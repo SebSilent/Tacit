@@ -271,5 +271,43 @@ class TheSidebarIsAnExplorer(unittest.TestCase):
         self.assertGreaterEqual(int(versions["style.css"]), 45)
 
 
+class ARenameSurvivesTheList(unittest.TestCase):
+    """Two bugs that made folders unnameable.
+
+    A rename commits on blur, and rebuilding the list removes the input - which
+    fires blur, which commits whatever is in the box. The debounced save answered
+    about a third of a second after the folder was created, so the default name was
+    accepted before a person could type. And a folder's own click handler rebuilds
+    its row, so a listener on the title node was gone before the second click of a
+    double-click could land.
+    """
+
+    def setUp(self):
+        self.js = APP_JS.read_text(encoding="utf-8")
+
+    def test_a_live_rename_owns_the_list(self):
+        self.assertIn("let renameInput = null;", self.js)
+        self.assertIn("renameInput = input;", self.js)
+        self.assertIn("renameInput = null;", self.js)
+        self.assertIn("if (renameInput.isConnected) return;", self.js)
+
+    def test_the_guard_clears_itself_if_the_box_vanishes(self):
+        # Otherwise a detached input that never fired blur would freeze the list
+        # for the rest of the session.
+        self.assertIn("if (renameInput) {", self.js)
+        self.assertIn("renameInput = null;\n  }", self.js)
+
+    def test_the_folder_double_click_is_delegated(self):
+        self.assertIn("sessionListEl.addEventListener('dblclick'", self.js)
+        self.assertIn(".session-item[data-folder]", self.js)
+        self.assertIn("renameFolder(f.id, v)", self.js)
+
+    def test_the_second_click_of_a_double_click_does_not_toggle(self):
+        self.assertIn("if (e.detail > 1) return;", self.js)
+
+    def test_no_folder_listener_lives_on_a_rebuilt_node(self):
+        self.assertNotIn("titleEl.addEventListener('dblclick', e => {\n      e.stopPropagation();\n      inlineRename(titleEl, f.name", self.js)
+
+
 if __name__ == "__main__":
     unittest.main()

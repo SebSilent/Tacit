@@ -931,6 +931,12 @@ function renameSession(id, title) {
 }
 
 // swaps `host` content for an inline input; Enter/blur commits, Esc cancels
+// A rename commits on blur, and a rebuild removes the input - which fires blur,
+// which commits whatever was in the box. So a list re-render during a rename
+// accepted the default name a fraction of a second after it opened. While a rename
+// is live the list is left alone; the rename is short and the next render catches up.
+let renameInput = null;
+
 function inlineRename(host, current, commit) {
   const input = document.createElement('input');
   input.className = 'rename-input';
@@ -941,9 +947,11 @@ function inlineRename(host, current, commit) {
   input.focus();
   input.select();
   let done = false;
+  renameInput = input;
   const finish = ok => {
     if (done) return;
     done = true;
+    renameInput = null;
     commit(ok ? input.value : current);
   };
   input.addEventListener('keydown', e => {
@@ -2488,6 +2496,12 @@ function markActiveSessionState(state) {
 const SIDEBAR_ROW_CAP = 200;
 
 function renderSessionList() {
+  // Self-healing: if the box is gone without having fired blur, the guard clears
+  // itself rather than freezing the list for the rest of the session.
+  if (renameInput) {
+    if (renameInput.isConnected) return;
+    renameInput = null;
+  }
   sessionListEl.innerHTML = '';
   hintEl = null;
   hintZone = '';
@@ -2553,12 +2567,10 @@ function renderSessionList() {
     const titleEl = el.querySelector('.s-title');
     titleEl.textContent = f.name;
     titleEl.title = 'Click to ' + (f.open ? 'collapse' : 'expand') + ', double-click to rename';
-    titleEl.addEventListener('dblclick', e => {
-      e.stopPropagation();
-      inlineRename(titleEl, f.name, v => renameFolder(f.id, v));
-    });
     el.addEventListener('click', e => {
       if (e.target.closest('.s-del')) return;
+      // The second click of a double-click is a rename, not another toggle.
+      if (e.detail > 1) return;
       f.open = !f.open;
       persistLayout();
       renderSessionList();
@@ -2678,6 +2690,17 @@ function dropOn(src, target, zone) {
   persistLayout();
   renderSessionList();
 }
+
+// Delegated: a folder row is rebuilt by its own expand/collapse, so a listener on
+// the title node would be gone before the second click of a double-click landed.
+sessionListEl.addEventListener('dblclick', e => {
+  const row = e.target.closest('.session-item[data-folder]');
+  if (!row) return;
+  e.stopPropagation();
+  const f = folderById(row.dataset.folder);
+  const title = row.querySelector('.s-title');
+  if (f && title) inlineRename(title, f.name, v => renameFolder(f.id, v));
+});
 
 // Empty space below the rows is the top level's end, so a drag out of a folder has
 // somewhere to land that does not require aiming at another row.
