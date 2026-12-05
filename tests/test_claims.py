@@ -267,11 +267,30 @@ class TestContextBudget(Isolated):
         config.resolve_model = lambda ref=None: {"contextWindow": 0}
         self.assertEqual(agent.context_budget("p/m"), config.AGENT_CONTEXT_BUDGET)
 
-    def test_large_window_raises_the_cap(self):
+    def test_large_window_raises_the_cap_to_the_trigger_itself(self):
+        # The cap and the compaction trigger must agree: a 1M window targets 967k
+        # tokens, so the wire budget is that many tokens in characters. The old
+        # fixed ceiling cut it to 500k and folded at half the advertised window.
+        from backend import tokens as token_mod
         config.resolve_model = lambda ref=None: {"contextWindow": 1_000_000}
         budget = agent.context_budget("p/m")
         self.assertGreater(budget, config.AGENT_CONTEXT_BUDGET)
-        self.assertLessEqual(budget, config.CONTEXT_BUDGET_MAX)
+        self.assertEqual(budget,
+                         config.context_fill_target(1_000_000) * token_mod.CHARS_PER_TOKEN)
+
+    def test_a_window_is_printed_in_tokens_not_bytes(self):
+        # 1,000,000 tokens divided by 1024 printed as 977k, which reads as a
+        # different model than the catalog names.
+        root = Path(__file__).resolve().parent.parent
+        for name in ("app.js", "harness.js"):
+            js = (root / "static" / name).read_text(encoding="utf-8")
+            self.assertNotIn("contextWindow / 1024", js, name)
+            self.assertIn("contextWindow / 1000", js, name)
+            self.assertIn("1e6", js, name)
+
+    def test_the_ceiling_still_bounds_the_unknown_window_guess(self):
+        config.resolve_model = lambda ref=None: {"contextWindow": 0}
+        self.assertLessEqual(agent.context_budget("p/m"), config.CONTEXT_BUDGET_MAX)
 
     def test_small_window_lowers_the_cap(self):
         config.resolve_model = lambda ref=None: {"contextWindow": 4000}

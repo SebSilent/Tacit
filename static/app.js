@@ -3410,7 +3410,11 @@ function modelsByProvider() {
   }
   return map;
 }
-const fmtCtx = m => m.contextWindow ? ` · ${Math.round(m.contextWindow / 1024)}k` : '';
+// Tokens are not bytes: dividing by 1024 printed a 1,000,000-token window as
+// 977k, which reads as a different model than the one the catalog names.
+const fmtCtx = m => !m.contextWindow ? ''
+  : ` · ${m.contextWindow >= 1e6 ? (Math.round(m.contextWindow / 1e5) / 10) + 'M'
+                                 : Math.round(m.contextWindow / 1000) + 'k'}`;
 
 function renderProviderSelect() {
   const byProv = modelsByProvider();

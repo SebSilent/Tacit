@@ -165,6 +165,12 @@ than written out, so the sentence cannot drift away from the caps (`backend/agen
 | `TACIT_CONTEXT_BUDGET_MIN` | `24000` | `backend/config.py:140` |
 | `TACIT_CONTEXT_BUDGET_MAX` | `2000000` | `backend/config.py:141` |
 
+The wire budget is derived from the model's window, so the cap and the compaction trigger are the same
+number: a 1M window targets 967,000 tokens and the budget is that many tokens in characters.
+`TACIT_CONTEXT_BUDGET_MIN` floors a small window and `TACIT_CONTEXT_BUDGET_MAX` bounds the guess used
+when no window is known. A fixed ceiling on a *known* window cut a 1M model's wire to 500k tokens
+against a 967k trigger, so the fold fired at half the window the meter advertised.
+
 `TACIT_COMPACT_AT` stays at `0` because `0` means "use the reserve model", which is the behavior the
 code argues for at `backend/config.py:175` and `:308-359`. Setting it to a fraction opts out of that
 model deliberately.

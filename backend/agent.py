@@ -1306,11 +1306,15 @@ def context_budget(ref: str | None = None, rec: dict | None = None) -> int:
         except Exception:  # noqa: BLE001
             window = 0
     if window <= 0:
-        return config.AGENT_CONTEXT_BUDGET
+        # The ceiling bounds the guess, where there is no window to derive from.
+        return min(config.AGENT_CONTEXT_BUDGET, config.CONTEXT_BUDGET_MAX)
     # Derived from the same trigger as compaction, so the cap and the summariser
-    # agree about how much of the window is ours to fill.
+    # agree about how much of the window is ours to fill. A known window IS the
+    # bound: clamping its fill target to a fixed character ceiling broke that
+    # agreement - a 1M window targets 967k tokens and a 2M-character ceiling cut
+    # the wire to 500k, so the fold fired at half the window the meter advertised.
     chars = config.context_fill_target(window) * token_mod.CHARS_PER_TOKEN
-    return max(config.CONTEXT_BUDGET_MIN, min(chars, config.CONTEXT_BUDGET_MAX))
+    return max(config.CONTEXT_BUDGET_MIN, chars)
 
 
 def parse_args(raw: str) -> dict:

@@ -268,7 +268,7 @@ async function renderProviders() {
     const models = p.models || [];
     const knownModels = suggested[name] || [];
     const modelList = knownModels.length
-      ? `<datalist id="ml-${esc(name)}">${knownModels.map(m => `<option value="${esc(m.id)}">${esc(m.name || m.id)}${m.contextWindow ? ' · ' + Math.round(m.contextWindow / 1024) + 'k' : ''}</option>`).join('')}</datalist>`
+      ? `<datalist id="ml-${esc(name)}">${knownModels.map(m => `<option value="${esc(m.id)}">${esc(m.name || m.id)}${m.contextWindow ? ' · ' + (m.contextWindow >= 1e6 ? (Math.round(m.contextWindow / 1e5) / 10) + 'M' : Math.round(m.contextWindow / 1000) + 'k') : ''}</option>`).join('')}</datalist>`
       : '';
     if (!models.length) {
       html += '<div class="ho-empty sm">No models discovered, hit Re-scan to pull the live list from the endpoint.</div>';
@@ -280,7 +280,7 @@ async function renderProviders() {
       html += `
         <div class="model-row ${isDefault ? 'is-default' : ''}" data-model="${esc(m.id)}">
           <span class="model-id">${esc(m.id)}${think}</span>
-          <span class="model-ctx">${m.contextWindow ? Math.round(m.contextWindow / 1024) + 'k' : ''}</span>
+          <span class="model-ctx">${m.contextWindow ? (m.contextWindow >= 1e6 ? (Math.round(m.contextWindow / 1e5) / 10) + 'M' : Math.round(m.contextWindow / 1000) + 'k') : ''}</span>
           <span class="model-spacer"></span>
           ${isDefault ? '<span class="badge default">default</span>' : `<button class="ho-btn small" data-act="set-default">Set default</button>`}
           <button class="ho-btn small danger" data-act="del-model" title="Remove">×</button>
