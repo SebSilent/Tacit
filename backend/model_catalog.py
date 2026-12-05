@@ -66,9 +66,33 @@ def _norm(value) -> str:
     return text.strip("-")
 
 
+def _pid(provider_id) -> str:
+    """The catalog's own spelling of a provider id.
+
+    Model ids are matched case-insensitively and across separators; provider ids
+    were matched exactly. A provider someone typed as `Alibaba` therefore never met
+    the catalog's `alibaba`, every model under it kept a zero window, and a zero
+    window is not a generous default: it is the 120,000-character fallback, about
+    30k tokens, which folded a 1M-token model every prompt or two. The same miss
+    withheld the reasoning flag and the thinking ladder, so the model was treated
+    as a non-thinker as well.
+    """
+    text = str(provider_id or "").strip()
+    if text in MODELS or text in PROVIDERS:
+        return text
+    low = text.lower()
+    for key in MODELS:
+        if key.lower() == low:
+            return key
+    for key in PROVIDERS:
+        if key.lower() == low:
+            return key
+    return text
+
+
 def provider(provider_id: str | None) -> dict | None:
     """The catalog entry for a provider id, or None for one we do not know."""
-    return PROVIDERS.get(str(provider_id or "").strip())
+    return PROVIDERS.get(_pid(provider_id))
 
 
 def provider_list() -> list[dict]:
@@ -78,7 +102,7 @@ def provider_list() -> list[dict]:
 
 def models_for(provider_id: str | None) -> list[dict]:
     """The catalog's model rows for one provider, in the order they were written."""
-    return [dict(m) for m in MODELS.get(str(provider_id or "").strip(), [])]
+    return [dict(m) for m in MODELS.get(_pid(provider_id), [])]
 
 
 def all_models(query: str | None = None) -> list[dict]:
@@ -142,7 +166,7 @@ def find(provider_id: str | None, model_id: str | None) -> dict | None:
     want = _norm(model_id)
     if not want:
         return None
-    pid = str(provider_id or "").strip()
+    pid = _pid(provider_id)
     rows = MODELS.get(pid) or []
     hit = _best(rows, want)
     if hit:
@@ -154,7 +178,7 @@ def find(provider_id: str | None, model_id: str | None) -> dict | None:
             return dict(hit)
         # The vendored prefix names the real vendor: try that provider first.
         vendor = want.partition("/")[0]
-        hit = _best(MODELS.get(vendor) or [], tail)
+        hit = _best(MODELS.get(_pid(vendor)) or [], tail)
         if hit:
             return dict(hit)
         for other in MODELS.values():

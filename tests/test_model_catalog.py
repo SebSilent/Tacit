@@ -221,5 +221,69 @@ class AddingAModelByIdAlone(unittest.TestCase):
         self.assertIn("gpt-6-sol", ids)
 
 
+class AProviderTypedInAnyCase(unittest.TestCase):
+    """The measured bug: a 1M model compacted every prompt or two.
+
+    Model ids are matched case-insensitively; provider ids were matched exactly. A
+    provider typed as `Alibaba` never met the catalog's `alibaba`, so every model
+    under it kept contextWindow 0 - and a zero window is not a generous default, it
+    is the 120,000-character fallback, about 30k tokens. The mid-turn fold fires on
+    that budget, so a 1M-token model was summarised every prompt or two. The same
+    miss withheld the reasoning flag and the thinking ladder.
+    """
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self._orig = config.MODELS_FILE
+        self.addCleanup(self._restore)
+        config.MODELS_FILE = Path(self._tmp.name) / "models.json"
+        config.MODELS_FILE.write_text(json.dumps({
+            "default": "Alibaba/qwen3.7-max",
+            "providers": {"Alibaba": {
+                "baseUrl": "https://example.invalid/v1", "apiKey": "",
+                "models": [{"id": "qwen3.7-max", "name": "qwen3.7-max",
+                            "reasoning": False, "contextWindow": 0,
+                            "maxTokens": 0}]}},
+        }), encoding="utf-8")
+
+    def _restore(self):
+        config.MODELS_FILE = self._orig
+
+    def test_the_catalog_finds_a_mixed_case_provider(self):
+        self.assertTrue(model_catalog.find("Alibaba", "qwen3.7-max"))
+        self.assertTrue(model_catalog.find("ALIBABA", "qwen3.7-max"))
+        self.assertTrue(model_catalog.provider("Alibaba"))
+        self.assertTrue(model_catalog.models_for("Alibaba"))
+
+    def test_resolve_model_fills_the_window_and_the_reasoning_flag(self):
+        m = config.resolve_model("Alibaba/qwen3.7-max")
+        self.assertEqual(m["contextWindow"], 1000000)
+        self.assertTrue(m["reasoning"])
+
+    def test_the_budget_is_proportionate_and_not_the_small_fallback(self):
+        from backend import agent
+        budget = agent.context_budget("Alibaba/qwen3.7-max")
+        self.assertGreater(budget, config.AGENT_CONTEXT_BUDGET * 5,
+                           "a 1M window must not be budgeted as 30k tokens")
+
+    def test_a_modest_transcript_is_not_folded_on_a_large_window(self):
+        from backend import agent
+        # ~300k characters: over the old 240k fallback threshold, far under what a
+        # 1M window allows. This is the symptom, stated as a test.
+        rows = []
+        for n in range(40):
+            rows.append({"role": "user" if n % 2 == 0 else "assistant",
+                         "content": "x" * 7500})
+        rec = {"model": "Alibaba/qwen3.7-max", "messages": rows}
+        self.assertFalse(agent.should_compact(rec),
+                         "a 1M model folded a 75k-token transcript")
+
+    def test_an_unknown_provider_still_borrows_nothing(self):
+        # The guard the case fix must not weaken: a typo is not a known provider.
+        self.assertIsNone(model_catalog.find("NotAVendor", "qwen3.7-max"))
+        self.assertIsNone(model_catalog.provider("NotAVendor"))
+
+
 if __name__ == "__main__":
     unittest.main()
