@@ -459,6 +459,19 @@
       b.textContent = o;
       box.appendChild(b);
     });
+    const other = document.createElement('button');
+    other.className = 'ask-opt ask-other';
+    other.type = 'button';
+    other.textContent = 'Something else…';
+    other.addEventListener('click', () => {
+      composerEl.focus({ preventScroll: true });
+      const box2 = $('#composer');
+      box2.classList.remove('ask-hint');
+      void box2.offsetWidth;
+      box2.classList.add('ask-hint');
+      setTimeout(() => box2.classList.remove('ask-hint'), 1200);
+    });
+    box.appendChild(other);
     tools.appendChild(card);
     revealInFrame(card);
     scrollBottom();

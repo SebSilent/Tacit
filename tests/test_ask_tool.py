@@ -209,12 +209,46 @@ class TheQuestionIsReadable(unittest.TestCase):
         self.assertEqual(self.js.count("paintAsk(card, t.args)"), 1)
 
     def test_an_option_sends_the_answer(self):
-        self.assertIn("if (card.classList.contains('ask-live')) send(String(o));", self.js)
+        self.assertIn("if (!live()) return;", self.js)
+        self.assertIn("send(String(o));", self.js)
 
     def test_only_the_newest_question_is_live(self):
         self.assertIn("function markAskActive()", self.js)
         self.assertIn("if (last && !streaming) last.classList.add('ask-live');", self.js)
         self.assertIn(".ask-live .ask-opt", self.css)
+
+    def test_the_options_go_live_only_after_the_turn_is_released(self):
+        # The bug: markAskActive ran before `streaming = null`, so `ask-live` was
+        # never applied and every option was inert - the card looked clickable and
+        # did nothing, and the person had to type the answer by hand.
+        i = self.js.index("function endStream()")
+        body = self.js[i:i + 2600]
+        self.assertLess(body.index("streaming = null;"), body.index("markAskActive();"),
+                        "the question must go live after the turn is released, not before")
+
+    def test_picking_an_option_sends_it(self):
+        self.assertIn("card.classList.remove('ask-live');\n      send(String(o));", self.js)
+
+    def test_there_is_always_one_more_option_than_the_model_offered(self):
+        self.assertIn("other.textContent = 'Something else…';", self.js)
+        self.assertIn("box.appendChild(other);", self.js)
+        self.assertNotIn("if (!opts.length) box.remove();", self.js)
+
+    def test_something_else_points_at_the_composer(self):
+        self.assertIn("function hintComposer()", self.js)
+        self.assertIn("inputEl.focus({ preventScroll: true });", self.js)
+        self.assertIn("box.classList.add('ask-hint');", self.js)
+        self.assertIn(".composer.ask-hint", self.css)
+        self.assertIn("@keyframes ask-hint-flicker", self.css)
+
+    def test_finishing_an_ask_card_does_not_assume_a_result_body(self):
+        # Caught in a browser against the real server: tool_end for the ask call
+        # reached finishToolCard, which wrote into `.tool-body pre` - a node a
+        # question card does not have - and threw on every ask.
+        self.assertIn("const pre = card.querySelector('.tool-body pre');\n  if (!pre) return;", self.js)
+
+    def test_an_option_cannot_answer_a_turn_in_flight(self):
+        self.assertIn("card.classList.contains('ask-live') && !streaming", self.js)
 
     def test_the_card_reads_as_a_question(self):
         self.assertIn("a question for you", self.js)

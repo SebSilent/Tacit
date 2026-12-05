@@ -1867,7 +1867,6 @@ function endStream() {
   // The turn's rows are in the record now, so the panel drops its streamed tail and
   // re-reads the transcript. A closed panel does nothing: the fetch is the panel's.
   if (window.TacitBrain && window.TacitBrain.turnEnded) window.TacitBrain.turnEnded();
-  markAskActive();
   const ranHere = !!streaming;
   if (streaming) {
     // flush any unthrottled tail content (rAF may still be pending)
@@ -1896,6 +1895,9 @@ function endStream() {
     }
   }
   streaming = null;
+  // After the release, not before: while `streaming` is set the question is still
+  // being written, and a live option would send an answer to a turn in flight.
+  markAskActive();
   // The turn is over, so nothing owns a card any more. This is the line that
   // keeps the next turn off the previous answer: until the card is released
   // here, `resumeLiveStream()` treats it as still open.
@@ -2112,17 +2114,45 @@ function paintAsk(card, args) {
     </div>`;
   card.querySelector('.ask-q').textContent = String(a.question || '');
   const box = card.querySelector('.ask-opts');
+  const live = () => card.classList.contains('ask-live') && !streaming;
   opts.slice(0, 6).forEach((o) => {
     const b = document.createElement('button');
     b.className = 'ask-opt';
     b.type = 'button';
     b.textContent = String(o);
     b.addEventListener('click', () => {
-      if (card.classList.contains('ask-live')) send(String(o));
+      if (!live()) return;
+      // Picking an answer IS sending it: no typing, no second press.
+      card.classList.remove('ask-live');
+      send(String(o));
     });
     box.appendChild(b);
   });
-  if (!opts.length) box.remove();
+  // Always one more option than the model offered. A question with three colours
+  // gets four buttons, because the answer the person wants may be none of them,
+  // and a card that only offers the model's guesses is a cage.
+  const other = document.createElement('button');
+  other.className = 'ask-opt ask-other';
+  other.type = 'button';
+  other.textContent = 'Something else…';
+  other.addEventListener('click', () => {
+    if (!live()) return;
+    hintComposer();
+  });
+  box.appendChild(other);
+}
+
+// "Something else" points at the composer instead of opening a box inside the
+// card: the answer belongs in the transcript as an ordinary message, so the input
+// the person already uses flickers once and takes the focus.
+function hintComposer() {
+  if (inputEl) inputEl.focus({ preventScroll: true });
+  const box = $('#composer');
+  if (!box) return;
+  box.classList.remove('ask-hint');
+  void box.offsetWidth;            // restart the animation on a second press
+  box.classList.add('ask-hint');
+  setTimeout(() => box.classList.remove('ask-hint'), 1200);
 }
 
 function markAskActive() {
@@ -2235,7 +2265,11 @@ function finishToolCard(m) {
   card.classList.remove('run');
   const spin = card.querySelector('.tool-spin');
   if (spin) spin.remove();
-  card.querySelector('.tool-body pre').textContent = m.result || (m.is_error ? 'error' : 'done');
+  // A question card has no result body: its answer is the person's next message,
+  // not a tool output. The unguarded lookup threw on every `ask` call.
+  const pre = card.querySelector('.tool-body pre');
+  if (!pre) return;
+  pre.textContent = m.result || (m.is_error ? 'error' : 'done');
   // The live tail showed "8s · 2.1 KB" while a command ran; on the finished card
   // the running byte count is meaningless, so the slot keeps its place and holds
   // what still matters: how long it took, which sandbox ran it, how many files it
