@@ -1,4 +1,4 @@
-﻿# MCP and plugins
+# MCP and plugins
 
 Both are extension points, and both follow the same rule: nothing a plugin or a server contributes
 reaches the model until you turn it on, and the cost of turning it on is shown before you do.

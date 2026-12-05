@@ -1,4 +1,4 @@
-﻿# Architecture
+# Architecture
 
 One Python process serves the app, and a second short-lived process runs each turn. There is no build
 step and no database to install: the backend is FastAPI over plain modules, and the frontend is files

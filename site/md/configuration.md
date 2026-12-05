@@ -1,4 +1,4 @@
-﻿# Configuration
+# Configuration
 
 Two layers decide how Tacit behaves: the environment, read once when `backend/config.py` is
 imported, and `~/.tacit/prefs.json`, read on every request. Where both can set the same thing, the

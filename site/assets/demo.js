@@ -34,7 +34,7 @@
   const S = {
     busy: false,
     paused: false,
-    speed: 1,
+    speed: 2,
     tokens: 0,
     compacting: false,
     autoCompact: true,
@@ -438,6 +438,34 @@
     return card;
   }
 
+  // The ask card: a question with one-click answers, drawn with the app's own
+  // classes. In the app the `ask` call ENDS the turn and the reply arrives as the
+  // next message; the mock runs the two halves as one scene so a reader sees the
+  // question and the answer it produced without waiting for a second loop.
+  async function askCard(row, question, options) {
+    const tools = row.querySelector('.tools');
+    const card = document.createElement('div');
+    card.className = 'tool-card ask ask-live';
+    card.innerHTML = '<div class="tool-head"><span class="tool-badge">ask</span>'
+      + '<span class="tool-args">a question for you</span></div>'
+      + '<div class="ask-body"><div class="ask-q"></div><div class="ask-opts"></div>'
+      + '<div class="ask-hint">Pick one, or type your own answer below.</div></div>';
+    card.querySelector('.ask-q').textContent = question;
+    const box = card.querySelector('.ask-opts');
+    options.forEach((o) => {
+      const b = document.createElement('button');
+      b.className = 'ask-opt';
+      b.type = 'button';
+      b.textContent = o;
+      box.appendChild(b);
+    });
+    tools.appendChild(card);
+    revealInFrame(card);
+    scrollBottom();
+    await wait(1000);
+    return card;
+  }
+
   function snapshot(row, name, files) {
     const role = row.querySelector('.msg-role');
     if (!role) return;
@@ -759,6 +787,14 @@
       ask: 'The audit ledger never rotates. Add size-based rotation without losing the current file.',
       script: scriptLedger,
     },
+    'model-download': {
+      title: 'download Qwen4-35B-A3B',
+      wd: 'C:\\Projects\\Tacit',
+      model: 'glm-5.2 · fp8',
+      tokens: 8200,
+      ask: 'Download Qwen/Qwen4-35B-A3B into our models list. Just download it, nothing else.',
+      script: scriptAsk,
+    },
     'prompt-cost': {
       title: 'why is the prompt so big',
       wd: 'C:\\Projects\\Tacit',
@@ -946,6 +982,50 @@
     finishTurn(11840);
   }
 
+  // The two behaviours the autonomy dial exists for: a doubt becomes a question
+  // instead of a private conclusion, and the work creates only the deliverable.
+  async function scriptAsk() {
+    const dial = $('#autoLevel');
+    await curTo(dial, { ms: 620 });
+    dial.value = '3';
+    $('#autoVal').textContent = '3';
+    $('#autoBand').textContent = 'low';
+    toast('autonomy 3 (low): you are driving, the agent asks before deciding');
+    await wait(600);
+
+    const row = addAgent();
+    await streamReason(row, 'One model, downloaded, nothing else. The page says 40 GB and the '
+      + 'workspace drive has 12 free. What should happen about that - free space, another drive, '
+      + 'or stop? That is the person\'s decision, so it is a question and not something to reason '
+      + 'my way to an answer.');
+    setTokens(S.tokens + 420);
+    await tool(row, 'fetch', 'huggingface.co/Qwen/Qwen4-35B-A3B', {
+      ms: 240, meta: '240ms · read-only', tokens: 260,
+      result: 'Qwen4-35B-A3B · 9 shards · 40.2 GB total',
+    });
+    const card = await askCard(row,
+      'The model is 40 GB and C: has 12 GB free. Where should it go?',
+      ['D: (240 GB free)', 'Free space on C:', 'Cancel the download']);
+    await curClick(card.querySelectorAll('.ask-opt')[0]);
+    card.classList.remove('ask-live');
+    addUser('D: (240 GB free)');
+    await wait(400);
+
+    const row2 = addAgent();
+    await streamReason(row2, 'D: it is. One download and a way for them to check it themselves. '
+      + 'No watcher script, no verify file: machinery to observe the work is bloat nobody asked for.');
+    await tool(row2, 'bash', 'hf download Qwen/Qwen4-35B-A3B --local-dir D:/models/Qwen4-35B-A3B', {
+      ms: 1800, tokens: 340, meta: '1.8s · background job bg-3',
+      result: 'job bg-3 started · 9 shards · log D:/models/q4.log',
+    });
+    await content(row2, 'Downloading to `D:/models/Qwen4-35B-A3B`, nothing else created. '
+      + 'Check it yourself any time with:\n\n'
+      + '```\nGet-ChildItem D:/models/Qwen4-35B-A3B | Measure-Object -Property Length -Sum\n```');
+    await askCard(row2, 'Two leftovers from an earlier attempt are still in models/. Remove them?',
+      ['Remove them', 'Leave them']);
+    finishTurn(2180);
+  }
+
   async function scriptLedger() {
     planStatus('decomposing', 'size-based rotation, keep the current file');
     const row = addAgent();
@@ -1095,7 +1175,7 @@
   // The idle loop: after a turn the next session takes over, so the page is never a
   // still image. Compaction fires once, because a context that only grows is a demo
   // of nothing.
-  const LOOP = ['shell-timeout', 'audit-rotation', 'prompt-cost'];
+  const LOOP = ['shell-timeout', 'model-download', 'audit-rotation', 'prompt-cost'];
   let loopAt = 0, compacted = false, quietSwitch = false;
   // Each session is consulted through the Assistant once. After that the loop types the
   // ask itself, so both routes through the interface are on the page every few minutes.
@@ -1759,7 +1839,17 @@
     $('#snapNote').textContent = 'Two snapshots this turn. Restore puts the files back and leaves '
       + 'the transcript alone.';
     $('#snapList').innerHTML =
-      '<div class="card"><div class="ctl-row"><span class="ctl-label">snap-01</span>'
+      '<div class="card snap-store" id="snapStorage">'
+      + '<div class="ho-sub sm">Stored in <code>~/.tacit/checkpoints</code></div>'
+      + '<div class="snap-store-line"><span class="snap-used">1.8 GB</span>'
+      + '<span class="ho-sub">12 snapshot(s) · limit 5 GB</span></div>'
+      + '<div class="snap-store-line"><label class="ho-sub sm" for="snapBudget">Max space (GB, 0 = unlimited)</label>'
+      + '<input id="snapBudget" class="mcp-in snap-budget" type="number" min="0" step="0.5" value="5">'
+      + '<button class="ho-btn small" type="button">Set limit</button>'
+      + '<button class="ho-btn small" type="button">Clean now</button></div>'
+      + '<div class="ho-sub sm">Oldest go first when the limit is reached; the newest is always kept.</div>'
+      + '</div>'
+      + '<div class="card"><div class="ctl-row"><span class="ctl-label">snap-01</span>'
       + '<span class="ho-sub">2 files · ' + clock(new Date()) + '</span>'
       + '<button class="ho-btn small" type="button">Restore</button></div></div>'
       + '<div class="card"><div class="ctl-row"><span class="ctl-label">snap-00</span>'

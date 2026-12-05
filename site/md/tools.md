@@ -1,4 +1,4 @@
-﻿# Tools
+# Tools
 
 The registry is one list: `backend/agent.py:899-1003`. It holds 23 tools, and each entry is a name, a
 description the model reads, and a JSON schema. The handler that runs is looked up by name in `EXECS`

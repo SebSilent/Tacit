@@ -38,6 +38,19 @@
       </button>
     </div>
     <nav class="session-list" id="sessionList">
+      <div class="session-item folder open" data-folder="f-models">
+        <svg class="s-chev" viewBox="0 0 24 24" fill="none"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <svg class="s-icon" viewBox="0 0 24 24" fill="none"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+        <span class="s-title">model downloads</span>
+        <span class="s-count">1</span>
+        <button class="s-del" title="Remove folder; its contents move out"><svg viewBox="0 0 24 24" fill="none"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+      </div>
+      <div class="session-item" data-key="model-download" style="--depth:1">
+        <span class="s-dot" title="idle"></span>
+        <svg class="s-icon" viewBox="0 0 24 24" fill="none"><path d="M5 4h14v11H8l-3 3V4z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+        <span class="s-title">download Qwen4-35B-A3B</span>
+        <button class="s-del" title="Delete"><svg viewBox="0 0 24 24" fill="none"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+      </div>
       <div class="session-item active" data-key="shell-timeout">
         <span class="s-dot" title="working"></span>
         <svg class="s-icon" viewBox="0 0 24 24" fill="none"><path d="M5 4h14v11H8l-3 3V4z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
@@ -458,13 +471,13 @@
 <div class="demo-chrome">
   <span class="demo-chrome-label">Interface mock, no server</span>
   <button class="demo-chrome-btn" id="demoPause" type="button">Pause</button>
-  <button class="demo-chrome-btn" id="demoSpeed" type="button">1x</button>
+  <button class="demo-chrome-btn" id="demoSpeed" type="button">2x</button>
   <button class="demo-chrome-btn" id="demoReplay" type="button">Replay</button>
   <a class="demo-chrome-link" href="index.html" target="_top">Docs</a>
 </div>
 
 <script>
-window.TACIT_VERSION = "2.4.1";
+window.TACIT_VERSION = "2.4.2";
 window.TACIT_THEMES = [
   { id: 'graphite', name: 'Graphite', tone: 'dark', hint: 'warm graphite, petrol accent' },
   { id: 'verdigris', name: 'Verdigris', tone: 'dark', hint: 'cool grey-green, copper' },

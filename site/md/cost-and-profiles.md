@@ -1,4 +1,4 @@
-﻿# Cost and profiles
+# Cost and profiles
 
 Tacit's cost per turn is made of parts you choose, and every one of them is measured before you
 choose it. A profile is those choices captured under a name, so moving between "as small as possible"
