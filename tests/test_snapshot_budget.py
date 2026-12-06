@@ -348,13 +348,12 @@ class ThePanelShowsTheCost(unittest.TestCase):
         self.css = (root / "static" / "style.css").read_text(encoding="utf-8")
         self.html = (root / "static" / "index.html").read_text(encoding="utf-8")
 
-    def test_it_says_where_the_snapshots_are(self):
+    def test_it_reads_the_global_usage(self):
         self.assertIn("'/api/snapshots/usage'", self.js)
-        self.assertIn("stored in <code>", self.js)
 
     def test_the_limit_is_settable_and_zero_is_offered_as_unlimited(self):
         self.assertIn("'/api/snapshots/budget'", self.js)
-        self.assertIn("Max space for all sessions (GB, 0 = unlimited)", self.js)
+        self.assertIn('title="GB, 0 = unlimited"', self.js)
         self.assertIn('id="snapBudget"', self.js)
 
     def test_collecting_now_is_one_click(self):
@@ -366,12 +365,15 @@ class ThePanelShowsTheCost(unittest.TestCase):
         self.assertIn("method: 'DELETE'", self.js)
         self.assertIn("This undo point is gone for good", self.js)
 
-    def test_the_block_says_the_allocation_is_global(self):
-        # It lives inside a per-session overlay, so without this it reads as a
-        # per-session budget. The collector has always worked across every session.
-        self.assertIn("All sessions · stored in", self.js)
-        self.assertIn("snapshot(s) total", self.js)
-        self.assertIn("Max space for all sessions", self.js)
+    def test_the_block_shows_both_scopes_side_by_side(self):
+        # Two labelled rows, no prose: the global pile with its ceiling, and this
+        # session's own share underneath.
+        self.assertIn('<span class="scope-tag">global</span>', self.js)
+        self.assertIn('<span class="scope-tag local">this session</span>', self.js)
+        self.assertIn("snapLocal = { bytes: d.bytes || 0, count: rows.length };", self.js)
+        self.assertIn(".scope-tag",
+                      (Path(__file__).resolve().parent.parent / "static" / "style.css")
+                      .read_text(encoding="utf-8"))
 
     def test_the_collector_is_not_scoped_to_a_session(self):
         from backend import extras

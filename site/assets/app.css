@@ -5394,6 +5394,25 @@ body.compacting #sendBtn { opacity: .55; cursor: progress; }
   padding: var(--sp-6) var(--sp-7);
   margin-bottom: var(--sp-6);
 }
+.snap-scope {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-5);
+  flex-wrap: wrap;
+}
+.scope-tag {
+  font-family: var(--mono);
+  font-size: var(--fs-meta);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: var(--tr-4);
+  padding: var(--sp-1) var(--sp-5);
+  border-radius: var(--radius-pill);
+  background: var(--bg-3);
+  color: var(--muted);
+  flex: none;
+}
+.scope-tag.local { color: var(--accent); }
 .snap-store-line {
   display: flex;
   align-items: center;

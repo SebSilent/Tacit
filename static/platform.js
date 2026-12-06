@@ -1363,6 +1363,8 @@
     return (i === 0 ? String(Math.round(n)) : String(parseFloat(n.toFixed(2)))) + ' ' + u[i];
   }
 
+  let snapLocal = { bytes: 0, count: 0 };
+
   async function renderSnapshotStorage() {
     const box = $('#snapStorage');
     if (!box) return;
@@ -1374,18 +1376,23 @@
       if (el) { el.textContent = t || ''; el.classList.toggle('err', !!err); }
     };
     box.innerHTML = `
-      <div class="snap-store">
-        <div class="ho-sub sm">All sessions · stored in <code>${esc(u.dir)}</code></div>
-        <div class="snap-store-line">
+      <div class="snap-store" title="${esc(u.dir)}">
+        <div class="snap-scope">
+          <span class="scope-tag">global</span>
           <span class="snap-used">${esc(fmtStore(u.bytes))}</span>
-          <span class="ho-sub">${u.count} snapshot(s) total · ${u.budget ? 'limit ' + esc(fmtStore(u.budget)) : 'unlimited'}</span>
+          <span class="ho-sub">${u.budget ? '/ ' + esc(fmtStore(u.budget)) : '/ unlimited'} · ${u.count} snapshots</span>
           ${u.over ? `<span class="badge warn">${esc(fmtStore(u.over))} over</span>` : ''}
         </div>
         <div class="snap-store-line">
-          <label class="ho-sub sm" for="snapBudget">Max space for all sessions (GB, 0 = unlimited)</label>
-          <input id="snapBudget" class="mcp-in snap-budget" type="number" min="0" step="0.5" value="${gb}">
+          <input id="snapBudget" class="mcp-in snap-budget" type="number" min="0" step="0.5" value="${gb}" title="GB, 0 = unlimited">
+          <span class="ho-sub sm">GB</span>
           <button class="ho-btn small" id="snapBudgetSave">Set limit</button>
           <button class="ho-btn small" id="snapClean">Clean now</button>
+        </div>
+        <div class="snap-scope">
+          <span class="scope-tag local">this session</span>
+          <span class="snap-used">${esc(fmtStore(snapLocal.bytes))}</span>
+          <span class="ho-sub">${snapLocal.count} snapshots</span>
         </div>
         <div class="ho-sub sm" id="snapStoreNote"></div>
       </div>`;
@@ -1422,6 +1429,7 @@
     box.innerHTML = '<div class="ho-loading">Loading snapshots…</div>';
     const d = await api('/api/snapshots?session=' + encodeURIComponent(sid));
     const rows = d.snapshots || [];
+    snapLocal = { bytes: d.bytes || 0, count: rows.length };
     let unfiled = 0;
     if (rows.length === 0) {
       const all = await api('/api/snapshots');
