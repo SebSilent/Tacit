@@ -1375,14 +1375,14 @@
     };
     box.innerHTML = `
       <div class="snap-store">
-        <div class="ho-sub sm">Stored in <code>${esc(u.dir)}</code></div>
+        <div class="ho-sub sm">All sessions · stored in <code>${esc(u.dir)}</code></div>
         <div class="snap-store-line">
           <span class="snap-used">${esc(fmtStore(u.bytes))}</span>
-          <span class="ho-sub">${u.count} snapshot(s) · ${u.budget ? 'limit ' + esc(fmtStore(u.budget)) : 'unlimited'}</span>
+          <span class="ho-sub">${u.count} snapshot(s) total · ${u.budget ? 'limit ' + esc(fmtStore(u.budget)) : 'unlimited'}</span>
           ${u.over ? `<span class="badge warn">${esc(fmtStore(u.over))} over</span>` : ''}
         </div>
         <div class="snap-store-line">
-          <label class="ho-sub sm" for="snapBudget">Max space (GB, 0 = unlimited)</label>
+          <label class="ho-sub sm" for="snapBudget">Max space for all sessions (GB, 0 = unlimited)</label>
           <input id="snapBudget" class="mcp-in snap-budget" type="number" min="0" step="0.5" value="${gb}">
           <button class="ho-btn small" id="snapBudgetSave">Set limit</button>
           <button class="ho-btn small" id="snapClean">Clean now</button>

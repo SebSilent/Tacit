@@ -1853,10 +1853,10 @@
       + 'the transcript alone.';
     $('#snapList').innerHTML =
       '<div class="card snap-store" id="snapStorage">'
-      + '<div class="ho-sub sm">Stored in <code>~/.tacit/checkpoints</code></div>'
+      + '<div class="ho-sub sm">All sessions · stored in <code>~/.tacit/checkpoints</code></div>'
       + '<div class="snap-store-line"><span class="snap-used">1.8 GB</span>'
-      + '<span class="ho-sub">12 snapshot(s) · limit 5 GB</span></div>'
-      + '<div class="snap-store-line"><label class="ho-sub sm" for="snapBudget">Max space (GB, 0 = unlimited)</label>'
+      + '<span class="ho-sub">12 snapshot(s) total · limit 5 GB</span></div>'
+      + '<div class="snap-store-line"><label class="ho-sub sm" for="snapBudget">Max space for all sessions (GB, 0 = unlimited)</label>'
       + '<input id="snapBudget" class="mcp-in snap-budget" type="number" min="0" step="0.5" value="5">'
       + '<button class="ho-btn small" type="button">Set limit</button>'
       + '<button class="ho-btn small" type="button">Clean now</button></div>'

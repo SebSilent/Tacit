@@ -350,11 +350,11 @@ class ThePanelShowsTheCost(unittest.TestCase):
 
     def test_it_says_where_the_snapshots_are(self):
         self.assertIn("'/api/snapshots/usage'", self.js)
-        self.assertIn("Stored in <code>", self.js)
+        self.assertIn("stored in <code>", self.js)
 
     def test_the_limit_is_settable_and_zero_is_offered_as_unlimited(self):
         self.assertIn("'/api/snapshots/budget'", self.js)
-        self.assertIn("Max space (GB, 0 = unlimited)", self.js)
+        self.assertIn("Max space for all sessions (GB, 0 = unlimited)", self.js)
         self.assertIn('id="snapBudget"', self.js)
 
     def test_collecting_now_is_one_click(self):
@@ -365,6 +365,20 @@ class ThePanelShowsTheCost(unittest.TestCase):
         self.assertIn("data-act=\"delete\"", self.js)
         self.assertIn("method: 'DELETE'", self.js)
         self.assertIn("This undo point is gone for good", self.js)
+
+    def test_the_block_says_the_allocation_is_global(self):
+        # It lives inside a per-session overlay, so without this it reads as a
+        # per-session budget. The collector has always worked across every session.
+        self.assertIn("All sessions · stored in", self.js)
+        self.assertIn("snapshot(s) total", self.js)
+        self.assertIn("Max space for all sessions", self.js)
+
+    def test_the_collector_is_not_scoped_to_a_session(self):
+        from backend import extras
+        import inspect
+        src = inspect.getsource(extras._snapshot_dirs)
+        self.assertNotIn("session", src)
+        self.assertIn("config.CHECKPOINT_DIR", src)
 
     def test_the_excess_is_visible(self):
         self.assertIn("over</span>", self.js)
