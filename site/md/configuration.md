@@ -224,7 +224,7 @@ Plain JSON at `~/.tacit/prefs.json` (`backend/config.py:88`), written through
 
 | Key | Read at | Notes |
 |---|---|---|
-| `model` | `backend/routers/api.py:854` | the session default when no ref is given |
+| `model` | `backend/routers/api.py:911` | the session default when no ref is given |
 | `thinking` | `backend/routers/api.py:72`, `:883` | reasoning level, written at `:890` |
 | `delegateModel` | `backend/config.py:492` | overridden by `TACIT_DELEGATE_MODEL` |
 | `fallbackModel` | `backend/config.py:508` | the model a session runs on when its own is gone; without it the turn fails and says so |
@@ -238,7 +238,7 @@ Plain JSON at `~/.tacit/prefs.json` (`backend/config.py:88`), written through
 | `disabledTools` | `backend/agent.py:1128-1138`, `backend/profiles.py:361` | tool names removed from the registry |
 | `archiveTool` | `backend/config.py:560` | the archive reader's switch; absent means on |
 | `projectRoots` | `backend/config.py:964` | folders the workspace picker offers |
-| `noContextFiles` | `backend/routers/api.py:936`, `:897` | stop reading `AGENTS.md` and friends |
+| `noContextFiles` | `backend/routers/api.py:993`, `:897` | stop reading `AGENTS.md` and friends |
 | `memoryBudget` | `backend/memory_store.py:142` | startup memory ceiling in tokens |
 | `memoryBudgetOverride` | `backend/memory_store.py:147` | lifts the 500 ceiling to 100,000 |
 

@@ -259,11 +259,20 @@ async function renderProviders() {
         <div class="card-head prov-head">
           <div class="prov-name">${esc(name)} ${keyBadge}</div>
           <div class="card-actions">
+            <button class="ho-btn small" data-act="edit-prov" title="Edit name, endpoint or key">Edit</button>
             <button class="ho-btn small" data-act="probe" title="Re-scan">Re-scan</button>
             <button class="ho-btn small danger" data-act="del" title="Delete">Delete</button>
           </div>
         </div>
         <div class="prov-meta"><code>${esc(p.baseUrl || '')}</code> · ${esc(p.api || '')}</div>
+        <div class="prov-edit" hidden>
+          <input class="mcp-in pe-name" value="${esc(name)}" placeholder="provider id" spellcheck="false">
+          <input class="mcp-in pe-base" value="${esc(p.baseUrl || '')}" placeholder="base URL" spellcheck="false">
+          <input class="mcp-in pe-key" placeholder="API key (blank keeps the saved one)" spellcheck="false">
+          <button class="ho-btn small primary" data-act="save-prov">Save</button>
+          <button class="ho-btn small" data-act="cancel-prov">Cancel</button>
+          <span class="ho-sub sm">Renaming moves the default and every session that points here.</span>
+        </div>
         <div class="model-list">`;
     const models = p.models || [];
     const knownModels = suggested[name] || [];
@@ -283,7 +292,16 @@ async function renderProviders() {
           <span class="model-ctx">${m.contextWindow ? (m.contextWindow >= 1e6 ? (Math.round(m.contextWindow / 1e5) / 10) + 'M' : Math.round(m.contextWindow / 1000) + 'k') : ''}</span>
           <span class="model-spacer"></span>
           ${isDefault ? '<span class="badge default">default</span>' : `<button class="ho-btn small" data-act="set-default">Set default</button>`}
+          <button class="ho-btn small" data-act="edit-model" title="Edit name, window, reasoning">Edit</button>
           <button class="ho-btn small danger" data-act="del-model" title="Remove">×</button>
+        </div>
+        <div class="model-edit" data-edit-for="${esc(m.id)}" hidden>
+          <input class="mcp-in me-name" value="${esc(m.name || m.id)}" placeholder="display name" spellcheck="false">
+          <input class="mcp-in me-ctx" value="${m.contextWindow || ''}" placeholder="context window (tokens)" spellcheck="false">
+          <input class="mcp-in me-max" value="${m.maxTokens || ''}" placeholder="max output tokens" spellcheck="false">
+          <label class="chk"><input type="checkbox" class="me-reason"${m.reasoning ? ' checked' : ''}> reasoning</label>
+          <button class="ho-btn small primary" data-act="save-model">Save</button>
+          <button class="ho-btn small" data-act="cancel-model">Cancel</button>
         </div>`;
     }
     html += `</div>
@@ -333,6 +351,24 @@ async function renderProviders() {
 
   panel.querySelectorAll('.prov-card').forEach(card => {
     const prov = card.dataset.prov;
+
+    const pe = card.querySelector('.prov-edit');
+    card.querySelector('[data-act="edit-prov"]').addEventListener('click', () => {
+      pe.hidden = !pe.hidden;
+      if (!pe.hidden) pe.querySelector('.pe-name').focus();
+    });
+    card.querySelector('[data-act="cancel-prov"]').addEventListener('click', () => { pe.hidden = true; });
+    card.querySelector('[data-act="save-prov"]').addEventListener('click', async () => {
+      const body = { name: pe.querySelector('.pe-name').value.trim(),
+                     baseUrl: pe.querySelector('.pe-base').value.trim() };
+      const key = pe.querySelector('.pe-key').value.trim();
+      if (key) body.apiKey = key;
+      if (!body.name) { setNote('Provider name required', true); return; }
+      const r = await api('/api/providers/' + encodeURIComponent(prov),
+                          { method: 'PATCH', body: JSON.stringify(body) });
+      if (r.ok) { setNote(`Provider saved as "${r.provider}"`); renderProviders(); refreshSidebar(); }
+      else setNote(r.error || 'Save failed', true);
+    });
 
     card.querySelector('[data-act="del"]').addEventListener('click', async () => {
       if (!confirm(`Delete provider "${prov}" and all its models?`)) return;
@@ -398,6 +434,22 @@ async function renderProviders() {
         const r = await post('/api/default', { model: `${prov}/${mid}` });
         if (r.ok) { setNote(`Default model → ${r.default}`); renderProviders(); refreshSidebar(); }
         else setNote(r.error || 'Failed', true);
+      });
+      const me = card.querySelector(`.model-edit[data-edit-for="${CSS.escape(mid)}"]`);
+      row.querySelector('[data-act="edit-model"]').addEventListener('click', () => {
+        me.hidden = !me.hidden;
+        if (!me.hidden) me.querySelector('.me-name').focus();
+      });
+      me.querySelector('[data-act="cancel-model"]').addEventListener('click', () => { me.hidden = true; });
+      me.querySelector('[data-act="save-model"]').addEventListener('click', async () => {
+        const body = { name: me.querySelector('.me-name').value.trim(),
+                       contextWindow: parseInt(me.querySelector('.me-ctx').value, 10) || 0,
+                       maxTokens: parseInt(me.querySelector('.me-max').value, 10) || 0,
+                       reasoning: me.querySelector('.me-reason').checked };
+        const r = await api(`/api/providers/${encodeURIComponent(prov)}/models/${encodeURIComponent(mid)}`,
+                            { method: 'PATCH', body: JSON.stringify(body) });
+        if (r.ok) { setNote(`Model "${mid}" updated`); renderProviders(); refreshSidebar(); }
+        else setNote(r.error || 'Save failed', true);
       });
       row.querySelector('[data-act="del-model"]').addEventListener('click', async () => {
         const r = await post(`/api/providers/${encodeURIComponent(prov)}/models/remove`, { id: mid });

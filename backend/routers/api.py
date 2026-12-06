@@ -197,6 +197,30 @@ async def patch_provider(name: str, request: Request):
         if api not in ("", "openai-completions"):
             return _fail(f"api '{api}' is advertised but not implemented; "
                          "Tacit speaks openai-completions (and Anthropic by endpoint)")
+    new = str(body.get("name") or "").strip()
+    if new and new != name:
+        # A provider id is half of every model ref, so a rename is a migration and
+        # not a label: the default and every session pointing at the old name move
+        # with it. Deleting and re-adding to fix a typo lost the models, the keys and
+        # every session's model selection.
+        if new in (reg.get("providers") or {}):
+            return _fail("a provider with that name already exists")
+        if "/" in new:
+            return _fail("a provider name cannot contain '/'")
+        reg["providers"][new] = spec
+        del reg["providers"][name]
+        cur = reg.get("default") or ""
+        if cur == name or cur.startswith(f"{name}/"):
+            reg["default"] = new + cur[len(name):]
+        from .. import store
+        for row in store.index():
+            ref = row.get("model") or ""
+            if ref == name or ref.startswith(f"{name}/"):
+                rec = store.get(row.get("id"))
+                if rec is not None:
+                    rec["model"] = new + ref[len(name):]
+                    store.save(rec)
+        name = new
     config.save_registry(reg)
     return _ok(provider=name)
 
@@ -248,6 +272,39 @@ async def add_model(name: str, request: Request):
     spec["models"].append(row)
     config.save_registry(reg)
     return _ok(added=mid, model=row)
+
+
+@router.patch("/api/providers/{name}/models/{mid}")
+async def patch_model(name: str, mid: str, request: Request):
+    """Correct a model without deleting it.
+
+    Remove-and-re-add was the only route to fixing a display name, a window or a
+    reasoning flag, and it cost the thinking ladder and the default selection, then
+    re-ran the catalog's defaults over whatever had been typed. Only the fields the
+    body carries change here; the rest of the row is left exactly as it was.
+    """
+    body = await request.json()
+    reg = config.registry()
+    spec = (reg.get("providers") or {}).get(name)
+    if not spec:
+        return _fail("provider not found")
+    row = next((m for m in (spec.get("models") or []) if m.get("id") == mid), None)
+    if row is None:
+        return _fail("model not found")
+    if body.get("name") is not None:
+        row["name"] = str(body["name"]).strip() or mid
+    for k in ("contextWindow", "maxTokens"):
+        if body.get(k) is not None:
+            row[k] = _int(body[k])
+    if body.get("reasoning") is not None:
+        row["reasoning"] = bool(body["reasoning"])
+    if body.get("thinkingDefault") is not None:
+        row["thinkingDefault"] = body["thinkingDefault"]
+    if isinstance(body.get("thinkingValues"), list):
+        row["thinkingValues"] = body["thinkingValues"]
+        row["thinkingSource"] = "user"
+    config.save_registry(reg)
+    return _ok(model=row)
 
 
 @router.post("/api/providers/{name}/models/remove")

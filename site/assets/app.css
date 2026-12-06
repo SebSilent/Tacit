@@ -5411,6 +5411,18 @@ body.compacting #sendBtn { opacity: .55; cursor: progress; }
   background: color-mix(in srgb, var(--warn) 18%, var(--bg-3));
   color: var(--warn);
 }
+/* Editing a provider or a model happens where it is listed. Deleting and
+   re-adding to fix a display name cost the thinking ladder, the default selection
+   and every session's model ref, so the correction is an edit in place. */
+.prov-edit, .model-edit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-4);
+  padding: var(--sp-5) 0;
+}
+.prov-edit .mcp-in, .model-edit .mcp-in { flex: 1 1 150px; min-width: 0; }
+.prov-edit .ho-sub { flex: 1 1 100%; }
 .snap-list {
   display: flex;
   flex-direction: column;
