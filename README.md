@@ -102,7 +102,7 @@ activated, and with no server configured even the helper schemas are withdrawn
 
 **Long sessions are managed against a fixed reserve.** Compaction fires at the model's window
 minus about 33,000 tokens, because the room the next turn needs is roughly constant
-(`backend/config.py:176`). The tail is kept by token budget, bulky tool output is cleared before the
+(`backend/config.py:192`). The tail is kept by token budget, bulky tool output is cleared before the
 summariser sees it, a failed summary still leaves a deterministic digest, and the standing prompt and the
 task are pinned against elision.
 
@@ -186,7 +186,7 @@ actually supports.
 
 The last row matters most: a server that has never seen `cache_control` may reject the body outright, so
 nothing is added there. A rejection is retried once without the markers before any event streams
-(`backend/config.py:1218-1223`). One measured run on an OpenAI-compatible endpoint reported **71.1%** of
+(`backend/config.py:1260-1264`). One measured run on an OpenAI-compatible endpoint reported **71.1%** of
 prompt tokens served from cache.
 
 ---
@@ -237,7 +237,7 @@ That column is what a token table cannot show.
 
 - **The delivery guarantee,** on by default, finishes a write the turn started and missed when it is about
   to end with nothing on disk, gives the salvage phase three rounds rather than one, and spends the last
-  minutes of wall budget landing it (`backend/config.py:665-680`, `backend/agent.py:1057-3023`): on, a failed
+  minutes of wall budget landing it (`backend/config.py:681-696`, `backend/agent.py:1057-3023`): on, a failed
   cell is still a graded artifact, and `TACIT_DELIVER_GUARANTEE=0` is the raw mode for interactive turns;
   autonomous and benchmark policies keep the guarantee on (`backend/policy.py`).
 - **The repeat guard** answers an identical call from cache after three runs and ends a turn after four

@@ -2542,7 +2542,7 @@ function renderSessionList() {
   let drawn = 0;
   const placed = new Set(layout.items.map(i => i.id));
 
-  function drawSession(s, depth) {
+  function drawSession(s, into) {
     if (drawn >= SIDEBAR_ROW_CAP) return;
     drawn++;
     const st = sessionStates[s.id] || {};
@@ -2552,7 +2552,6 @@ function renderSessionList() {
       + (working ? ' working' : '');
     el.draggable = true;
     el.dataset.sid = s.id;
-    el.style.setProperty('--depth', String(depth));
     el.innerHTML = `
       <span class="s-dot" title="${working ? 'working' : 'idle'}"></span>
       <svg class="s-icon" viewBox="0 0 24 24" fill="none"><path d="M5 4h14v11H8l-3 3V4z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
@@ -2580,10 +2579,10 @@ function renderSessionList() {
       deleteSession(s.id);
     });
     wireDrag(el, { kind: 'session', id: s.id });
-    sessionListEl.appendChild(el);
+    into.appendChild(el);
   }
 
-  function drawFolder(f, depth) {
+  function drawFolder(f, into) {
     if (drawn >= SIDEBAR_ROW_CAP) return;
     drawn++;
     const kids = childrenOf(f.id);
@@ -2591,7 +2590,6 @@ function renderSessionList() {
     el.className = 'session-item folder' + (f.open ? ' open' : '');
     el.draggable = true;
     el.dataset.folder = f.id;
-    el.style.setProperty('--depth', String(depth));
     el.innerHTML = `
       <svg class="s-chev" viewBox="0 0 24 24" fill="none"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <svg class="s-icon" viewBox="0 0 24 24" fill="none"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
@@ -2614,25 +2612,31 @@ function renderSessionList() {
       deleteFolder(f.id);
     });
     wireDrag(el, { kind: 'folder', id: f.id });
-    sessionListEl.appendChild(el);
+    into.appendChild(el);
     if (!f.open) return;
+    // Children live in a nested container, so they sit inside the folder's edge and
+    // a rule runs down the gutter showing which folder they belong to - the way an
+    // explorer draws it, rather than a flat list with a guessed indent.
+    const box = document.createElement('div');
+    box.className = 's-kids';
+    into.appendChild(box);
     for (const c of kids) {
-      if (c.kind === 'folder') drawFolder(c.node, depth + 1);
+      if (c.kind === 'folder') drawFolder(c.node, box);
       else {
         const s = sessions.find(x => x.id === c.node.id);
-        if (s) drawSession(s, depth + 1);
+        if (s) drawSession(s, box);
       }
     }
   }
 
   // A session with no entry is drawn first, newest first: it exists, it is new, and
   // a layout that has never heard of it must not be the reason it is invisible.
-  for (const s of sessions) if (!placed.has(s.id)) drawSession(s, 0);
+  for (const s of sessions) if (!placed.has(s.id)) drawSession(s, sessionListEl);
   for (const c of childrenOf(null)) {
-    if (c.kind === 'folder') drawFolder(c.node, 0);
+    if (c.kind === 'folder') drawFolder(c.node, sessionListEl);
     else {
       const s = sessions.find(x => x.id === c.node.id);
-      if (s) drawSession(s, 0);
+      if (s) drawSession(s, sessionListEl);
     }
   }
 }
@@ -4210,6 +4214,7 @@ window.Tacit = Object.assign(window.Tacit || {}, {
   // the assistant panel shares this one socket rather than opening its own
   sendMessage: (obj) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); },
   toast,
+  confirm: (opts) => confirmFrontier(opts),
   // and this renderer: the assistant's answers are markdown from the same source
   md: (src) => md(src),
   liveRows: () => liveRows(),

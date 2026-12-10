@@ -69,9 +69,12 @@ EXPECTED_EXPORTS = {
     # session, so the only thing the panel cannot read for itself is the step this
     # window is streaming and the record does not hold yet. It is a getter over
     # app.js's own live bubble, not a second copy of the conversation.
-    "Tacit": {"getSid", "getWorkdir", "md", "pickDir", "refreshInfo", "reloadTranscript",
-              "liveRows", "previewChimes", "refreshSoundPref", "sendMessage",
-              "setDensity", "toast"},
+    # `confirm` joined with the trash: deleting a session has consequences (its
+    # snapshots go now), so the prompt is an in-app dialog other panels can raise,
+    # not a native window.confirm with no theme and no context.
+    "Tacit": {"confirm", "getSid", "getWorkdir", "md", "pickDir", "refreshInfo",
+              "reloadTranscript", "liveRows", "previewChimes", "refreshSoundPref",
+              "sendMessage", "setDensity", "toast"},
     "TacitTheme": {"apply", "current", "endPreview", "preview", "themes"},
     "TacitAssistant": {"handle", "load", "sessionChanged", "setExternalBusy",
                        "togglePanel"},
@@ -113,9 +116,9 @@ EXPECTED_READS = {
     # the record, and the panel cannot repaint the transcript itself without
     # wiping the live bubble mid-turn. It updates the session model and lets the
     # next render show it, so the seam is one function, not a second renderer.
-    "Tacit": {"getSid", "getWorkdir", "md", "pickDir", "refreshInfo", "reloadTranscript",
-              "liveRows", "previewChimes", "refreshSoundPref", "sendMessage",
-              "setDensity", "toast"},
+    "Tacit": {"confirm", "getSid", "getWorkdir", "md", "pickDir", "refreshInfo",
+              "reloadTranscript", "liveRows", "previewChimes", "refreshSoundPref",
+              "sendMessage", "setDensity", "toast"},
     # `preview`/`endPreview` reviewed in the hover-preview change: the Appearance
     # panel reads them through the `const T =` alias. `apply` is exported but never
     # shows up here; the detector subtracts call/apply/bind as Function.prototype

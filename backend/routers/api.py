@@ -5,9 +5,10 @@ import os
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from .. import (agent, anthropic, config, folders, hosting, mcp_registry, memory_modes,
-                memory_store, metrics, model_catalog, plugin_manager, project_context,
-                session_runtime, session_state, skills, store, sudo, vcs)
+from .. import (agent, anthropic, config, extras, folders, hosting, mcp_registry,
+                memory_modes, memory_store, metrics, model_catalog, plugin_manager,
+                project_context, session_runtime, session_state, skills, store, sudo,
+                trash, vcs)
 from .. import tokens as token_mod
 from ..ai import engine, prompts
 
@@ -930,7 +931,74 @@ async def rename(sid: str, request: Request):
 
 @router.delete("/api/sessions/{sid}")
 async def delete_session(sid: str):
-    return _ok(removed=store.remove(sid))
+    # Removed from the live list, kept in the trash for the age/size window. The
+    # session's snapshots are dropped outright: they are workspace copies, not the
+    # conversation, and the interface warns about that before it asks.
+    rec = store.get(sid)
+    removed = store.remove(sid)
+    snaps = extras.drop_session_snapshots(sid) if (removed and rec) else 0
+    moved = bool(removed and rec and trash.put(rec).get("ok"))
+    return _ok(removed=removed, trashed=moved, snapshots_dropped=snaps)
+
+
+@router.get("/api/trash")
+def get_trash():
+    """What is recoverable, and the two limits deciding how long it stays."""
+    return {**trash.usage(), "items": trash.list()}
+
+
+@router.post("/api/trash/settings")
+async def post_trash_settings(request: Request):
+    """Set the ceiling and the age. Shortening the age reaps immediately."""
+    try:
+        body = await request.json()
+    except Exception:  # noqa: BLE001
+        body = {}
+    config.set_trash(body.get("max_bytes"), body.get("days"))
+    cleaned = trash.auto_clean()
+    return {**trash.usage(), "cleaned": cleaned}
+
+
+@router.post("/api/trash/restore")
+async def post_trash_restore(request: Request):
+    try:
+        body = await request.json()
+    except Exception:  # noqa: BLE001
+        body = {}
+    res = trash.restore(body.get("sid") or "")
+    return res if res.get("ok") else _fail(res.get("error") or "could not restore")
+
+
+@router.post("/api/trash/purge")
+async def post_trash_purge(request: Request):
+    try:
+        body = await request.json()
+    except Exception:  # noqa: BLE001
+        body = {}
+    res = trash.purge(body.get("sid") or "")
+    return res if res.get("ok") else _fail(res.get("error") or "could not delete")
+
+
+@router.post("/api/trash/empty")
+def post_trash_empty():
+    return _ok(**trash.empty())
+
+
+@router.get("/api/persona")
+async def get_persona():
+    """The persona layer: mode (off/add/replace) and the text. Off by default."""
+    mode, text = config.persona()
+    return _ok(mode=mode, text=text, modes=list(config.PERSONA_MODES))
+
+
+@router.post("/api/persona")
+async def post_persona(request: Request):
+    try:
+        body = await request.json()
+    except Exception:  # noqa: BLE001
+        body = {}
+    mode, text = config.set_persona(body.get("mode"), body.get("text"))
+    return _ok(mode=mode, text=text)
 
 
 @router.get("/api/harness/thinking")

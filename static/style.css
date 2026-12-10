@@ -1029,7 +1029,19 @@ input, textarea {
 .label-btn { width: 22px; height: 22px; flex: none; opacity: .65; }
 .label-btn:hover { opacity: 1; }
 .label-btn svg { width: 14px; height: 14px; }
-.session-item { padding-left: calc(var(--sp-6) + var(--depth, 0) * var(--sp-7)); }
+.session-item { padding-left: var(--sp-6); }
+/* A folder's children in a nested box: the indent and the guide line come from the
+   container, so a session visibly belongs to the folder above it, and one more rule
+   appears per level of nesting. */
+.s-kids {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin-left: var(--sp-8);
+  padding-left: var(--sp-5);
+  border-left: 1px solid var(--line);
+}
+.session-item .s-chev { width: 13px; }
 .session-item.folder { color: var(--text); }
 .session-item.folder .s-icon { color: var(--accent-2); opacity: .85; }
 .s-chev {
@@ -3181,6 +3193,51 @@ body.compacting #sendBtn { opacity: .55; cursor: progress; }
 }
 
 /* ════════════════════ TERMINAL ════════════════════ */
+/* In-app confirm. A centered card over the shell, themed like every other overlay,
+   with the action named on the button so the choice is legible without a paragraph. */
+.confirm-shell {
+  max-width: 460px;
+  width: min(460px, 90vw);
+}
+.confirm-body {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-3);
+  line-height: 1.55;
+}
+.confirm-foot {
+  justify-content: flex-end;
+  gap: var(--sp-5);
+}
+.confirm-foot .ho-btn.danger {
+  border-color: color-mix(in srgb, var(--err) 55%, var(--line-2));
+  color: var(--err);
+}
+.confirm-foot .ho-btn.danger:hover { background: color-mix(in srgb, var(--err) 18%, var(--bg-3)); }
+.persona-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-6);
+  margin-bottom: var(--sp-4);
+}
+.persona-text {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  min-height: 90px;
+  margin: var(--sp-4) 0;
+  padding: var(--sp-5) var(--sp-6);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+  background: var(--bg-2);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: var(--fs-3);
+  line-height: 1.5;
+}
+.persona-warn { margin: var(--sp-4) 0; }
+.persona-hint { margin: var(--sp-2) 0 var(--sp-4); }
 .term-overlay {
   position: fixed;
   inset: 0;

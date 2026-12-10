@@ -263,6 +263,10 @@ def autonomy_directive(level: int | None = None) -> str:
     return _AUTONOMY_FULL.format(n=n)
 
 
+PERSONA_ADD = ("Persona (how to sound and carry yourself; it does not override the "
+               "operating rules above):\n\n{persona}")
+
+
 def system_prompt(project: str | None = None, readonly: bool = False,
                   subagent: bool = False, chat: bool = False,
                   session: str = "", policy: str | None = None,
@@ -279,7 +283,16 @@ def system_prompt(project: str | None = None, readonly: bool = False,
         vcs = _BONSAI_VCS_ON if config.allow_vcs() else _BONSAI_VCS_OFF
     else:
         base = SUBAGENT if subagent else BASE
-    parts = [base.format(platform=config.PLATFORM, vcs=vcs)]
+    # Persona layer. Off leaves the prompt exactly as it is. Add puts the persona
+    # after everything; Replace uses it instead of the identity block while the
+    # derived reality blocks (project, sandbox, capabilities, skills, report) still
+    # append from truth - so a replace changes who the agent is told to be, not what
+    # tools exist. Never applied to a sub-agent: it has its own brief from its parent.
+    pmode, ptext = ("off", "") if subagent else config.persona()
+    if pmode == "replace" and ptext:
+        parts = [ptext]
+    else:
+        parts = [base.format(platform=config.PLATFORM, vcs=vcs)]
     # Not here. This used to be the second block in the prompt, ahead of the project
     # folder, the tool guide, the memory rules and the skills listing - four blocks that
     # are each longer and each describe work rather than shape, which is what a model
@@ -342,4 +355,6 @@ def system_prompt(project: str | None = None, readonly: bool = False,
     # that will not see it is a line paid for and never spent.
     if config.report_mode() and not subagent and not chat:
         parts.append(REPORT)
+    if pmode == "add" and ptext:
+        parts.append(PERSONA_ADD.format(persona=ptext.strip()))
     return "\n\n".join(parts)

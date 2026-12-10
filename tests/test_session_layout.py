@@ -248,16 +248,20 @@ class TheSidebarIsAnExplorer(unittest.TestCase):
         self.assertIn("A folder cannot go inside itself", self.js)
 
     def test_unfiled_sessions_are_drawn_first(self):
-        self.assertIn("if (!placed.has(s.id)) drawSession(s, 0);", self.js)
+        self.assertIn("if (!placed.has(s.id)) drawSession(s, sessionListEl);", self.js)
 
     def test_the_new_folder_control_exists_and_is_wired(self):
         self.assertIn('id="newFolderBtn"', self.html)
         self.assertIn("newFolderBtn.addEventListener('click'", self.js)
         self.assertIn("function newFolder(parent)", self.js)
 
-    def test_depth_is_data_not_a_class_per_level(self):
-        self.assertIn("el.style.setProperty('--depth', String(depth))", self.js)
-        self.assertIn("var(--depth, 0)", self.css)
+    def test_children_are_nested_under_a_guide_line(self):
+        # An explorer, not a flat list with a guessed indent: an open folder's
+        # children go inside a container that carries the indentation and the rule.
+        self.assertIn("box.className = 's-kids'", self.js)
+        self.assertIn("drawSession(s, box)", self.js)
+        self.assertIn(".s-kids", self.css)
+        self.assertIn("border-left", self.css.split(".s-kids")[1][:200])
 
     def test_the_arrangement_is_persisted_and_mirrored(self):
         self.assertIn("'/api/sessions/layout'", self.js)

@@ -229,7 +229,7 @@ capture per turn rather than per step, and the result says a snapshot was taken.
 
 A snapshot copies the project tree into `~/.tacit/checkpoints/<stamp>-<id>` (`backend/extras.py:426-451`,
 `backend/config.py:104`), skipping paths whose project-relative parts are in `SNAPSHOT_SKIP`
-(`backend/extras.py:434-445`, defined at `backend/config.py:322-323`) and files larger than
+(`backend/extras.py:434-445`, defined at `backend/config.py:338`) and files larger than
 `TACIT_SNAPSHOT_MAX_FILE` (`backend/extras.py:446-447`). The skip test looks only at parts inside the
 project, because testing absolute parts would skip everything whenever the project itself sat in a
 folder named `build/` or `checkpoints/` (`backend/extras.py:434-445`).

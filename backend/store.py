@@ -349,6 +349,33 @@ def _deleted_path() -> Path:
     return config.SESSIONS_DIR / "deleted.json"
 
 
+def unnote_deleted(sid: str) -> None:
+    """Drop a tombstone, so a restored session is not refused by create()."""
+    if not sid:
+        return
+    config.write_json(_deleted_path(), [r for r in deleted() if r != sid])
+
+
+def adopt(rec: dict) -> dict:
+    """Make a trashed record live again: clear the tombstone, restore both halves.
+
+    The workspace scratch and the frozen archive are NOT rebuilt. The archive rows
+    were deleted with the session by design, and a project-less scratch folder may
+    already be gone; what a restore promises is the conversation, and that is what it
+    returns.
+    """
+    sid = rec.get("id")
+    if not sid:
+        return rec
+    unnote_deleted(sid)
+    rows = [r for r in index() if r.get("id") != sid]
+    rows.append({k: rec[k] for k in ("id", "title", "model", "mode", "thinking",
+                                     "project", "created", "updated") if k in rec})
+    _write_index(rows)
+    config.write_json(_path(sid), rec)
+    return rec
+
+
 def deleted() -> list[str]:
     rows = config.read_json(_deleted_path(), [])
     return [r for r in rows if isinstance(r, str)] if isinstance(rows, list) else []

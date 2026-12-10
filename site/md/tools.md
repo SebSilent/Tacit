@@ -77,7 +77,7 @@ switch is off (`backend/agent.py:1166-1170`), and the same gate is enforced agai
 a model that remembers the name from an earlier turn can still emit it and a refusal it can read is
 the honest answer (`backend/agent.py:2332-2335`). The switch lives in Settings > Tools and its
 default is on: a fold the model cannot read back is the loss the person feels, and the reader is
-what makes a fold a reorganisation instead of a deletion (`backend/config.py:622-639`). It shipped
+what makes a fold a reorganisation instead of a deletion (`backend/config.py:638-655`). It shipped
 off and paid nothing for it, which was the problem: the fold still happened. `TACIT_ARCHIVE_TOOL=0`
 pins it off for an install that wants neither.
 
@@ -89,7 +89,7 @@ live only in the code.
 `run_shell` states the shell and the operating system it is running on, read from config at the
 moment the registry is built (`backend/agent.py:938-957`). `research` quotes
 its own budget, `RESEARCH_ASPECTS`, `RESEARCH_STEPS` and `RESEARCH_TIMEOUT`, taken from
-`backend/config.py:299`, `:309` and `:313` rather than written into the sentence, so the description
+`backend/config.py:315`, `:309` and `:313` rather than written into the sentence, so the description
 cannot drift away from the caps (`backend/agent.py:937-952`). `memory_add` says plainly that a
 proposal lands pending review and is injected nowhere until you approve it
 (`backend/agent.py:981-987`).

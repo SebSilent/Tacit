@@ -160,12 +160,16 @@
     const T = window.Tacit || {};
     const q = '?sid=' + encodeURIComponent(T.getSid ? T.getSid() : '')
       + '&project=' + encodeURIComponent(T.getWorkdir ? T.getWorkdir() : '');
-    const res = await api('/api/prompts' + q);
+    const [res, per] = await Promise.all([
+      api('/api/prompts' + q),
+      api('/api/persona').catch(() => null),
+    ]);
     if (!res || !res.ok || !res.groups) {
       panel.innerHTML = `<p class="hint err">${esc((res || {}).error
         || 'could not read the prompt inventory')}</p>`;
       return;
     }
+    const personaHtml = (per && per.ok) ? personaCard(per) : '';
     const item = (name, text) => `<div class="pc-item"><div class="pc-name">${esc(name)}</div>`
       + `<pre class="pc-text">${esc(text)}</pre></div>`;
     const live = res.live || {};
@@ -174,11 +178,56 @@
     const now = ['agent', 'subagent', 'readonly', 'chat']
       .filter((k) => live[k]).map((k) => item(mode[k], live[k])).join('');
     const extra = (live.blocks || []).map((b) => item(b.name, b.text)).join('');
-    panel.innerHTML = (now || extra
+    panel.innerHTML = personaHtml + (now || extra
       ? `<details class="pc-group" open><summary>Current prompt</summary>${now}${extra}</details>`
       : '')
       + (res.groups || []).map((g) => `<details class="pc-group"><summary>${esc(g.label)}</summary>`
         + g.items.map((i) => item(i.name, i.text)).join('') + `</details>`).join('');
+
+    if (per && per.ok) wirePersona(panel);
+  }
+
+  function personaCard(p) {
+    const mode = p.mode || 'off';
+    const seg = (p.modes || ['off', 'add', 'replace'])
+      .map((m) => `<button type="button" class="seg-btn${m === mode ? ' active' : ''}" data-pmode="${m}">${m}</button>`)
+      .join('');
+    const warn = mode === 'replace'
+      ? `<p class="hint err persona-warn">Replace swaps the harness identity for your persona and can break the operating rules the tools rely on. Use Add unless you know exactly why.</p>`
+      : '';
+    return `<div class="pc-group persona"><div class="persona-head">
+        <span class="pc-name">Persona</span>
+        <span class="seg" id="personaSeg">${seg}</span></div>
+        <p class="ho-sub sm persona-hint">off = nothing added. add = harness prompt, then the persona. replace = the persona takes the place of the identity block only.</p>
+        <div id="personaWarnSlot">${warn}</div>
+        <textarea id="personaText" class="persona-text" rows="5" spellcheck="false"
+          placeholder="Optional. e.g. Terse. No preamble. Give the command to run, not a paragraph about it.">${esc(p.text || '')}</textarea>
+        <button class="ho-btn small primary" id="personaSave">Save persona</button>
+        <span class="ho-sub sm" id="personaNote"></span>
+      </div>`;
+  }
+
+  function wirePersona(panel) {
+    const seg = panel.querySelector('#personaSeg');
+    const text = panel.querySelector('#personaText');
+    const note = panel.querySelector('#personaNote');
+    let mode = panel.querySelector('.seg-btn.active') ? panel.querySelector('.seg-btn.active').dataset.pmode : 'off';
+    if (seg) seg.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-pmode]');
+      if (!b) return;
+      mode = b.dataset.pmode;
+      seg.querySelectorAll('.seg-btn').forEach((x) => x.classList.toggle('active', x === b));
+      panel.querySelector('#personaWarnSlot').innerHTML = mode === 'replace'
+        ? '<p class="hint err persona-warn">Replace swaps the harness identity for your persona and can break the operating rules the tools rely on. Use Add unless you know exactly why.</p>'
+        : '';
+      if (!text.value.trim() && mode !== 'off') note.textContent = 'persona text is empty; it stays off until you write one';
+    });
+    const save = panel.querySelector('#personaSave');
+    if (save) save.addEventListener('click', async () => {
+      const r = await post('/api/persona', { mode, text: text.value });
+      if (r && r.ok) { note.textContent = `saved (${r.mode})`; renderPrompts(); }
+      else { note.textContent = (r && r.error) || 'could not save'; }
+    });
   }
 
   // ── General ────────────────────────────────────────────────────────────
@@ -188,13 +237,44 @@
   // that once sat under this tab were removed at the operator's request: the
   // numbers live in the backend's own accounting, and the tab's job is to
   // choose a bundle, not to report on it.
+  // Deleted sessions and the two limits that bound the trash. The confirm dialogs
+  // raised from here go through the app's in-app frontend overlay, not a native
+  // window.confirm, so a destructive choice is made inside the interface's context.
+  function trSection(t) {
+    if (!t || !t.ok) return '';
+    const MB = 1024 * 1024;
+    const mb = t.max ? (Math.round(t.max / MB * 100) / 100) : 0;
+    const items = (t.items || []).slice(0, 40);
+    const age = (ts) => {
+      const d = Math.floor((Date.now() / 1000 - ts) / 86400);
+      return d <= 0 ? 'today' : d + 'd ago';
+    };
+    const rows = items.map((i) =>
+      '<div class="tok-row"><span class="tok-label">' + esc(i.title) + '</span>'
+      + '<span class="tok-value">' + esc(fmt(i.bytes)) + ' B</span>'
+      + '<span class="tok-hint">' + esc(age(i.deleted_at)) + ' \u00b7 ' + i.messages + ' msg</span>'
+      + '<button class="ho-btn small" data-restore="' + esc(i.sid) + '">Restore</button>'
+      + '<button class="ho-btn small danger" data-purge="' + esc(i.sid) + '">Delete forever</button></div>'
+    ).join('');
+    return `<div class="ho-section">Deleted sessions <span class="ho-count">${t.count}</span></div>
+      <div class="tool-row" data-perm="trash">
+        <span class="tool-name">Trash limits</span>
+        <span class="tool-desc">A deleted session's conversation is kept here for the set number of days, or until the size limit fills (oldest deletion evicted first). Its snapshots are removed at delete time.</span>
+        <label class="ho-sub sm">MB<input class="mcp-in sm" id="trMax" type="number" min="0" step="10" value="${mb}"></label>
+        <label class="ho-sub sm">days<input class="mcp-in sm" id="trDays" type="number" min="0" value="${t.days}"></label>
+        <button class="ho-btn small" id="trSave">Save</button>
+        <button class="ho-btn small danger" id="trEmpty">Empty</button>
+      </div>
+      ${items.length ? `<div class="tok-table">${rows}</div>` : '<div class="ho-empty sm">Nothing in the trash.</div>'}`;
+  }
+
   async function renderGeneral() {
     const panel = $('#panel-general');
     panel.innerHTML = '<div class="ho-loading">Loading…</div>';
     // Tools are managed on the Skills & Tools tab only (one home per setting);
     // General fetches the server status, which now also reports the MCP
     // helper gate so the automatic on/off is visible where it is configured.
-    const [pf, vcs, dg, snd, au, srv, procs, lim, fb, sm, sdo] = await Promise.all([
+    const [pf, vcs, dg, snd, au, srv, procs, lim, fb, sm, sdo, tr] = await Promise.all([
       api('/api/profiles'),
       api('/api/harness/version-control'),
       api('/api/harness/deliver-guarantee'),
@@ -206,6 +286,7 @@
       api('/api/harness/fallback-model').catch(() => null),
       api('/api/harness/summariser-model').catch(() => null),
       api('/api/harness/sudo').catch(() => null),
+      api('/api/trash').catch(() => null),
     ]);
 
     // The caps one turn pays, with the bounds the server clamps to, so the form
@@ -464,6 +545,7 @@
           : 'hidden - no MCP server configured. The four helper schemas (mcp_list_servers, mcp_search_tools, mcp_activate_tools, mcp_call) cost nothing and appear automatically the moment a server is added in the MCP tab.'}</span>
         <span class="badge ${(srv || {}).mcp_servers ? 'on' : ''}">${(srv || {}).mcp_servers ? 'on' : 'off'}</span>
       </div>
+      ${trSection(tr)}
       ${budgetHtml}
       <div class="ho-section">Tacit processes <span class="ho-count">${(procs.processes || []).length}</span></div>
       ${(procs.processes || []).length ? `<div class="tok-table">${(procs.processes || []).map((p) =>
@@ -700,6 +782,44 @@
       }
       const now = window.Tacit.setDensity(b.dataset.dens);
       note('density: ' + now);
+    }));
+
+    const trSave = panel.querySelector('#trSave');
+    if (trSave) trSave.addEventListener('click', async () => {
+      const mb = parseFloat(panel.querySelector('#trMax').value);
+      const days = parseInt(panel.querySelector('#trDays').value, 10);
+      const r = await post('/api/trash/settings', {
+        max_bytes: Math.round((Number.isFinite(mb) ? mb : 200) * 1024 * 1024),
+        days: Number.isFinite(days) ? days : 30,
+      });
+      if (r && r.ok) { note('Trash limits saved'); renderGeneral(); }
+      else note((r && r.error) || 'could not save', true);
+    });
+    const trEmpty = panel.querySelector('#trEmpty');
+    if (trEmpty) trEmpty.addEventListener('click', async () => {
+      const T = window.Tacit || {};
+      const go = T.confirm
+        ? await T.confirm({ title: 'Empty the trash?', body: 'Every recoverable session is deleted for good.', okLabel: 'Empty', danger: true })
+        : window.confirm('Empty the trash?');
+      if (!go) return;
+      const r = await post('/api/trash/empty', {});
+      if (r && r.ok) { note('Emptied ' + (r.removed || 0) + ' item(s)'); renderGeneral(); }
+    });
+    panel.querySelectorAll('[data-restore]').forEach((b) => b.addEventListener('click', async () => {
+      const r = await post('/api/trash/restore', { sid: b.dataset.restore });
+      if (r && r.ok) {
+        note('Session restored'); renderGeneral();
+        if (window.Tacit && window.Tacit.refreshInfo) window.Tacit.refreshInfo();
+      } else note((r && r.error) || 'could not restore', true);
+    }));
+    panel.querySelectorAll('[data-purge]').forEach((b) => b.addEventListener('click', async () => {
+      const T = window.Tacit || {};
+      const go = T.confirm
+        ? await T.confirm({ title: 'Delete forever?', body: 'This session cannot be recovered afterwards.', okLabel: 'Delete', danger: true })
+        : window.confirm('Delete forever?');
+      if (!go) return;
+      const r = await post('/api/trash/purge', { sid: b.dataset.purge });
+      if (r && r.ok) { note('Deleted for good'); renderGeneral(); }
     }));
 
     panel.querySelector('#srvRestartBtn').addEventListener('click', async () => {

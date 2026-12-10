@@ -320,6 +320,18 @@
       <footer class="ho-foot"><span>This session's snapshots only, the agent takes one automatically before its first edit of a turn.</span></footer>
     </div>
   </div>
+  <!-- In-app confirm: a decision the person makes inside the interface, not a
+       native browser dialog with no context and no theme. -->
+  <div class="harness-overlay confirm-overlay" id="confirmOverlay" hidden>
+    <div class="ho-shell confirm-shell" role="dialog" aria-modal="true">
+      <header class="ho-head"><div class="ho-title"><span id="confirmTitle"></span></div></header>
+      <div class="ho-body"><p class="confirm-body" id="confirmBody"></p></div>
+      <footer class="ho-foot confirm-foot">
+        <button class="ho-btn" id="confirmCancel">Cancel</button>
+        <button class="ho-btn primary danger" id="confirmOk">Confirm</button>
+      </footer>
+    </div>
+  </div>
   <div class="term-overlay" id="termOverlay" hidden>
     <div class="term-shell">
       <div class="term-head">
@@ -477,7 +489,7 @@
 </div>
 
 <script>
-window.TACIT_VERSION = "2.6.2";
+window.TACIT_VERSION = "2.7.0";
 window.TACIT_THEMES = [
   { id: 'graphite', name: 'Graphite', tone: 'dark', hint: 'warm graphite, petrol accent' },
   { id: 'verdigris', name: 'Verdigris', tone: 'dark', hint: 'cool grey-green, copper' },

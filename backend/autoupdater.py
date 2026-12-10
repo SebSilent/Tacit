@@ -57,6 +57,7 @@ PROTECTED_PATHS = {
     "restart.json",
     "restart.log",
     "sessions/",
+    "trash/",
     "skills/",
     "knowledge/",
     "plans/",

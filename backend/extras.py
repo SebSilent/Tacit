@@ -718,6 +718,36 @@ def _safe_snapshot_dir(name: str) -> Path | None:
     return path if path.is_dir() else None
 
 
+def drop_session_snapshots(session: str) -> int:
+    """Delete every checkpoint a session took. Returns how many.
+
+    Snapshots are deliberately NOT kept when a session is trashed: they are large
+    copies of the workspace, and a recoverable conversation is the point, not a
+    recoverable undo history. The delete confirmation says so before it happens.
+    """
+    session = str(session or "").strip()
+    if not session:
+        return 0
+    root = config.CHECKPOINT_DIR
+    if not root.is_dir():
+        return 0
+    dropped = 0
+    for path in root.iterdir():
+        if not path.is_dir():
+            continue
+        try:
+            if (path / ".session").read_text(encoding="utf-8").strip() != session:
+                continue
+        except Exception:  # noqa: BLE001
+            continue
+        try:
+            shutil.rmtree(path)
+            dropped += 1
+        except Exception:  # noqa: BLE001
+            pass
+    return dropped
+
+
 def delete_snapshot(name: str) -> dict:
     path = _safe_snapshot_dir(name)
     if path is None:

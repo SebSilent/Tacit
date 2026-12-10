@@ -125,6 +125,10 @@ JOBS_DIR = HOME / "jobs"
 # One JSON evidence artifact per evaluated run (backend/manifest.py). Interactive
 # recording is opt-in via TACIT_MANIFEST; headless benchmark runs always record.
 MANIFESTS_DIR = HOME / "manifests"
+# Deleted sessions go here instead of vanishing, so a mistaken delete is recoverable.
+# It is bounded two ways (age and total size) precisely because "keep everything I
+# deleted" is just a slow way of filling the disk.
+TRASH_DIR = HOME / "trash"
 HOST = os.environ.get("TACIT_HOST", "0.0.0.0")
 PORT = int(os.environ.get("TACIT_PORT", "8550"))
 # The uvicorn.Server, set by main() once it is running. A restart asks this
@@ -139,6 +143,10 @@ AGENT_CONTEXT_BUDGET = int(os.environ.get("TACIT_CONTEXT_BUDGET", "120000"))
 # unbounded transcript and an 8k one is not sent more than it can hold.
 CONTEXT_BUDGET_MIN = int(os.environ.get("TACIT_CONTEXT_BUDGET_MIN", "24000"))
 CONTEXT_BUDGET_MAX = int(os.environ.get("TACIT_CONTEXT_BUDGET_MAX", "2000000"))
+# The trash ceiling and the age limit. 200 MB and 30 days by default; both are
+# editable in Settings, and 0 days means "only the size limit evicts".
+TRASH_MAX_BYTES_DEFAULT = 200 * 1024 * 1024
+TRASH_DAYS_DEFAULT = 30
 TEMPERATURE = float(os.environ.get("TACIT_TEMPERATURE", "0.2"))
 # Whether that number was chosen by the operator or is just the default. A thinking model is left
 # alone only when nobody has asked for a specific temperature; an explicit setting always wins,
@@ -397,7 +405,7 @@ def load_env() -> None:
 
 def ensure_home() -> None:
     for d in (HOME, SESSIONS_DIR, SKILLS_DIR, KNOWLEDGE_DIR, PLANS_DIR, CHECKPOINT_DIR,
-              JOBS_DIR, PLUGINS_USER_DIR, ADAPTERS_DIR, MANIFESTS_DIR):
+              JOBS_DIR, PLUGINS_USER_DIR, ADAPTERS_DIR, MANIFESTS_DIR, TRASH_DIR):
         d.mkdir(parents=True, exist_ok=True)
     if not MODELS_FILE.exists():
         MODELS_FILE.write_text(json.dumps({"default": "", "providers": {}}, indent=2), encoding="utf-8")
@@ -712,6 +720,70 @@ def shell_overlap() -> str:
         raw = str(prefs().get("shellOverlap") or "")
     v = raw.strip().lower()
     return v if v in SHELL_OVERLAP_MODES else "block"
+
+
+def trash_max_bytes() -> int:
+    """Bytes the trash may hold. 0 disables the size limit."""
+    v = prefs().get("trashMaxBytes")
+    if isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 0:
+        return int(v)
+    return TRASH_MAX_BYTES_DEFAULT
+
+
+def trash_days() -> int:
+    """Days a deleted session stays recoverable. 0 means never auto-purge."""
+    v = prefs().get("trashDays")
+    if isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 0:
+        return int(v)
+    return TRASH_DAYS_DEFAULT
+
+
+def set_trash(max_bytes=None, days=None) -> dict:
+    patch = {}
+    if max_bytes is not None:
+        try:
+            patch["trashMaxBytes"] = max(0, int(max_bytes))
+        except (TypeError, ValueError):
+            patch["trashMaxBytes"] = TRASH_MAX_BYTES_DEFAULT
+    if days is not None:
+        try:
+            patch["trashDays"] = max(0, int(days))
+        except (TypeError, ValueError):
+            patch["trashDays"] = TRASH_DAYS_DEFAULT
+    if patch:
+        save_prefs(patch)
+    return {"trashMaxBytes": trash_max_bytes(), "trashDays": trash_days()}
+
+
+# Persona: an optional identity/tone layer on the standing prompt. Off by default,
+# and off means the system prompt is byte-for-byte what it was, so the published cost
+# figures and prompt-cache prefixes stay true until someone chooses otherwise.
+#   add     - harness prompt first, persona appended after it
+#   replace - the persona stands in for the identity block (advanced; can break the
+#             operating rules the tools rely on)
+PERSONA_MODES = ("off", "add", "replace")
+
+
+def persona() -> tuple:
+    mode = str(prefs().get("personaMode") or "off").strip().lower()
+    if mode not in PERSONA_MODES:
+        mode = "off"
+    text = str(prefs().get("personaText") or "")
+    if not text.strip():
+        mode = "off"
+    return mode, text
+
+
+def set_persona(mode=None, text=None) -> tuple:
+    patch = {}
+    if mode is not None:
+        m = str(mode).strip().lower()
+        patch["personaMode"] = m if m in PERSONA_MODES else "off"
+    if text is not None:
+        patch["personaText"] = str(text)
+    if patch:
+        save_prefs(patch)
+    return persona()
 
 
 def snapshot_budget() -> int:

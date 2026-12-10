@@ -74,7 +74,7 @@ a dead parent from leaving a live worker behind.
 
 `TACIT_TURN_WORKER=thread` restores the in-process path. It exists for the tests that fake the model
 engine by patching it into this process, which a worker subprocess cannot see
-(`backend/turn_worker.py:29-31`, `backend/config.py:578-593`).
+(`backend/turn_worker.py:29-31`, `backend/config.py:594-609`).
 
 ## What the server does at startup
 
@@ -131,7 +131,7 @@ frontend with no build step (`backend/main.py:183`).
   purpose, so the prompt alone cannot be the measure. `compact_history` writes the summary
   between turns (`backend/agent.py:1854-1910`) and `compact_messages` does it inside a growing turn
   (`backend/agent.py:1991-2069`), which is what `TACIT_COMPACT_MID_TURN` controls
-  (`backend/config.py:234-237`). A turn runs in its own process while its parent writes the
+  (`backend/config.py:250-253`). A turn runs in its own process while its parent writes the
   transcript, so a note written mid-turn has to cross that boundary or nothing was reclaimed:
   `apply_stored_summary` folds it into the record when the turn ends (`backend/agent.py:1907-1957`),
   keeping a tail at least as wide as the one the worker kept. `compact_now` owns the
@@ -170,11 +170,11 @@ frontend with no build step (`backend/main.py:183`).
 ## Reasoning levels
 
 Levels are passed through under the provider's own names where it has them, and the table that maps
-them is `REASONING_EFFORT` (`backend/config.py:1212-1215`). One translation belongs to Tacit and it is
+them is `REASONING_EFFORT` (`backend/config.py:1253-1256`). One translation belongs to Tacit and it is
 the one that was wrong: `off` must send a value that actually turns thinking off, because sending
 nothing leaves thinking on. That was measured on a live endpoint, where every named effort produced
 1.5k to 1.8k characters of reasoning while `none` and `off` produced zero
-(`backend/config.py:1210-1211`).
+(`backend/config.py:1251-1252`).
 
 ### What is replayed, and what is kept
 
