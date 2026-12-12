@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import copy
 
-from . import audit, config, mcp_registry, memory_store, plugin_manager, providers, tokens
+from . import audit, config, mcp_registry, memory_store, plugin_manager, providers, session_memory, tokens
 
 # The seven tools a bare harness ships with: read, write, edit, shell, grep,
 # list, glob. A profile can restrict the tool set to exactly these.
@@ -96,6 +96,7 @@ CONDITIONAL = {
                        "workflow. Visible while the Bonsai plugin is enabled.",
         "plugins": ["bonsai"],
         "memory_budget": 0,
+        "session_memory": True,   # 16k window = throughput, not memory (session_memory)
         "mcp_direct": False,
         "tools": None,
         "capabilities": {"sandbox": "none", "memory": "off", "learning": "learn-off"},
@@ -353,6 +354,8 @@ def deactivate(name: str) -> bool:
         return False
     data["active"] = DEFAULT_PROFILE
     save(data)
+    if name == "bonsai":
+        session_memory.set_enabled(False)   # the profile owned the toggle
     return True
 
 
@@ -422,6 +425,10 @@ def apply(name: str) -> dict:
         else:
             plugin_manager.disable(pid)
     memory_store.set_budget(int(cfg.get("memory_budget") or 0))
+    # Session-episodic memory rides with the profile that asks for it (Bonsai):
+    # the durable store stays as configured; this is the per-session tier that
+    # pages old turns back into the small working window.
+    session_memory.set_enabled(bool(cfg.get("session_memory")))
     try:
         mcp_registry.save_settings({"direct_mode": bool(cfg.get("mcp_direct"))})
     except Exception:  # noqa: BLE001

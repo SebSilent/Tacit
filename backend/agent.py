@@ -15,7 +15,7 @@ from pathlib import Path
 
 from . import (archive, audit, brain as brain_mod, budget as budget_mod, config, extras, guidance, mcp_registry, memory_modes,
                memory_store, metrics, model_settings, plugin_manager, policy as policy_mod, sandbox,
-               skills, store, sudo, thinking)
+               session_memory, skills, store, sudo, thinking)
 from . import tokens as token_mod
 from .ai import engine, prompts
 
@@ -3053,7 +3053,8 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
             ask = _capsule.view(caps.get("standing"), caps["goal"],
                                 caps.get("state") or "",
                                 messages[caps["tail_start"]:],
-                                int(budget * 0.65), extra_user=extra)
+                                int(budget * 0.65), extra_user=extra,
+                                memory=caps.get("memory"))
         else:
             ask = windowed(messages + extra, budget)
         got: list[str] = []
@@ -3272,7 +3273,8 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
             ask = _capsule.view(caps.get("standing"), caps["goal"],
                                 caps.get("state") or "",
                                 messages[caps["tail_start"]:],
-                                int(budget * 0.65), extra_user=extra)
+                                int(budget * 0.65), extra_user=extra,
+                                memory=caps.get("memory"))
         else:
             ask = windowed(messages + extra, budget)
         got: list[str] = []
@@ -3328,6 +3330,18 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
         _capsule = capsule
         caps["goal"] = capsule.goal_of(messages)
         caps["loaded"] = capsule.load(session) if session else {}
+        # The user's own new turn sits before tail_start (the transcript is
+        # already loaded at entry), so the per-step tail never captures it - yet
+        # it is exactly the row carrying decisions/corrections. Record it once
+        # here; record()'s last-row guard makes a re-record a no-op.
+        if session and session_memory.enabled() and messages:
+            _last = messages[-1]
+            if isinstance(_last, dict) and _last.get("role") == "user" \
+                    and str(_last.get("content") or "").strip():
+                try:
+                    session_memory.record(session, [_last], project=project or "")
+                except Exception:  # noqa: BLE001 - memory must never break a turn
+                    pass
         caps["standing"] = (messages[0]
                             if messages and messages[0].get("role") == "system"
                             else None)
@@ -3384,6 +3398,17 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
                 # behind instead of a shrug.
                 tail = messages[caps["tail_start"]:]
                 caps["tail_start"] = len(messages)
+                # Session-episodic memory: persist the rows about to leave the
+                # window, and page the relevant slice back in for this briefing.
+                # Gated on the subsystem being enabled, so a session that has not
+                # asked for it is byte-for-byte unchanged.
+                if session and session_memory.enabled():
+                    try:
+                        session_memory.record(session, tail, project=project or "")
+                        caps["memory"] = session_memory.build_context(
+                            session, caps["goal"]) or None
+                    except Exception:  # noqa: BLE001 - memory must never break a turn
+                        caps["memory"] = None
                 _state = _capsule.state_text(
                     written=sorted(written), pending=sorted(pending),
                     verified=bool(evidence["verified"]),
@@ -3397,7 +3422,7 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
                               verified=bool(evidence["verified"]))
                 ctx_msgs = _capsule.view(
                     caps.get("standing"), caps["goal"], _state, tail,
-                    budget_chars=int(budget * 0.65))
+                    budget_chars=int(budget * 0.65), memory=caps.get("memory"))
             else:
                 ctx_msgs = windowed(messages, budget)
             # Only in the last few steps, and only on something the harness can see: this turn has

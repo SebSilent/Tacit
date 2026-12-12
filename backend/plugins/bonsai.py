@@ -11,6 +11,38 @@ The tool writes the response, records its hash and size in the design state, and
 returns only progress and the next path. This is deliberate: reading each file
 back would recreate the context cost this plugin exists to avoid. "Generated" is
 therefore the honest claim; Bonsai does not claim that code was run or verified.
+
+SESSION MEMORY (the second tool, `memory`)
+------------------------------------------
+The 16k window is a throughput limit, not a memory limit. The real conversation
+lives in a per-session SQLite store (backend/session_memory.py); each turn the
+most relevant slice is paged into the fresh briefing, and the turn's rows are
+recorded back. It is opt-in: the subsystem is off until the Bonsai profile
+enables it, so a session that has not asked for it is byte-for-byte unchanged.
+
+The agent sees memory automatically - the turn pipeline records new rows and
+injects a budgeted slice before every briefing; nothing needs to be called to
+make long sessions survive. The `memory` tool is for the model to work that
+store deliberately:
+  recall(query)            ranked earlier facts/decisions (FTS + entity + salience)
+  remember(fact, kind)     store one atomic fact now
+  summarize(scope)         refresh a summary tier (recent | full)
+  link(entity, fact_id)    connect a name to a fact (fuels entity retrieval + conflicts)
+  task_state(key, value)   record a current slot; always injected first
+  query_task_state()       read the slots back
+  report()                 sizes, tiers, budget, last retrieval, maintenance state
+  maintain()               force a forgetting pass now (see below)
+
+AUTOMATIC MAINTENANCE (forgetting, safely)
+------------------------------------------
+Every MAINTAIN_EVERY_EVENTS (24) new events, `record()` runs one atomic pass:
+merge repeated facts, decay salience with age, archive stale never-retrieved
+facts, and flag contradictions (a newer fact that negates an older one about the
+same entity marks the older `supersedes`). It never deletes - superseded and
+duplicate facts are archived, the raw event stays in the transcript and archive.
+`close_session()` runs the same pass forced, for session end. `maintain()`/the
+tool run it on demand. The whole path is wrapped so a memory fault can never
+break a turn.
 """
 
 from __future__ import annotations
@@ -23,6 +55,7 @@ from pathlib import PurePosixPath
 
 from backend import agent, config
 from backend.ai import engine
+from backend import session_memory as smem
 
 PLUGIN = {
     "id": "bonsai",
@@ -81,6 +114,36 @@ def tools() -> list[dict]:
                     "prompt": {"type": "string",
                                "description": "A tiny complete brief: file purpose, requirements and every "
                                               "interface it must honor. This is the only task text sent."},
+                },
+                "required": ["action"]}}},
+        {"type": "function", "function": {
+            "name": "memory",
+            "description": (
+                "Persistent per-session memory, so a small-context model behaves as if it "
+                "remembers the whole session. The 16k window is only the working prompt; the "
+                "real conversation lives in a local store and the relevant slice is paged in "
+                "each turn. Actions: recall(query) finds earlier facts/decisions; "
+                "remember(fact,kind) stores one; summarize(scope) refreshes a summary tier; "
+                "link(entity,fact_id) connects a name to a fact; task_state(key,value) records "
+                "a current slot; query_task_state() reads them back; report() shows memory size, "
+                "budget and what was last retrieved. Use recall before assuming you have "
+                "forgotten something from earlier in the session."),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "action": {"type": "string",
+                               "enum": ["recall", "remember", "summarize", "link",
+                                        "task_state", "query_task_state", "report",
+                                        "maintain"]},
+                    "query": {"type": "string", "description": "For recall."},
+                    "fact": {"type": "string", "description": "For remember: the atomic fact."},
+                    "kind": {"type": "string",
+                             "description": "For remember: fact|decision|correction|preference."},
+                    "entity": {"type": "string", "description": "For link: the name."},
+                    "fact_id": {"type": "integer", "description": "For link: the fact id."},
+                    "key": {"type": "string", "description": "For task_state: the slot."},
+                    "value": {"type": "string", "description": "For task_state: its value."},
+                    "scope": {"type": "string", "description": "For summarize: recent|full."},
                 },
                 "required": ["action"]}}},
     ]
@@ -242,6 +305,8 @@ def _file(args: dict, ctx: dict, session: str) -> str:
 
 
 def call(name: str, args: dict, ctx: dict):
+    if name == "memory":
+        return _memory(args or {}, ctx)
     if name != "bonsai":
         return None
     args = args or {}
@@ -255,3 +320,52 @@ def call(name: str, args: dict, ctx: dict):
     if state is None:
         return "ERROR: no Bonsai design; call action='design' first"
     return _status(state)
+
+
+def _memory(args: dict, ctx: dict) -> str:
+    """Dispatch the session-memory pseudo-tools. Session-scoped; the store is
+    SQLite under ~/.tacit and survives restarts. Never calls the model."""
+    session = str((ctx or {}).get("session") or "")
+    if not session:
+        return "ERROR: memory needs a session id"
+    action = str(args.get("action") or "recall").strip().lower()
+    if action == "recall":
+        hits = smem.recall(session, str(args.get("query") or ""))
+        if not hits:
+            return "no matching memory; try different terms or check report"
+        return "\n".join(f"- [{h['kind']} s{h['salience']:.1f}] {h['text']}" for h in hits)
+    if action == "remember":
+        res = smem.remember(session, str(args.get("fact") or ""),
+                            kind=str(args.get("kind") or "fact"))
+        return f"remembered (id {res.get('id')})" if res.get("ok") else f"ERROR: {res.get('error')}"
+    if action == "summarize":
+        res = smem.summarize(session, str(args.get("scope") or "recent"))
+        return f"summary refreshed ({res.get('tokens')} tokens)" if res.get("ok") else "ERROR: summarize failed"
+    if action == "link":
+        if not args.get("entity") or args.get("fact_id") is None:
+            return "ERROR: link needs entity and fact_id"
+        smem.link(session, str(args.get("entity")), int(args.get("fact_id")))
+        return f"linked {args.get('entity')} -> fact {args.get('fact_id')}"
+    if action == "task_state":
+        if not args.get("key"):
+            return "ERROR: task_state needs key and value"
+        smem.set_task_state(session, str(args.get("key")), str(args.get("value") or ""))
+        return f"task state: {args.get('key')} set"
+    if action == "query_task_state":
+        rows = smem.get_task_state(session)
+        return "\n".join(f"- {r['key']}: {r['value']}" for r in rows) or "task state is empty"
+    if action == "maintain":
+        r = smem.maintain(session, force=True)
+        if not r.get("ok"):
+            return f"ERROR: {r.get('error')}"
+        return (f"maintenance: merged {r.get('merged', 0)}, archived {r.get('archived', 0)}, "
+                f"contradictions flagged {len(r.get('contradictions', []))}")
+    if action == "report":
+        r = smem.report(session)
+        c = r["counts"]
+        m = r.get("maintenance", {})
+        return (f"memory: {c['events']} events, {c['facts']} facts ({r['active_facts']} active, "
+                f"{r['archived_facts']} archived, {r['superseded_facts']} superseded), "
+                f"{c['entities']} entities, {c['summaries']} summaries; budget {r['budget']} tokens; "
+                f"enabled {r['enabled']}; last maintenance through event {m.get('last_seq', 0)}")
+    return f"ERROR: unknown memory action '{action}'"

@@ -97,7 +97,7 @@ def _clip_row(m: dict) -> dict:
     return out
 
 
-def view(standing, goal, state, tail, budget_chars, extra_user=None) -> list[dict]:
+def view(standing, goal, state, tail, budget_chars, extra_user=None, memory=None) -> list[dict]:
     """One fresh briefing: standing prompt, capsule, goal, tail, action.
 
     Fits inside `budget_chars` (the per-call ceiling) by dropping the oldest
@@ -105,14 +105,23 @@ def view(standing, goal, state, tail, budget_chars, extra_user=None) -> list[dic
     capsule and the action request are never dropped, because they are the
     parts that make the call a session of its own. Rows keep provider-shape
     validity: an assistant tool_calls row and its tool answers stay paired.
+
+    `memory` is an optional pre-budgeted session-memory block (see
+    ``session_memory.build_context``); when present it rides as a system row
+    after the capsule, and its cost is charged against the ceiling so it can
+    never crowd out the goal or the action request. Omitted, the call is
+    byte-for-byte what it was.
     """
     rows: list[dict] = []
     if standing is not None:
         rows.append(standing)
     rows.append({"role": "system", "content": MODE_NOTE + "\n\n" + state})
+    if memory:
+        rows.append({"role": "system", "content": memory})
     tail = [_clip_row(m) for m in (tail or []) if m.get("role") != "system"]
     action = extra_user or ACTION
     fixed = _OVERHEAD + len(action) + _OVERHEAD + len(MODE_NOTE) + len(state) \
+        + (len(memory) + _OVERHEAD if memory else 0) \
         + (2 * _OVERHEAD if standing is not None else 0) \
         + (len(str((standing or {}).get("content") or ""))
            if standing is not None else 0)
@@ -120,6 +129,8 @@ def view(standing, goal, state, tail, budget_chars, extra_user=None) -> list[dic
     def build(goal_text, tail_rows):
         rows = ([standing] if standing is not None else [])
         rows.append({"role": "system", "content": MODE_NOTE + "\n\n" + state})
+        if memory:
+            rows.append({"role": "system", "content": memory})
         rows.append({"role": "user", "content": goal_text})
         rows.extend(tail_rows)
         rows.append({"role": "user", "content": action})
