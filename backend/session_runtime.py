@@ -793,6 +793,7 @@ def _drive_turn(sid: str, rec: dict, messages: list[dict], *, project, ref, chat
                                  session=sid, has_instructions=has_instructions,
                                  stop=stop, steer=steer_q, reasoning=reasoning,
                                  trace=trace, policy=policy,
+                                 memory=bool(rec.get("bonsai")),
                                  brain=run.get("brain_inbox"),
                                  brain_state=run.get("brain_state")))
         for ev in stream:
@@ -1336,7 +1337,8 @@ def start_turn(sid: str, rec: dict, text: str, images=None,
             has_instructions=bool(instructions.get("text")),
             reasoning=reasoning, max_steps=None, messages=messages, trace=trace,
             policy=turn_policy, pins=dict(pins),
-            muted=sorted(set(disk.get("brain_muted") or ())))
+            muted=sorted(set(disk.get("brain_muted") or ())),
+            memory=bool(rec.get("bonsai")))
         run["worker"] = worker if use_process else None
         run["brain_inbox"] = []
         run["brain_state"] = {"pins": dict(pins),

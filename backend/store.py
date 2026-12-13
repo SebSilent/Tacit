@@ -91,7 +91,7 @@ def get(sid: str) -> dict | None:
 # the planning session's socket, before that session has ever been opened. A record
 # saved without it would silently un-point the working agent at its own plan.
 PRESERVED = ("assistantSettings", "assistantGoal", "assistantAutonomy", "planState",
-             "planFile")
+             "planFile", "bonsai")
 
 
 # One writer at a time through the two halves of the store. `save()` reads the

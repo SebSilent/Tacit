@@ -247,6 +247,11 @@ async def ws_session(ws: WebSocket, sid: str):
             await ws.close(code=4404, reason="session deleted")
             return
         sid = rec["id"]
+        # The Bonsai edition (/bonsai) tags its sessions so the agent runs them
+        # with session-episodic memory always on. Absent the param, nothing changes.
+        if q.get("bonsai") == "1":
+            rec["bonsai"] = True
+            store.save(rec)
     else:
         changed = False
         for key in ("model", "mode", "thinking"):
@@ -256,6 +261,9 @@ async def ws_session(ws: WebSocket, sid: str):
         # workdir query param maps to the stored 'project' field
         if q.get("workdir") is not None and q.get("workdir") != rec.get("project"):
             rec["project"] = q.get("workdir")
+            changed = True
+        if q.get("bonsai") == "1" and not rec.get("bonsai"):
+            rec["bonsai"] = True
             changed = True
         if changed:
             store.save(rec)

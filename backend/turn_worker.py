@@ -169,7 +169,7 @@ class TurnWorker:
               session: str, has_instructions: bool, reasoning: str | None,
               max_steps: int | None, messages: list[dict], trace: list,
               policy: str = "", pins: dict | None = None,
-              muted: list | None = None) -> bool:
+              muted: list | None = None, memory: bool = False) -> bool:
         """Spawn the agent turn's worker process. False when the mode is not
         process, or the worker could not be started."""
         if worker_mode() != "process":
@@ -187,6 +187,10 @@ class TurnWorker:
             # P3.1: the policy is fixed by the parent before the spawn, so the
             # prompt and the delivery gates inside the worker cannot disagree.
             "--policy", policy or "",
+            # Bonsai edition: session-episodic memory on for this turn (the
+            # parent set it from the session's `bonsai` tag). Default off, so the
+            # main app's turns are unchanged.
+            "--memory", "1" if memory else "0",
         ]
         # Pins and mutes are turn state the person set, not the harness's, so they
         # cross the process boundary with the turn: a standing prompt edited an hour
@@ -573,6 +577,7 @@ def _run_worker(argv: list[str]) -> int:
                                  stop=stop, steer=steer,
                                  reasoning=config.reasoning_for(reasoning) if reasoning else None,
                                  max_steps=max_steps, trace=trace, policy=policy,
+                                 memory=(arg("--memory") == "1"),
                                  brain=brain, brain_state=brain_state):
             # No accounting here. The parent owns the usage meter, the tool
             # counter and the metrics for both paths, doing it in the worker

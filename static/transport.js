@@ -60,7 +60,11 @@
     // A restored session already has a title the user chose; a brand new one
     // gets the server default, which is fine.
     const nm = (s._adopt && s.title) ? `&name=${encodeURIComponent(s.title)}` : '';
-    return `${proto}://${host}/ws/${s.id}?model=${encodeURIComponent(s.model)}&mode=${s.mode}${think}${wd}${mk}${nm}`;
+    // The Bonsai edition (/bonsai) marks its socket so the server tags the
+    // session and runs its turns with session-episodic memory always on. The
+    // marker is injected only into the /bonsai page, so the main app never sends it.
+    const bonsai = window.__TACIT_BONSAI__ ? '&bonsai=1' : '';
+    return `${proto}://${host}/ws/${s.id}?model=${encodeURIComponent(s.model)}&mode=${s.mode}${think}${wd}${mk}${nm}${bonsai}`;
   }
 
   // ---- a session id, on every origin the app is served from ----
