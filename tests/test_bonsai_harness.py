@@ -61,7 +61,10 @@ class BonsaiHarnessTest(unittest.TestCase):
 
     def _sse(self, client, sid, text):
         out = []
-        with client.stream("POST", "/api/turn", json={"session": sid, "text": text}) as r:
+        # a model is passed so the no-provider guard does not fire; the engine is
+        # stubbed in setUp, so the ref only has to be non-empty.
+        with client.stream("POST", "/api/turn",
+                           json={"session": sid, "text": text, "model": "test/model"}) as r:
             for line in r.iter_lines():
                 if line.startswith("data:"):
                     out.append(json.loads(line[5:].strip()))
@@ -132,6 +135,29 @@ class BonsaiHarnessTest(unittest.TestCase):
         list(agent.run_turn([{"role": "user", "content": "We decided to use SQLite."}],
                             project=None, session=sid, max_steps=2))
         self.assertEqual(session_memory.report(sid)["counts"]["events"], 0)
+
+    # ── new-user friendliness: no model, and cancellation ──
+    def test_no_model_gives_a_friendly_error(self):
+        # A fresh home has no providers, so model_list() is empty. The turn must
+        # refuse up front with guidance, not hang in a stream the user can't stop.
+        c = self._client()
+        r = c.post("/api/turn", json={"text": "hello"})
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("no model", r.json()["error"].lower())
+
+    def test_cancel_endpoint(self):
+        c = self._client()
+        # cancelling a session with no active turn is a graceful no-op, not a 500
+        r = c.post("/api/cancel/does-not-exist")
+        self.assertFalse(r.json()["ok"])
+        # an active turn's stop flag is set by cancel
+        sid = "cancel-me"
+        ev = bonsai_harness._stop_event(sid)
+        self.assertFalse(ev.is_set())
+        r2 = c.post("/api/cancel/" + sid)
+        self.assertTrue(r2.json()["ok"])
+        self.assertTrue(ev.is_set(), "cancel must set the session's stop flag")
+        bonsai_harness._clear_stop(sid)
 
 
 if __name__ == "__main__":

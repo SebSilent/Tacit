@@ -44,6 +44,8 @@ button:hover { background: var(--raise); }
 button.primary { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); font-weight: 600; }
 [data-theme="dark"] button.primary { color: #d6ffe6; }
 button.primary:hover { filter: brightness(1.08); }
+button.danger { background: transparent; border-color: var(--bad); color: var(--bad); font-weight: 600; }
+button.danger:hover { background: var(--bad); color: #fff; }
 button.icon { padding: 6px 9px; font-size: 15px; line-height: 1; }
 button.icon.small { padding: 3px 7px; font-size: 13px; }
 button:disabled { opacity: .45; cursor: not-allowed; }

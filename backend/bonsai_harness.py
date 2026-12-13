@@ -20,6 +20,7 @@ by this harness alone.
 from __future__ import annotations
 
 import json
+import threading
 
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
@@ -31,6 +32,25 @@ from backend import agent, config, session_memory, store
 _PREF_KEY = "bonsaiHarness"
 _DEFAULTS = {"theme": "dark", "model": "", "thinking": "high", "memoryBudget": 900}
 _MAX_STEPS = 12
+
+# One cancel flag per session, so a Stop in the UI interrupts the run_turn that is
+# streaming for that session. Keyed by session id; cleared when the turn ends.
+_STOP: dict[str, threading.Event] = {}
+_STOP_LOCK = threading.Lock()
+
+
+def _stop_event(sid: str) -> threading.Event:
+    with _STOP_LOCK:
+        ev = _STOP.get(sid)
+        if ev is None:
+            ev = threading.Event()
+            _STOP[sid] = ev
+        return ev
+
+
+def _clear_stop(sid: str) -> None:
+    with _STOP_LOCK:
+        _STOP.pop(sid, None)
 
 
 def _settings() -> dict:
@@ -193,19 +213,32 @@ def build_app() -> FastAPI:
         thinking = body.get("thinking") or rec.get("thinking") or None
         project = rec.get("project") or None
 
+        # New-user guard: with no model chosen and none configured, the engine
+        # would fail deep inside a stream. Say it plainly up front instead.
+        if not ref and not config.model_list():
+            return JSONResponse({"ok": False, "error":
+                                 "no model is configured. Add a provider/model in Tacit "
+                                 "Settings, then pick it in the Bonsai model list."},
+                                status_code=400)
+
         messages = list(rec.get("messages") or [])
         messages.append({"role": "user", "content": text})
+        stop = _stop_event(rec["id"])
+        stop.clear()
 
         def gen():
             reply = []
             try:
                 for ev in agent.run_turn(messages, project=project, ref=ref, chat=False,
-                                         session=rec["id"], memory=True,
+                                         session=rec["id"], memory=True, stop=stop,
                                          reasoning=config.reasoning_for(thinking) if thinking else None,
                                          max_steps=_MAX_STEPS):
                     if ev.get("type") == "text":
                         reply.append(ev.get("delta") or "")
                     yield "data: " + json.dumps(ev, default=str) + "\n\n"
+                    if stop.is_set():
+                        yield "data: " + json.dumps({"type": "cancelled"}) + "\n\n"
+                        break
             except Exception as exc:  # noqa: BLE001 - surface, never hang the stream
                 yield "data: " + json.dumps({"type": "error", "message": f"{type(exc).__name__}: {exc}"}) + "\n\n"
             finally:
@@ -216,10 +249,22 @@ def build_app() -> FastAPI:
                     messages.append({"role": "assistant", "content": text_out})
                 rec["messages"] = messages
                 store.save(rec)
+                _clear_stop(rec["id"])
                 yield "data: " + json.dumps({"type": "turn_end", "session": rec["id"],
                                              "memory": session_memory.report(rec["id"])}) + "\n\n"
 
         return StreamingResponse(gen(), media_type="text/event-stream",
                                  headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+    @app.post("/api/cancel/{sid}")
+    def cancel(sid: str):
+        """Interrupt the turn streaming for this session. run_turn checks the flag
+        between steps and at the next model boundary, so this stops promptly."""
+        with _STOP_LOCK:
+            ev = _STOP.get(sid)
+        if ev is None:
+            return {"ok": False, "error": "no active turn for this session"}
+        ev.set()
+        return {"ok": True}
 
     return app

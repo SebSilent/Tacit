@@ -9,7 +9,7 @@
   const el = (tag, cls, txt) => { const n = document.createElement(tag); if (cls) n.className = cls; if (txt != null) n.textContent = txt; return n; };
   const API = '/bonsai/api';
 
-  const state = { sessions: [], current: null, settings: null, models: [], busy: false };
+  const state = { sessions: [], current: null, settings: null, models: [], busy: false, abort: null };
 
   // ── api helpers ──────────────────────────────────────────────────────────
   async function jget(p) { const r = await fetch(API + p); return r.ok ? r.json() : null; }
@@ -132,18 +132,33 @@
     if (state.busy) return;
     const text = $('#input').value.trim();
     if (!text) return;
+    // New-user guard: nothing to run on. Point at the fix instead of failing deep
+    // in a stream the user cannot cancel.
+    const model = $('#model').value;
+    if (!model && !state.models.length) {
+      showHint('No model is configured yet. Add a provider and model in Tacit Settings, then pick it in the model list above.');
+      return;
+    }
     if (!state.current) { await newSession(); }
     $('#input').value = ''; autosize();
     addBubble('user', text);
-    state.busy = true; $('#send').disabled = true;
+    setBusy(true);
     let botBody = null;
-    const model = $('#model').value, thinking = $('#thinking').value;
+    const thinking = $('#thinking').value;
+    state.abort = new AbortController();
 
     try {
       const resp = await fetch(API + '/turn', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
+        signal: state.abort.signal,
         body: JSON.stringify({ session: state.current.id, text, model, thinking })
       });
+      if (!resp.ok) {
+        let msg = 'request failed';
+        try { msg = (await resp.json()).error || msg; } catch (e) {}
+        addBubble('bot', 'ERROR: ' + msg);
+        return;
+      }
       const reader = resp.body.getReader();
       const dec = new TextDecoder();
       let buf = '';
@@ -161,11 +176,43 @@
         }
       }
     } catch (e) {
-      addBubble('bot', 'ERROR: ' + e.message);
+      if (e.name !== 'AbortError') addBubble('bot', 'ERROR: ' + e.message);
     } finally {
-      state.busy = false; $('#send').disabled = false;
+      setBusy(false);
       await loadSessions(); refreshMemory();
     }
+  }
+
+  // One place flips the composer between Send and Stop, so the two can never
+  // disagree about whether a turn is in flight.
+  function setBusy(on) {
+    state.busy = on;
+    $('#send').hidden = on;
+    $('#stop').hidden = !on;
+    $('#input').disabled = on;
+  }
+
+  async function cancel() {
+    if (!state.busy) return;
+    // Tell the server to stop the run_turn loop, then drop the stream. The
+    // server flag interrupts between steps; aborting the fetch ends the SSE now.
+    if (state.current) { try { await jsend('/cancel/' + encodeURIComponent(state.current.id), 'POST', {}); } catch (e) {} }
+    if (state.abort) { try { state.abort.abort(); } catch (e) {} }
+    addSys('cancelled');
+    setBusy(false);
+  }
+
+  function addSys(text) {
+    const box = $('#messages');
+    box.appendChild(el('div', 'sysnote', text));
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function showHint(text) {
+    const box = $('#messages');
+    const h = el('div', 'sysnote', text);
+    h.style.color = 'var(--warn)';
+    box.appendChild(h); box.scrollTop = box.scrollHeight;
   }
 
   function handleEvent(ev, getBot) {
@@ -300,6 +347,7 @@
 
     $('#newSession').addEventListener('click', newSession);
     $('#send').addEventListener('click', send);
+    $('#stop').addEventListener('click', cancel);
     $('#input').addEventListener('input', autosize);
     $('#input').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
     $('#themeBtn').addEventListener('click', () => {
@@ -315,6 +363,12 @@
 
     await loadSessions();
     if (state.sessions.length) openSession(state.sessions[0].id);
+    // New-user guidance: say what to do first instead of showing a blank pane.
+    if (!state.models.length) {
+      showHint('No model is configured yet. Add a provider and model in Tacit Settings, then pick it in the model list above.');
+    } else if (!state.sessions.length) {
+      showHint('Start a new session, or just type below — Bonsai remembers the whole session even though its window is only 16k.');
+    }
   }
 
   document.addEventListener('DOMContentLoaded', boot);
