@@ -3,7 +3,7 @@
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from .. import plugin_manager, profiles
+from .. import mounts, plugin_manager, profiles
 
 router = APIRouter()
 
@@ -18,7 +18,8 @@ def _fail(error: str):
 
 @router.get("/api/plugins")
 async def list_plugins():
-    return _ok(plugins=plugin_manager.list_plugins(), impact=plugin_manager.token_impact())
+    return _ok(plugins=plugin_manager.list_plugins(), impact=plugin_manager.token_impact(),
+               mounts=mounts.prefixes())
 
 
 @router.post("/api/plugins/install")
@@ -46,6 +47,8 @@ async def enable(plugin_id: str):
     if res.get("ok") and plugin_id == "bonsai":
         applied = profiles.apply("bonsai")
         res["profile"] = applied.get("active") if applied.get("ok") else None
+    if res.get("ok"):
+        res["mounts"] = mounts.refresh()   # serve a plugin sub-app without a restart
     return res if res.get("ok") else _fail(res.get("error") or "could not enable")
 
 
@@ -55,6 +58,8 @@ async def disable(plugin_id: str):
     if res.get("ok") and plugin_id == "bonsai":
         profiles.deactivate("bonsai")
         res["profile"] = profiles.load().get("active")
+    if res.get("ok"):
+        res["mounts"] = mounts.refresh()   # unmount the plugin's sub-app
     return res if res.get("ok") else _fail(res.get("error") or "could not disable")
 
 

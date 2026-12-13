@@ -87,8 +87,8 @@ def mount():
     store and session_memory, and always runs with memory on. Returns the mount
     contract (prefix, asgi_app) that plugin_manager.collect_mounts() picks up.
     """
-    from backend.plugins import bonsai_app
-    return "/bonsai", bonsai_app.build_app()
+    from backend import bonsai_harness
+    return "/bonsai", bonsai_harness.build_app()
 
 
 def tools() -> list[dict]:

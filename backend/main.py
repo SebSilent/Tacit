@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.gzip import GZipMiddleware
 
-from . import (analyzer, autoupdater, config, mcp_registry, plan_runtime,
+from . import (analyzer, autoupdater, config, mcp_registry, mounts, plan_runtime,
                 plugin_manager, proctools, session_runtime, store)
 from .routers import api, capabilities, chat, hosting, mcp, memory, plugins, profiles, vcs
 
@@ -164,11 +164,9 @@ app.include_router(memory.router)
 app.include_router(profiles.router)
 app.include_router(capabilities.router)
 
-# Plugin-contributed sub-apps (e.g. the Bonsai harness at /bonsai). Additive:
-# mounted after every core router, so a plugin can never shadow or reorder a
-# built-in route, and a plugin that exposes no mount contributes nothing.
-for _prefix, _sub in plugin_manager.collect_mounts():
-    app.mount(_prefix, _sub)
+# Plugin-contributed sub-apps (e.g. the Bonsai harness at /bonsai). Bound to the
+# live app so enabling a plugin later mounts it without a restart (backend/mounts).
+mounts.register(app)
 
 
 @app.get("/health")

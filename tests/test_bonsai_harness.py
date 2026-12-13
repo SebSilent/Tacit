@@ -66,9 +66,9 @@ class BonsaiHarnessTest(unittest.TestCase):
 
     def test_turn_records_memory_and_replies(self):
         from fastapi.testclient import TestClient
-        from backend.plugins import bonsai_app
+        from backend import bonsai_harness
         self._stub_model("The store is SQLite.")
-        client = TestClient(bonsai_app.build_app())
+        client = TestClient(bonsai_harness.build_app())
         r = client.post("/api/turn", json={"text": "We decided the store is SQLite, not Postgres."})
         self.assertEqual(r.status_code, 200, r.text)
         body = r.json()

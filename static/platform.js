@@ -1872,12 +1872,14 @@
     const d = await api('/api/plugins');
     const rows = d.plugins || [];
     const impact = d.impact || { total: 0 };
+    const mounts = d.mounts || [];
     panel.innerHTML = `
       <div class="ho-toolbar">
         <span class="ho-sub">Disabled by default. A plugin contributes nothing until you enable it.</span>
         <button class="ho-btn small primary" id="pluginInstallBtn">Install .zip / .rar</button>
         <input id="pluginArchive" type="file" accept=".zip,.rar" hidden>
         <span class="badge">startup impact: ${esc(fmt(impact.total))} tokens</span>
+        ${mounts.map((m) => `<a class="ho-btn small primary" href="${esc(m)}/" target="_blank" rel="noopener">Open ${esc(m)}</a>`).join('')}
       </div>
       ${rows.map((p) => `
         <div class="card plug-card" data-id="${esc(p.id)}">
