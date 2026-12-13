@@ -2932,14 +2932,6 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
         if work.calls_left > 0 else (max_steps or config.max_steps())
     full_tools = [] if chat else tools_for(readonly, depth)
     tools = full_tools
-    # The Bonsai profile advertises compact core+Bonsai schemas to keep the
-    # standing cost near Minimal, but every enabled tool stays callable: the
-    # dispatch boundary is the full set, not the advertised subset. Only the
-    # main turn compacts; sub-agents and nested runs keep their full schemas.
-    if not chat and depth == 0 and not nested:
-        from . import profiles as _profiles
-        if _profiles.active_variant() == "bonsai":
-            tools = _profiles.bonsai_advertised(full_tools)
     ctx = {"project": project, "ref": ref, "depth": depth, "readonly": readonly,
            "session": session, "stop": stop, "work": work,
            # Schemas advertise intent; this set is the dispatch-time boundary.

@@ -89,27 +89,11 @@ DEFAULT_PROFILE = "default"
 # `tools=None`, the complete default registry. "Tiny" refers to the standing
 # instructions, not a false claim that twenty-one schemas cost less than
 # Minimal's seven.
-CONDITIONAL = {
-    "bonsai": {
-        "label": "Bonsai",
-        "description": "Tiny standing prompt, every default tool, and the Bonsai file-at-a-time "
-                       "workflow. Visible while the Bonsai plugin is enabled.",
-        "plugins": ["bonsai"],
-        "memory_budget": 0,
-        "mcp_direct": False,
-        "tools": None,
-        "capabilities": {"sandbox": "none", "memory": "off", "learning": "learn-off"},
-        "prompt": "bonsai",
-        "compact": True,
-    },
-}
-
-# The Bonsai workflow is file-at-a-time through the `bonsai` tool plus the core
-# file/shell tools. The profile advertises compact schemas for exactly those,
-# while every default tool stays enabled and callable (nothing is disabled the
-# way Minimal disables tools). These are the extra bonsai arguments a compact
-# schema must keep so the model can still drive the workflow.
-BONSAI_EXTRA = ("path", "prompt", "goal", "files", "conventions")
+# Plugin-owned conditional profiles used to live here (the old "bonsai" profile
+# that reshaped the MAIN agent's prompt and tool schemas). Bonsai is now a
+# standalone harness at /bonsai that must not touch the main agent, so it has no
+# profile here. The mechanism stays for a future plugin that genuinely wants one.
+CONDITIONAL: dict = {}
 
 # Names from earlier builds, so an existing profiles.json keeps working. "silent" was the name
 # the default profile carried before it took its current name; "default" itself needs no entry
@@ -221,23 +205,6 @@ def compact_tool_schema(tool: dict, keep_extra=()) -> dict:
     return out
 
 
-def bonsai_advertised(full_rows: list[dict]) -> list[dict]:
-    """The compact schemas the Bonsai profile puts in front of the model.
-
-    Core file/shell tools plus the Bonsai tool, each compacted. Every other
-    enabled tool remains callable; it is simply not advertised, which is what
-    keeps the standing cost near Minimal while the tool set stays default-wide.
-    """
-    out = []
-    for tool in full_rows:
-        name = tool["function"]["name"]
-        if name in CORE_TOOLS:
-            out.append(compact_tool_schema(tool))
-        elif name == "bonsai":
-            out.append(compact_tool_schema(tool, keep_extra=BONSAI_EXTRA))
-    return out
-
-
 def cost_of(cfg: dict) -> dict:
     """Estimated fixed prompt cost of a profile, split by source.
 
@@ -255,17 +222,12 @@ def cost_of(cfg: dict) -> dict:
     enabled = list(cfg.get("plugins") or [])
     compact_plugin_count = 0
     if cfg.get("compact"):
-        # Bonsai advertises compact core schemas plus the compact Bonsai tool.
-        # The price follows what the model is shown, not the full registry that
-        # stays callable underneath.
+        # A compact profile advertises compacted core schemas; the price follows
+        # what the model is shown, not the full registry that stays callable.
         chosen = [compact_tool_schema(t) for t in _tool_set(cfg)
                   if t["function"]["name"] in CORE_TOOLS]
         tool_tokens = tokens.estimate_tools_tokens(chosen)
-        plug = [compact_tool_schema(t, keep_extra=BONSAI_EXTRA)
-                for pid in enabled for t in plugin_manager.tool_schemas(pid)
-                if t["function"]["name"] == "bonsai"]
-        plugin_tokens = tokens.estimate_tools_tokens(plug)
-        compact_plugin_count = len(plug)
+        plugin_tokens = sum(_plugin_tool_tokens(pid) for pid in enabled)
     else:
         chosen = _tool_set(cfg)
         tool_tokens = tokens.estimate_tools_tokens(chosen)

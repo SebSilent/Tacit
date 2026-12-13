@@ -25,18 +25,8 @@ Rules:
 - Report what you actually did, including anything that failed.
 {vcs}"""
 
-# Bonsai's conditional profile replaces only the standing instructions. The
-# project, sandbox and capability facts below are still appended from reality,
-# and `tools=None` in the profile keeps the complete default registry.
-BONSAI_BASE = """You are Tacit, a coding agent with the default tools. Inspect before editing, keep
-changes scoped, and report what you actually did. Prefer file tools over shell for file edits.
-Shell: {platform}. {vcs}
-For multi-file Bonsai work: call bonsai(action='design') first, then action='file' once per
-planned path with a complete standalone brief. Each file is written by a fresh request; do not
-read it back."""
-
-_BONSAI_VCS_OFF = "Do not run version-control commands; the workspace panel owns them."
-_BONSAI_VCS_ON = "Use version control only when asked; never commit or push unless asked."
+# Bonsai is a standalone harness at /bonsai (backend/bonsai_harness.py); it does
+# not reshape the main agent's standing prompt, so there is no Bonsai variant here.
 
 SUDO = """- Root elevation is armed on this machine. Tacit hands the saved password to every `sudo`
   that starts a command, including after `&&`, `||`, `;`, inside a loop or a `$(…)`, so
@@ -278,11 +268,7 @@ def system_prompt(project: str | None = None, readonly: bool = False,
     # The version-control rule tracks the setting, so the prompt never claims
     # something the shell guard would refuse, or vice versa.
     vcs = _VCS_ON if config.allow_vcs() else _VCS_OFF
-    if not subagent and str(variant or "").strip().lower() == "bonsai":
-        base = BONSAI_BASE
-        vcs = _BONSAI_VCS_ON if config.allow_vcs() else _BONSAI_VCS_OFF
-    else:
-        base = SUBAGENT if subagent else BASE
+    base = SUBAGENT if subagent else BASE
     # Persona layer. Off leaves the prompt exactly as it is. Add puts the persona
     # after everything; Replace uses it instead of the identity block while the
     # derived reality blocks (project, sandbox, capabilities, skills, report) still

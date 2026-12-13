@@ -22,15 +22,6 @@ from backend import config, context_capsule, session_memory, tokens  # noqa: E40
 from tests.helpers import state_paths  # noqa: E402
 
 
-def _load_plugin():
-    import importlib.util
-    spec = importlib.util.spec_from_file_location(
-        "tacit_test_bonsai_mem", ROOT / "backend" / "plugins" / "bonsai.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
 class SessionMemoryTest(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -134,22 +125,6 @@ class SessionMemoryTest(unittest.TestCase):
         self.assertLess(tokens.estimate_tokens(mem), full)
         self.assertLessEqual(tokens.estimate_tokens(mem),
                              session_memory.inject_budget() + 5)
-
-    def test_memory_tool_dispatch(self):
-        plugin = _load_plugin()
-        ctx = {"session": "tool-1", "project": str(self._tmp.name)}
-        session_memory.record("tool-1", [{"role": "user", "content": "The API key is in secrets.json"}])
-        out = plugin.call("memory", {"action": "recall", "query": "API key"}, ctx)
-        self.assertIn("secrets.json", out)
-        r = plugin.call("memory", {"action": "remember", "fact": "Deploys run at midnight",
-                                   "kind": "decision"}, ctx)
-        self.assertIn("remembered", r)
-        rep = plugin.call("memory", {"action": "report"}, ctx)
-        self.assertIn("memory:", rep)
-        ts = plugin.call("memory", {"action": "task_state", "key": "phase", "value": "1"}, ctx)
-        self.assertIn("phase", ts)
-        q = plugin.call("memory", {"action": "query_task_state"}, ctx)
-        self.assertIn("phase: 1", q)
 
     def test_disabled_leaves_prompt_unchanged(self):
         session_memory.set_enabled(False)
@@ -261,15 +236,6 @@ class MaintenanceTest(unittest.TestCase):
         self.assertIn("maintenance", rep)
         self.assertEqual(rep["maintenance"]["every"], session_memory.MAINTAIN_EVERY_EVENTS)
         self.assertGreaterEqual(rep["maintenance"]["maintained_at"], 0)
-
-    def test_maintain_tool_action(self):
-        plugin = _load_plugin()
-        ctx = {"session": "maint-tool", "project": str(self._tmp.name)}
-        session_memory.remember("maint-tool", "Cache lives in Redis", kind="decision")
-        session_memory.remember("maint-tool", "Cache lives in Redis", kind="decision")
-        out = plugin.call("memory", {"action": "maintain"}, ctx)
-        self.assertIn("maintenance:", out)
-        self.assertIn("merged", out)
 
 
 class StressTest(unittest.TestCase):
