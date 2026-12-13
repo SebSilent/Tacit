@@ -80,6 +80,17 @@ Return only the complete file content in one fenced code block. Do not explain, 
 context, refer to missing files, or leave TODO placeholders."""
 
 
+def mount():
+    """Serve the Bonsai harness as a sub-app at /bonsai on the parent server.
+
+    Same process, same Tacit modules - the harness reuses the engine, the session
+    store and session_memory, and always runs with memory on. Returns the mount
+    contract (prefix, asgi_app) that plugin_manager.collect_mounts() picks up.
+    """
+    from backend.plugins import bonsai_app
+    return "/bonsai", bonsai_app.build_app()
+
+
 def tools() -> list[dict]:
     return [
         {"type": "function", "function": {

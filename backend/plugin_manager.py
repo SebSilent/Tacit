@@ -495,6 +495,39 @@ def tool_schemas(plugin_id: str) -> list[dict]:
     return []
 
 
+def collect_mounts() -> list[tuple[str, object]]:
+    """ASGI sub-apps contributed by enabled plugins, as (prefix, app) pairs.
+
+    A plugin may expose ``mount() -> (prefix, asgi_app)`` to serve its own
+    routes under the parent server (e.g. a plugin's tiny web UI at ``/bonsai``).
+    The mount is additive: it never reorders or shadows a core route, and a
+    plugin that does not expose ``mount()`` contributes nothing. main.py calls
+    this once at startup and ``app.mount``s each pair, so enabling a new mount
+    takes effect on the next server start (the same restart contract the update
+    transport already has). A plugin whose mount raises is skipped and recorded,
+    never allowed to break the parent app.
+    """
+    out: list[tuple[str, object]] = []
+    seen = set()
+    for pid, module in _enabled_modules():
+        fn = getattr(module, "mount", None)
+        if not callable(fn):
+            continue
+        try:
+            prefix, sub = fn()
+            prefix = str(prefix or "").strip()
+            if not prefix.startswith("/") or sub is None:
+                raise ValueError("mount() must return ('/path', asgi_app)")
+            key = prefix.rstrip("/") or "/"
+            if key in seen:
+                raise ValueError(f"prefix {key!r} already mounted by another plugin")
+            seen.add(key)
+            out.append((key, sub))
+        except Exception as exc:  # noqa: BLE001 - a bad mount cannot break the server
+            _ERRORS[pid] = f"mount: {exc}"
+    return out
+
+
 def collect_mcp_servers() -> list[dict]:
     rows = []
     for pid, module in _enabled_modules():

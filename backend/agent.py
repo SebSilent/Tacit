@@ -2879,7 +2879,7 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
              depth: int = 0, nested: bool = False, chat: bool = False,
              stop=None, steer=None, reasoning=None, trace: list | None = None,
              session: str = "", has_instructions: bool = False, deadline: float | None = None,
-             work=None, policy: str | None = None,
+             work=None, policy: str | None = None, memory: bool = False,
                    brain: list | None = None, brain_state: dict | None = None):
     """`work` is the caller's WorkBudget (backend/budget.py): a nested run
     derives its slice from it, shares its deadline, cancellation and token
@@ -3322,7 +3322,7 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
     # harness-tracked capsule, the goal, the last step clipped, one action
     # request - and the transcript itself is never sent.
     capsule_on = (not chat and not nested and depth == 0
-                  and config.small_context_mode(window))
+                  and (config.small_context_mode(window) or memory))
     _capsule = None
     caps: dict = {"tail_start": len(messages), "goal": "", "loaded": {}}
     if capsule_on:
@@ -3334,7 +3334,7 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
         # already loaded at entry), so the per-step tail never captures it - yet
         # it is exactly the row carrying decisions/corrections. Record it once
         # here; record()'s last-row guard makes a re-record a no-op.
-        if session and session_memory.enabled() and messages:
+        if session and memory and messages:
             _last = messages[-1]
             if isinstance(_last, dict) and _last.get("role") == "user" \
                     and str(_last.get("content") or "").strip():
@@ -3402,7 +3402,7 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
                 # window, and page the relevant slice back in for this briefing.
                 # Gated on the subsystem being enabled, so a session that has not
                 # asked for it is byte-for-byte unchanged.
-                if session and session_memory.enabled():
+                if session and memory:
                     try:
                         session_memory.record(session, tail, project=project or "")
                         caps["memory"] = session_memory.build_context(
