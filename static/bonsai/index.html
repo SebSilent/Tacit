@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bonsai</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><text y='20' font-size='20'>🌿</text></svg>">
+<link rel="stylesheet" href="/bonsai/static/bonsai.css?v=1">
+</head>
+<body>
+<div id="app">
+  <!-- top bar -->
+  <header id="topbar">
+    <div class="brand"><span class="leaf">🌿</span><span class="wordmark">Bonsai</span>
+      <span class="tag">16k window · persistent memory</span></div>
+    <div class="controls">
+      <select id="model" title="Model"></select>
+      <select id="thinking" title="Thinking level"></select>
+      <button id="themeBtn" class="icon" title="Toggle theme">◐</button>
+      <button id="settingsBtn" class="icon" title="Settings">⚙</button>
+    </div>
+  </header>
+
+  <div id="main">
+    <!-- left: sessions -->
+    <aside id="sidebar">
+      <button id="newSession" class="primary">+ New session</button>
+      <div id="sessionList" class="sessions"></div>
+      <div class="sidebar-foot">
+        <span id="memBadge" class="badge">memory idle</span>
+      </div>
+    </aside>
+
+    <!-- center: chat -->
+    <section id="chat">
+      <div id="messages"></div>
+      <div id="composer">
+        <div id="capsule" class="capsule" hidden></div>
+        <textarea id="input" rows="1" placeholder="Talk to Bonsai — it remembers the whole session…"></textarea>
+        <button id="send" class="primary">Send</button>
+      </div>
+    </section>
+
+    <!-- right: memory inspector -->
+    <aside id="inspector">
+      <div class="insp-head">
+        <h2>Memory</h2>
+        <button id="refreshMem" class="icon small" title="Refresh">⟳</button>
+      </div>
+      <div id="memBody" class="insp-body">
+        <p class="empty">Select or start a session.</p>
+      </div>
+    </aside>
+  </div>
+
+  <!-- settings modal -->
+  <div id="settingsModal" class="modal" hidden>
+    <div class="modal-card">
+      <h2>Settings</h2>
+      <label>Theme
+        <select id="setTheme"><option value="dark">Dark</option><option value="light">Light</option></select>
+      </label>
+      <label>Default model <select id="setModel"></select></label>
+      <label>Default thinking <select id="setThinking"></select></label>
+      <label>Memory inject budget (tokens)
+        <input id="setBudget" type="number" min="0" max="4000" step="50">
+      </label>
+      <p class="hint">The budget caps how much paged memory rides in each 16k prompt. The current request always keeps priority.</p>
+      <div class="modal-actions">
+        <button id="cancelSettings">Cancel</button>
+        <button id="saveSettings" class="primary">Save</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="/bonsai/static/bonsai.js?v=1"></script>
+</body>
+</html>

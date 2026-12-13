@@ -1,13 +1,15 @@
-"""The /bonsai edition: the real Tacit front-end, served under a marker that makes
-its sessions run with session-episodic memory always on.
+"""The Bonsai harness: a dedicated, specialized web app at /bonsai for the 16k
+Bonsai model. It reuses Tacit's backend (engine, store, session_memory, agent)
+but has its own front-end and API, and runs every turn with memory always on.
 
-These tests do not need a live model: engine.stream_chat is stubbed the way the
-rest of the suite stubs it. They prove the two things that make /bonsai different
-from / - (1) the mount serves the real SPA with the Bonsai marker, and (2) a turn
-driven with memory=True records to the session store while the default path does
-not, so the main app is untouched.
+These tests stub the model (engine.stream_chat) the way the rest of the suite
+does, and drive the harness through FastAPI's TestClient. They prove: the harness
+serves its OWN UI (not a copy of Tacit's), the API works end to end, a turn
+records to session memory and persists the transcript, and the default main-Tacit
+path still records nothing.
 """
 
+import json
 import sys
 import tempfile
 import unittest
@@ -16,7 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from backend import agent, config, plugin_manager, session_memory  # noqa: E402
+from backend import agent, bonsai_harness, config, plugin_manager, session_memory  # noqa: E402
 from backend.ai import engine  # noqa: E402
 from tests.helpers import state_paths  # noqa: E402
 
@@ -30,7 +32,7 @@ class BonsaiHarnessTest(unittest.TestCase):
         self._home = config.HOME
         self.addCleanup(self._restore)
         home = Path(self._tmp.name) / "home"
-        (home).mkdir(parents=True, exist_ok=True)
+        home.mkdir(parents=True, exist_ok=True)
         config.HOME = home
         for key in self._keys:
             target = home / Path(self._orig[key]).name
@@ -40,6 +42,9 @@ class BonsaiHarnessTest(unittest.TestCase):
         self._orig_stream = engine.stream_chat
         self._orig_tool = agent.call_tool
         self.addCleanup(self._restore_engine)
+        engine.stream_chat = lambda msgs, **k: iter(
+            [{"type": "text", "delta": "SQLite, pool of 8."}, {"type": "done", "model": None}])
+        agent.call_tool = lambda name, a, ctx, out, call=None: (out.__setitem__("result", "ok"), iter([]))[1]
 
     def _restore(self):
         config.HOME = self._home
@@ -50,56 +55,83 @@ class BonsaiHarnessTest(unittest.TestCase):
         engine.stream_chat = self._orig_stream
         agent.call_tool = self._orig_tool
 
-    def _stub_model(self, reply="ok"):
-        def fake(msgs, **k):
-            return iter([{"type": "text", "delta": reply},
-                         {"type": "done", "model": None}])
-        def fake_tool(name, a, ctx, out, call=None):
-            out["result"] = "ok"
-            return iter([])
-        engine.stream_chat = fake
-        agent.call_tool = fake_tool
-
-    # ── the mount serves the real Tacit UI, marked as the Bonsai edition ──
-    def test_mount_serves_real_tacit_ui(self):
+    def _client(self):
         from fastapi.testclient import TestClient
-        from backend import bonsai_harness
-        client = TestClient(bonsai_harness.build_app())
-        r = client.get("/")
+        return TestClient(bonsai_harness.build_app())
+
+    def _sse(self, client, sid, text):
+        out = []
+        with client.stream("POST", "/api/turn", json={"session": sid, "text": text}) as r:
+            for line in r.iter_lines():
+                if line.startswith("data:"):
+                    out.append(json.loads(line[5:].strip()))
+        return out
+
+    # ── it is a dedicated harness, not a copy of Tacit ──
+    def test_serves_its_own_ui(self):
+        c = self._client()
+        r = c.get("/")
         self.assertEqual(r.status_code, 200)
-        body = r.text
-        # the marker is set BEFORE the app's own scripts run
-        self.assertIn("__TACIT_BONSAI__", body)
-        self.assertLess(body.find("__TACIT_BONSAI__"), body.find("/static/transport.js"))
-        # it is the REAL front-end, not a bespoke page
-        self.assertIn("/static/app.js", body)
-        self.assertIn("<title>Tacit</title>", body)
-        # the edition badge chrome is injected
-        self.assertIn("BONSAI", body)
+        self.assertIn("/bonsai/static/bonsai.js", r.text)
+        self.assertIn("Bonsai", r.text)
+        # it must NOT be the main Tacit SPA
+        self.assertNotIn("/static/app.js", r.text)
+        self.assertEqual(c.get("/static/bonsai.css").status_code, 200)
+        self.assertEqual(c.get("/static/bonsai.js").status_code, 200)
 
     def test_collect_mounts_exposes_bonsai(self):
         plugin_manager.enable("bonsai")
-        prefixes = [p for p, _ in plugin_manager.collect_mounts()]
-        self.assertIn("/bonsai", prefixes)
+        self.assertIn("/bonsai", [p for p, _ in plugin_manager.collect_mounts()])
 
-    # ── the behaviour that makes it "adapted to bonsai" ──
-    def test_memory_flag_records_the_turn(self):
-        self._stub_model("the answer")
-        sid = "bonsai-sess"
-        list(agent.run_turn([{"role": "user", "content": "We decided to use SQLite."}],
-                            project=None, session=sid, max_steps=2, memory=True))
-        rep = session_memory.report(sid)
-        self.assertGreaterEqual(rep["counts"]["events"], 1,
-                                "memory=True must record the turn into the session store")
+    # ── sessions are bonsai-scoped ──
+    def test_sessions_are_bonsai_tagged_and_isolated(self):
+        c = self._client()
+        sid = c.post("/api/sessions", json={"title": "T"}).json()["session"]["id"]
+        self.assertTrue((config.HOME is not None))
+        from backend import store
+        self.assertTrue(store.get(sid).get("bonsai"), "harness sessions must be tagged bonsai")
+        ids = [s["id"] for s in c.get("/api/sessions").json()["sessions"]]
+        self.assertIn(sid, ids)
 
-    def test_default_path_records_nothing(self):
-        self._stub_model("the answer")
+    # ── a turn records memory and persists the transcript ──
+    def test_turn_records_and_persists(self):
+        c = self._client()
+        sid = c.post("/api/sessions", json={"title": "T"}).json()["session"]["id"]
+        events = self._sse(c, sid, "We decided to use SQLite with a pool of 8.")
+        types = [e.get("type") for e in events]
+        self.assertIn("text", types)
+        self.assertIn("turn_end", types)
+        # memory recorded the decision
+        rep = c.get("/api/memory/" + sid).json()["report"]
+        self.assertGreaterEqual(rep["counts"]["events"], 1)
+        self.assertGreaterEqual(rep["counts"]["facts"], 1)
+        # transcript persisted: user + assistant
+        msgs = c.get("/api/sessions/" + sid).json()["session"]["messages"]
+        self.assertEqual([m["role"] for m in msgs], ["user", "assistant"])
+        self.assertIn("SQLite", msgs[1]["content"])
+
+    def test_memory_recall_and_maintain_endpoints(self):
+        c = self._client()
+        sid = c.post("/api/sessions", json={"title": "T"}).json()["session"]["id"]
+        self._sse(c, sid, "The deploy target is the edge cluster on port 8443.")
+        r = c.post("/api/memory/" + sid + "/recall", json={"query": "edge cluster"})
+        self.assertTrue(r.json()["ok"])
+        m = c.post("/api/memory/" + sid + "/maintain", json={})
+        self.assertTrue(m.json()["ok"])
+
+    def test_settings_roundtrip(self):
+        c = self._client()
+        d = c.put("/api/settings", json={"theme": "light", "memoryBudget": 1200}).json()
+        self.assertEqual(d["settings"]["theme"], "light")
+        self.assertEqual(d["settings"]["memoryBudget"], 1200)
+        self.assertEqual(session_memory.inject_budget(), 1200)
+
+    # ── the main app is untouched ──
+    def test_default_main_path_records_nothing(self):
         sid = "plain-sess"
         list(agent.run_turn([{"role": "user", "content": "We decided to use SQLite."}],
                             project=None, session=sid, max_steps=2))
-        rep = session_memory.report(sid)
-        self.assertEqual(rep["counts"]["events"], 0,
-                         "the default main-Tacit path must not touch session memory")
+        self.assertEqual(session_memory.report(sid)["counts"]["events"], 0)
 
 
 if __name__ == "__main__":
