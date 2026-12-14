@@ -4,78 +4,72 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bonsai</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><text y='20' font-size='20'>🌿</text></svg>">
-<link rel="stylesheet" href="/bonsai/static/bonsai.css?v=1">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='%239fb98f' d='M12 22c0-6 0-9 0-9m0 0C7 13 4 9 4 4c5 0 8 3 8 9zm0 0c0-6 3-9 8-9 0 5-3 9-8 9z'/></svg>">
+<link rel="stylesheet" href="/bonsai/static/bonsai.css?v=2">
 </head>
 <body>
 <div id="app">
-  <!-- top bar -->
   <header id="topbar">
-    <div class="brand"><span class="leaf">🌿</span><span class="wordmark">Bonsai</span>
-      <span class="tag">16k window · persistent memory</span></div>
+    <div class="brand">
+      <svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22c0-6 0-9 0-9m0 0C7 13 4 9 4 4c5 0 8 3 8 9zm0 0c0-6 3-9 8-9 0 5-3 9-8 9z"/></svg>
+      <span class="wordmark">Bonsai</span>
+      <span class="kicker">16k window · persistent memory</span>
+    </div>
     <div class="controls">
-      <select id="model" title="Model"></select>
-      <select id="thinking" title="Thinking level"></select>
-      <button id="themeBtn" class="icon" title="Toggle theme">◐</button>
-      <button id="settingsBtn" class="icon" title="Settings">⚙</button>
+      <label class="field"><span>model</span><select id="model"></select></label>
+      <label class="field"><span>thinking</span><select id="thinking"></select></label>
+      <button id="themeBtn" class="ghost" title="Toggle theme">Theme</button>
+      <button id="settingsBtn" class="ghost">Settings</button>
     </div>
   </header>
 
   <div id="main">
-    <!-- left: sessions -->
     <aside id="sidebar">
-      <button id="newSession" class="primary">+ New session</button>
+      <div class="pane-label"><span>Sessions</span>
+        <button id="newSession" class="link-btn">+ New</button></div>
       <div id="sessionList" class="sessions"></div>
-      <div class="sidebar-foot">
-        <span id="memBadge" class="badge">memory idle</span>
-      </div>
+      <div class="sidebar-foot"><span id="memBadge" class="pill">memory idle</span></div>
     </aside>
 
-    <!-- center: chat -->
     <section id="chat">
-      <div id="messages"></div>
+      <div id="messages" class="thread"></div>
       <div id="composer">
         <div id="capsule" class="capsule" hidden></div>
-        <div class="row">
-          <textarea id="input" rows="1" placeholder="Talk to Bonsai — it remembers the whole session…"></textarea>
-          <button id="send" class="primary">Send</button>
-          <button id="stop" class="danger" hidden>Stop</button>
+        <div class="entry">
+          <textarea id="input" rows="1" placeholder="Say something — Bonsai remembers the whole session."></textarea>
+          <div class="entry-actions">
+            <button id="send" class="cta">Send</button>
+            <button id="stop" class="cta stop" hidden>Stop</button>
+          </div>
         </div>
       </div>
     </section>
 
-    <!-- right: memory inspector -->
     <aside id="inspector">
-      <div class="insp-head">
-        <h2>Memory</h2>
-        <button id="refreshMem" class="icon small" title="Refresh">⟳</button>
-      </div>
-      <div id="memBody" class="insp-body">
-        <p class="empty">Select or start a session.</p>
-      </div>
+      <div class="pane-label"><span>Memory</span>
+        <button id="refreshMem" class="link-btn">refresh</button></div>
+      <div id="memBody" class="insp-body"><p class="empty">Select or start a session.</p></div>
     </aside>
   </div>
 
-  <!-- settings modal -->
   <div id="settingsModal" class="modal" hidden>
-    <div class="modal-card">
-      <h2>Settings</h2>
-      <label>Theme
-        <select id="setTheme"><option value="dark">Dark</option><option value="light">Light</option></select>
-      </label>
-      <label>Default model <select id="setModel"></select></label>
-      <label>Default thinking <select id="setThinking"></select></label>
-      <label>Memory inject budget (tokens)
-        <input id="setBudget" type="number" min="0" max="4000" step="50">
-      </label>
+    <div class="modal-card" role="dialog" aria-modal="true">
+      <div class="modal-head"><h2>Settings</h2>
+        <button id="closeSettings" class="x" aria-label="Close">×</button></div>
+      <label class="set"><span>Theme</span>
+        <select id="setTheme"><option value="dark">Dark</option><option value="light">Light</option></select></label>
+      <label class="set"><span>Default model</span><select id="setModel"></select></label>
+      <label class="set"><span>Default thinking</span><select id="setThinking"></select></label>
+      <label class="set"><span>Memory inject budget (tokens)</span>
+        <input id="setBudget" type="number" min="0" max="4000" step="50"></label>
       <p class="hint">The budget caps how much paged memory rides in each 16k prompt. The current request always keeps priority.</p>
       <div class="modal-actions">
-        <button id="cancelSettings">Cancel</button>
-        <button id="saveSettings" class="primary">Save</button>
+        <button id="cancelSettings" class="ghost">Cancel</button>
+        <button id="saveSettings" class="cta">Save</button>
       </div>
     </div>
   </div>
 </div>
-<script src="/bonsai/static/bonsai.js?v=1"></script>
+<script src="/bonsai/static/bonsai.js?v=2"></script>
 </body>
 </html>

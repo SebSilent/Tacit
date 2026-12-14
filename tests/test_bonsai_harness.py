@@ -82,6 +82,16 @@ class BonsaiHarnessTest(unittest.TestCase):
         self.assertEqual(c.get("/static/bonsai.css").status_code, 200)
         self.assertEqual(c.get("/static/bonsai.js").status_code, 200)
 
+    def test_settings_modal_starts_closed_and_is_closable(self):
+        # The old bug: .modal{display:flex} overrode the hidden attribute, so the
+        # settings dialog was stuck open. The markup must ship it hidden, and the
+        # stylesheet must actually honour [hidden].
+        c = self._client()
+        self.assertIn('id="settingsModal" class="modal" hidden', c.get("/").text)
+        css = c.get("/static/bonsai.css").text
+        self.assertIn(".modal[hidden]", css)
+        self.assertIn("display: none", css.split(".modal[hidden]")[1][:40])
+
     def test_collect_mounts_exposes_bonsai(self):
         plugin_manager.enable("bonsai")
         self.assertIn("/bonsai", [p for p, _ in plugin_manager.collect_mounts()])

@@ -238,8 +238,8 @@
   function renderMemory(rep) {
     const body = $('#memBody'); body.innerHTML = '';
     const badge = $('#memBadge');
-    if (!rep) { body.appendChild(el('p', 'empty', 'Select or start a session.')); badge.textContent = 'memory idle'; badge.className = 'badge'; $('#capsule').hidden = true; return; }
-    badge.textContent = 'memory on'; badge.className = 'badge on';
+    if (!rep) { body.appendChild(el('p', 'empty', 'Select or start a session.')); badge.textContent = 'memory idle'; badge.className = 'pill'; $('#capsule').hidden = true; return; }
+    badge.textContent = 'memory on'; badge.className = 'pill on';
     const c = rep.counts || {};
     // capsule strip: the 16k working window vs how much memory was paged in
     const cap = $('#capsule');
@@ -261,10 +261,10 @@
     ov.appendChild(g);
     const budget = rep.budget || 0;
     const used = (rep.last_retrieval && rep.last_retrieval.tokens) || 0;
-    const bwrap = el('div', ''); bwrap.appendChild(el('div', 'k', 'inject budget'));
-    const bar = el('div', 'bar'); const fill = el('i'); fill.style.width = Math.min(100, budget ? (used / budget * 100) : 0) + '%';
+    const bwrap = el('div', ''); bwrap.appendChild(el('div', 'meter-cap', 'inject budget'));
+    const bar = el('div', 'meter'); const fill = el('i'); fill.style.width = Math.min(100, budget ? (used / budget * 100) : 0) + '%';
     bar.appendChild(fill); bwrap.appendChild(bar);
-    bwrap.appendChild(el('div', 'retr', used + ' / ' + budget + ' tokens last retrieval'));
+    bwrap.appendChild(el('div', 'meter-cap', used + ' / ' + budget + ' tokens last retrieval'));
     ov.appendChild(bwrap);
     body.appendChild(ov);
 
@@ -355,7 +355,12 @@
       applyTheme(next); jsend('/settings', 'PUT', { theme: next });
     });
     $('#settingsBtn').addEventListener('click', openSettings);
-    $('#cancelSettings').addEventListener('click', () => { $('#settingsModal').hidden = true; });
+    const closeSettings = () => { $('#settingsModal').hidden = true; };
+    $('#cancelSettings').addEventListener('click', closeSettings);
+    $('#closeSettings').addEventListener('click', closeSettings);
+    // click the backdrop (not the card) to dismiss
+    $('#settingsModal').addEventListener('click', (e) => { if (e.target.id === 'settingsModal') closeSettings(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSettings(); });
     $('#saveSettings').addEventListener('click', saveSettings);
     $('#refreshMem').addEventListener('click', refreshMemory);
     $('#model').addEventListener('change', () => { if (state.current) jsend('/sessions/' + encodeURIComponent(state.current.id), 'PATCH', { model: $('#model').value }); });
