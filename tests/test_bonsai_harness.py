@@ -126,6 +126,24 @@ class BonsaiHarnessTest(unittest.TestCase):
         self.assertEqual([m["role"] for m in msgs], ["user", "assistant"])
         self.assertIn("SQLite", msgs[1]["content"])
 
+    def test_thinking_levels_are_model_discovered_not_static(self):
+        c = self._client()
+        # the hardcoded ladder is gone from /api/settings
+        self.assertNotIn("thinking_levels", c.get("/api/settings").json())
+        # a per-model endpoint exists and always offers 'default' (send nothing)
+        r = c.get("/api/thinking").json()
+        self.assertTrue(r["ok"])
+        self.assertIn("default", r["levels"])
+
+    def test_unsupported_level_clamps_to_nearest(self):
+        # The exact fix for the 500: when a model's real rungs are known, an
+        # unsupported pick maps to the nearest one it lists, never passed raw.
+        from backend import thinking as tm
+        qwen = {"thinkingValues": ["low", "medium", "xhigh"]}
+        self.assertEqual(tm.send(qwen, "max"), "xhigh")      # not sent as "max"
+        self.assertEqual(tm.send(qwen, "minimal"), "low")
+        self.assertEqual(tm.send(qwen, "medium"), "medium")  # already valid
+
     def test_memory_recall_and_maintain_endpoints(self):
         c = self._client()
         sid = c.post("/api/sessions", json={"title": "T"}).json()["session"]["id"]

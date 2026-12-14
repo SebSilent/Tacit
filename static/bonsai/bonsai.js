@@ -332,17 +332,31 @@
   // ── composer autosize ────────────────────────────────────────────────────
   function autosize() { const t = $('#input'); t.style.height = 'auto'; t.style.height = Math.min(200, t.scrollHeight) + 'px'; }
 
+  // ── thinking levels (per model, discovered from the model) ───────────────
+  async function loadThinking(model, keep) {
+    const d = await jget('/thinking' + (model ? '?model=' + encodeURIComponent(model) : ''));
+    let levels = (d && d.levels) || ['default'];
+    state.thinkingLevels = levels;
+    const sel = $('#thinking');
+    sel.innerHTML = '';
+    for (const t of levels) sel.appendChild(new Option(t, t));
+    // keep the current pick if the model supports it, else the model's default,
+    // else 'default' (send nothing). Never leave a level the model would reject.
+    const want = keep && levels.includes(keep) ? keep
+               : (d && d.default && levels.includes(d.default)) ? d.default
+               : (levels.includes('high') ? 'high' : levels[0]);
+    sel.value = want;
+    return sel.value;
+  }
+
   // ── boot ─────────────────────────────────────────────────────────────────
   async function boot() {
     applyTheme(localStorage.getItem('bonsai-theme') || 'dark');
     const [ms, st] = await Promise.all([jget('/models'), jget('/settings')]);
     state.models = (ms && ms.models) || [];
     state.settings = (st && st.settings) || {};
-    state.thinkingLevels = (st && st.thinking_levels) || ['off', 'low', 'medium', 'high', 'xhigh'];
     fillSelect($('#model'), state.models, state.settings.model);
-    $('#thinking').innerHTML = '';
-    for (const t of state.thinkingLevels) $('#thinking').appendChild(new Option(t, t));
-    $('#thinking').value = state.settings.thinking || 'high';
+    await loadThinking(state.settings.model, state.settings.thinking);
     applyTheme(state.settings.theme || 'dark');
 
     $('#newSession').addEventListener('click', newSession);
@@ -363,7 +377,10 @@
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSettings(); });
     $('#saveSettings').addEventListener('click', saveSettings);
     $('#refreshMem').addEventListener('click', refreshMemory);
-    $('#model').addEventListener('change', () => { if (state.current) jsend('/sessions/' + encodeURIComponent(state.current.id), 'PATCH', { model: $('#model').value }); });
+    $('#model').addEventListener('change', async () => {
+      const lv = await loadThinking($('#model').value, null);
+      if (state.current) jsend('/sessions/' + encodeURIComponent(state.current.id), 'PATCH', { model: $('#model').value, thinking: lv });
+    });
     $('#thinking').addEventListener('change', () => { if (state.current) jsend('/sessions/' + encodeURIComponent(state.current.id), 'PATCH', { thinking: $('#thinking').value }); });
 
     await loadSessions();

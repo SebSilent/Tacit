@@ -27,6 +27,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from backend import agent, config, session_memory
+from backend import thinking as thinking_mod
 from backend import bonsai_store as store
 
 # Harness settings live under one prefs key, separate from the main app's.
@@ -109,8 +110,26 @@ def build_app() -> FastAPI:
 
     @app.get("/api/settings")
     def get_settings():
-        return {"ok": True, "settings": _settings(),
-                "thinking_levels": list(config.REASONING_EFFORT.keys())}
+        return {"ok": True, "settings": _settings()}
+
+    @app.get("/api/thinking")
+    def thinking_levels(model: str = ""):
+        """What this model actually accepts, discovered from the model itself.
+
+        The old bug: the harness offered a hardcoded ladder (…high, max) and sent
+        the raw name, but a model's chat template only takes the names it lists -
+        Qwen4 accepts xhigh/medium/low and raises a 500 on "max". So probe the
+        model once (thinking.ensure keeps only names that don't error), offer just
+        those, and clamp anything already stored to the nearest real rung. Same
+        machinery the main harness uses; nothing model-specific is hardcoded here.
+        """
+        ref = (model or _settings().get("model") or "").strip() or None
+        try:
+            thinking_mod.ensure(ref, probe=True, deep=True)
+        except Exception:  # noqa: BLE001 - never block the picker on a failed probe
+            pass
+        return {"ok": True, "model": ref or "", "levels": thinking_mod.levels(ref),
+                "default": thinking_mod.default_level(ref) or "default"}
 
     @app.put("/api/settings")
     async def put_settings(req: Request):
@@ -229,10 +248,19 @@ def build_app() -> FastAPI:
 
         def gen():
             reply = []
+            # Clamp the stored level to what THIS model accepts before it reaches the
+            # chat template (a raw "max" on Qwen4 is a 500). thinking_mod.send maps a
+            # name to the nearest rung the model actually lists; "default" sends nothing.
+            wire = config.reasoning_for(thinking) if thinking else None
+            if wire:
+                try:
+                    wire = thinking_mod.send(ref, wire)
+                except Exception:  # noqa: BLE001 - fall back to the unclamped name
+                    pass
             try:
                 for ev in agent.run_turn(messages, project=project, ref=ref, chat=False,
                                          session=rec["id"], memory=True, stop=stop,
-                                         reasoning=config.reasoning_for(thinking) if thinking else None,
+                                         reasoning=wire if thinking else None,
                                          max_steps=_MAX_STEPS):
                     if ev.get("type") == "text":
                         reply.append(ev.get("delta") or "")
