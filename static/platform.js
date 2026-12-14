@@ -837,8 +837,12 @@
       });
       if (!ok) return;
       note('restarting the server…');
+      // Set before the request: the socket can drop the instant the server starts
+      // exiting, and the reload belongs to the reconnect that follows, not to this
+      // click. Cleared on failure so a refused restart leaves the page alone.
+      window.__tacitReloadOnReconnect = true;
       const r = await post('/api/server/restart', {});
-      if (!r.ok) { note(r.error || 'restart failed', true); return; }
+      if (!r.ok) { window.__tacitReloadOnReconnect = false; note(r.error || 'restart failed', true); return; }
       note('server is restarting, reconnecting…');
     });
 

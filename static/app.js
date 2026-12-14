@@ -1041,7 +1041,20 @@ function connectSession(s) {
   sockets.set(s.id, sock);
   if (s.id === activeId) ws = sock;
   sock.onopen = () => {
-    if (s.id === activeId) { wsDead = false; setConn(''); }
+    if (s.id === activeId) {
+      wsDead = false; setConn('');
+      // A restart swaps the server but not this tab's loaded bundle: the socket
+      // reconnects against the new process while the page keeps running the old
+      // app.js in memory. Settings > Restart sets this flag before it asks the
+      // server to exit, so the reconnect that proves the new server is up is also
+      // the moment to reload - otherwise an update lands on disk and the tab
+      // never shows it, which is how "restart" can look like it changed nothing.
+      if (window.__tacitReloadOnReconnect) {
+        window.__tacitReloadOnReconnect = false;
+        location.reload();
+        return;
+      }
+    }
     delete s._new; delete s._adopt;
   };
   sock.onmessage = ev => {
