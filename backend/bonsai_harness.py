@@ -26,7 +26,8 @@ from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from backend import agent, config, session_memory, store
+from backend import agent, config, session_memory
+from backend import bonsai_store as store
 
 # Harness settings live under one prefs key, separate from the main app's.
 _PREF_KEY = "bonsaiHarness"

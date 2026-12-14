@@ -96,13 +96,16 @@ class BonsaiHarnessTest(unittest.TestCase):
         plugin_manager.enable("bonsai")
         self.assertIn("/bonsai", [p for p, _ in plugin_manager.collect_mounts()])
 
-    # ── sessions are bonsai-scoped ──
-    def test_sessions_are_bonsai_tagged_and_isolated(self):
+    # ── sessions are the harness's OWN, isolated from main Tacit ──
+    def test_sessions_are_isolated_from_main_store(self):
         c = self._client()
         sid = c.post("/api/sessions", json={"title": "T"}).json()["session"]["id"]
-        self.assertTrue((config.HOME is not None))
-        from backend import store
-        self.assertTrue(store.get(sid).get("bonsai"), "harness sessions must be tagged bonsai")
+        from backend import bonsai_store, store
+        # the session lives in the dedicated bonsai store, tagged bonsai
+        self.assertTrue(bonsai_store.get(sid).get("bonsai"))
+        # it is NOT in main Tacit's store - a harness session is not a main session
+        self.assertIsNone(store.get(sid), "bonsai sessions must not leak into main store")
+        self.assertNotIn(sid, [s["id"] for s in store.list_sessions()])
         ids = [s["id"] for s in c.get("/api/sessions").json()["sessions"]]
         self.assertIn(sid, ids)
 
