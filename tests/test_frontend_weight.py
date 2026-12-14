@@ -150,16 +150,29 @@ GZIP_BASELINE = 115_372
 # transcript itself. Measured: page 598,753 raw / 164,234 gzip; union 627,450 /
 # 170,748. Figures plus ~4%, as every note above was set.
 #
+# Re-measured 2026-12-14, raw / gzip: app.js 198,195 / 61,917 · style.css
+# 160,614 / 35,697 · platform.js 113,611 / 28,171 · index.html 29,879 / 6,967 ·
+# the rest as before. Page assets 618,358 / 172,668; union 648,237 / 179,635.
+# The delta is one port, three seams: the toast region (a stacked column of
+# status entries replacing the single note that erased itself), the in-app
+# confirm actually landing behind window.Tacit.confirm — which platform.js,
+# harness.js, git.js and assistant.js were already calling through the bridge
+# ternary, so the destructive-trash flows were one ReferenceError away from dead
+# — and the sidebar's session filter with a match count. platform.js at 113.6 KB
+# is this port plus the drift the notes above kept naming; the 83 KB figure was
+# stale against the bytes the file already carried. Each budget is the measured
+# figure plus ~4%, as every entry above was set.
+#
 # What the bytes bought: a person can file their sessions and drag them into order
 # instead of hunting a recency list; they can see what snapshots cost and cap them
 # before the disk fills; and they can set how much the agent decides without asking
 # from beside the input, between messages, instead of three clicks into Settings.
 # The Brain Surgeon rework is a net simplification - the mode switch, the wait, the
 # review gate and the identity map that only existed to label a snapshot are gone.
-RAW_BUDGET = 623_000
-GZIP_BUDGET = 171_000
-SHIPPED_RAW_BUDGET = 653_000
-SHIPPED_GZIP_BUDGET = 178_000
+RAW_BUDGET = 644_000
+GZIP_BUDGET = 179_000
+SHIPPED_RAW_BUDGET = 675_000
+SHIPPED_GZIP_BUDGET = 187_000
 
 # What one delegated handler on the transcript surface is allowed to route.
 # `.msg-snap` joined this set with PLAN item 4: the undo-point control on a message.

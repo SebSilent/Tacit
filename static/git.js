@@ -387,7 +387,14 @@ async function createRepo() {
   if (!name) { note('repository name required', true); return; }
   const vis = ($('#gitGhNewVis') && $('#gitGhNewVis').value) || 'private';
   const fresh = !!($('#gitGhFresh') && $('#gitGhFresh').checked);
-  if (fresh && !confirm('Fresh start: replace the local branch history with a single "Initial commit" and force-push it?\nThe files are kept; the old commits are dropped.')) return;
+  // In-app confirm: destructive and remote, so it names what it keeps and what
+  // it drops before the button reads "Force push".
+  const freshOk = await window.Tacit.confirm({
+    title: 'Fresh start on GitHub?',
+    body: 'Replaces the local branch history with a single "Initial commit" and force-pushes it. The files are kept; the old commits are dropped.',
+    okLabel: 'Force push', danger: true,
+  });
+  if (fresh && !freshOk) return;
   note('creating GitHub repository ' + name + ' (' + vis + ')…');
   const r = await api('/api/github/create', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -432,7 +439,12 @@ async function freshHistoryPush(branch) {
 async function deleteRepo() {
   const full = ghFullName();
   if (!full) { note('this project has no GitHub remote to delete', true); return; }
-  if (!confirm('Delete the GitHub repository ' + full + '?\nThis cannot be undone.')) return;
+  const ok = await window.Tacit.confirm({
+    title: 'Delete the GitHub repository?',
+    body: full + ' is deleted from GitHub. This cannot be undone.',
+    okLabel: 'Delete repo', danger: true,
+  });
+  if (!ok) return;
   const r = await api('/api/github/delete', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ repo: full }),

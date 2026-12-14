@@ -578,7 +578,13 @@
       e.target.style.height = Math.min(e.target.scrollHeight, 140) + 'px';
     });
     $('#asClear').addEventListener('click', async () => {
-      if (!confirm('Clear this session\'s assistant conversation?')) return;
+      // The in-app confirm, not a native dialog with no theme and no context.
+      const ok = await window.Tacit.confirm({
+        title: 'Clear the Assistant conversation?',
+        body: 'This side conversation is removed. The main agent transcript is untouched.',
+        okLabel: 'Clear', danger: true,
+      });
+      if (!ok) return;
       send({ type: 'assistant_clear' });
     });
     $('#asToggle').addEventListener('click', togglePanel);

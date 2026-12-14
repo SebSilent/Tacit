@@ -129,7 +129,19 @@ ON_ACCENT_SLACK = 0.02
 # foreground was already there, so on a light accent it selected near-white text
 # onto a near-white ground. It now paints the accent solid with `--on-accent` on
 # it, which is the same measured pair as the other six rather than a new one.
-ON_ACCENT_CONSUMERS = 7
+#
+# The eighth is the confirm dialog's destructive accept (`.ho-btn.primary.danger`):
+# it fills with `--err` and reads `--on-accent` for its text, the same measured
+# foreground/background *pair shape* as the other seven but on the error ground.
+# It does NOT re-enter the accent's per-theme AA measurement below, because that
+# measures against `--accent`; it is counted here so the consumer set stays a
+# reviewed list and a ninth cannot arrive unseen. Reviewed with the in-app
+# confirm port (platform's trash / restart / snapshot / memory deletes all route
+# through it now).
+ON_ACCENT_CONSUMERS = 8
+# The one consumer whose ground is the error colour, by name. Anything else off
+# the accent ground fails the guard below.
+ON_ERROR_CONSUMERS = {".ho-btn.primary.danger"}
 
 RULE = re.compile(r"([^{}]+)\{([^{}]*)\}")
 BG = re.compile(r"\bbackground(?:-color)?\s*:\s*([^;]+?)\s*;")
@@ -379,14 +391,23 @@ class TestOnAccentContrast(unittest.TestCase):
     def test_every_consumer_sits_on_the_accent_it_was_measured_against(self):
         """The measurement is only meaningful while `--on-accent` means "on --accent".
 
-        A 7th control painted white on `--err`, or on a literal, would be a new
-        unreadable surface that no contrast test here would notice.
+        A 7th control painted white on a literal, or on an unlisted ground, would be
+        a new unreadable surface that no contrast test here would notice. The one
+        listed exception is the confirm dialog's destructive accept: it paints the
+        on-accent pair over `--err` on purpose (destructiveness gets the error hue
+        as a fill, and the same foreground the accent controls use), and it is
+        listed here by name so a SECOND off-accent ground cannot arrive unseen.
         """
         rules = on_accent_rules(CSS)
         self.assertEqual(len(rules), ON_ACCENT_CONSUMERS,
                          f"--on-accent is consumed by {len(rules)} rules, not "
                          f"{ON_ACCENT_CONSUMERS}: {[s for s, _ in rules]}")
         for sel, bgs in rules:
+            if sel in ON_ERROR_CONSUMERS:
+                self.assertEqual(bgs, ["var(--err)"],
+                                 f"{sel} is the listed error-ground consumer; it "
+                                 f"paints on {bgs}")
+                continue
             self.assertEqual(bgs, ["var(--accent)"],
                              f"{sel} paints --on-accent on {bgs}, not on --accent")
 

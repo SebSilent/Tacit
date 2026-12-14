@@ -570,6 +570,7 @@ let layoutTimer = null;
 let dragNode = null;        // {kind: 'session'|'folder', id}
 let hintEl = null;
 let hintZone = '';
+let sessionFilterInput = null;   // the sidebar's filter field, read by renderSessionList
 
 function readLocalLayout() {
   try {
@@ -2536,11 +2537,24 @@ function renderSessionList() {
     if (renameInput.isConnected) return;
     renameInput = null;
   }
+  // The filter is a view of the list, not a state: it re-renders through the same
+  // explorer, so folders, drag targets and the working dot all keep behaving. The
+  // count rides the filter label, because a badge that ignores the filter is lying
+  // about which sessions a match can reach.
+  const query = (sessionFilterInput && sessionFilterInput.value || '').toLowerCase();
+  const matches = (s) => !query || (s.title || '').toLowerCase().includes(query)
+    || (s.workdir || '').toLowerCase().includes(query)
+    || (s.model || '').toLowerCase().includes(query);
+  const visibleSessions = query ? sessions.filter(matches) : sessions;
+  const folderMatches = (f) => matches({ title: f.name, workdir: '', model: '' })
+    || childrenOf(f.id).some(c => c.kind === 'session'
+      ? matches(sessions.find(x => x.id === c.node.id) || {})
+      : folderMatches(folderById(c.node.id) || { name: '' }));
+  $('#sessionCount').textContent = String(query ? visibleSessions.length : sessions.length);
   sessionListEl.innerHTML = '';
   hintEl = null;
   hintZone = '';
   let drawn = 0;
-  const placed = new Set(layout.items.map(i => i.id));
 
   function drawSession(s, into) {
     if (drawn >= SIDEBAR_ROW_CAP) return;
@@ -2582,12 +2596,16 @@ function renderSessionList() {
     into.appendChild(el);
   }
 
-  function drawFolder(f, into) {
+  // `filterOn` is the live query doing the drawing: it forces the folder open and
+  // gates every child, so a match never sits behind a row that claims no results.
+  // A cleared query passes falsy and the folder falls back to its own saved state.
+  function drawFolder(f, into, filterOn) {
     if (drawn >= SIDEBAR_ROW_CAP) return;
     drawn++;
     const kids = childrenOf(f.id);
+    const openShown = f.open || !!filterOn;
     const el = document.createElement('div');
-    el.className = 'session-item folder' + (f.open ? ' open' : '');
+    el.className = 'session-item folder' + (openShown ? ' open' : '');
     el.draggable = true;
     el.dataset.folder = f.id;
     el.innerHTML = `
@@ -2613,7 +2631,7 @@ function renderSessionList() {
     });
     wireDrag(el, { kind: 'folder', id: f.id });
     into.appendChild(el);
-    if (!f.open) return;
+    if (!openShown) return;
     // Children live in a nested container, so they sit inside the folder's edge and
     // a rule runs down the gutter showing which folder they belong to - the way an
     // explorer draws it, rather than a flat list with a guessed indent.
@@ -2621,22 +2639,30 @@ function renderSessionList() {
     box.className = 's-kids';
     into.appendChild(box);
     for (const c of kids) {
-      if (c.kind === 'folder') drawFolder(c.node, box);
-      else {
+      if (c.kind === 'folder') {
+        const child = folderById(c.node.id);
+        if (child && (!query || folderMatches(child))) drawFolder(child, box, query);
+      } else {
         const s = sessions.find(x => x.id === c.node.id);
-        if (s) drawSession(s, box);
+        if (s && (!query || matches(s))) drawSession(s, box);
       }
     }
   }
 
   // A session with no entry is drawn first, newest first: it exists, it is new, and
   // a layout that has never heard of it must not be the reason it is invisible.
-  for (const s of sessions) if (!placed.has(s.id)) drawSession(s, sessionListEl);
+  // Under a filter the same two passes run: unplaced loose sessions that match,
+  // then folders — a folder is drawn when it or any descendant matches and is
+  // forced open, because a filter whose matches sit behind a collapsed row is a
+  // list that claims no results it actually has.
+  for (const s of visibleSessions) if (!placed.has(s.id)) drawSession(s, sessionListEl);
   for (const c of childrenOf(null)) {
-    if (c.kind === 'folder') drawFolder(c.node, sessionListEl);
-    else {
+    if (c.kind === 'folder') {
+      const f = c.node;
+      if (!query || f.open || folderMatches(f)) drawFolder(f, sessionListEl, query);
+    } else {
       const s = sessions.find(x => x.id === c.node.id);
-      if (s) drawSession(s, sessionListEl);
+      if (s && (!query || matches(s))) drawSession(s, sessionListEl);
     }
   }
 }
@@ -2855,6 +2881,18 @@ function endStreamQuiet() {
 
 async function deleteSession(id) {
   const gone = sessions.find(s => s.id === id);
+  // The confirm lives here and not on the button, so every path into a delete
+  // (row ✕, trash flow, a future keyboard path) answers the same question.
+  // Snapshots of the session die with it, which is why this is destructive and
+  // why the body names what the delete takes with it.
+  if (window.Tacit && window.Tacit.confirm) {
+    const go = await window.Tacit.confirm({
+      title: 'Delete session?',
+      body: `“${gone && gone.title || 'Untitled session'}” and its snapshot undo points are deleted. Main Tacit recoverable sessions are unaffected.`,
+      okLabel: 'Delete', danger: true,
+    });
+    if (!go) return;
+  }
   // Recorded before the request, not after it. The gap between the two is where
   // a reconnect, a registry sync or another tab used to put the session back:
   // the delete was fire-and-forget, its result never read, and the tombstone
@@ -3662,6 +3700,24 @@ $('#sidebarToggle').addEventListener('click', () => {
   else sb.classList.toggle('hidden');
 });
 
+// ── the sidebar's session filter ─────────────────────────────────────
+// Bound to renderSessionList as a view: the explorer keeps its folders, its
+// drag zones and its working dots, and the filter only decides which rows are
+// drawn. Enter on the field or the focus shortcut below lands on it, so a
+// person with four hundred sessions can reach a name in two keys.
+sessionFilterInput = $('#sessionSearch');
+if (sessionFilterInput) {
+  sessionFilterInput.addEventListener('input', () => renderSessionList());
+  sessionFilterInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { sessionFilterInput.value = ''; renderSessionList(); }
+    if (e.key === 'Enter') {
+      e.preventDefault();                       // it is a browser default on search-less text too
+      const first = sessionListEl.querySelector('.session-item:not(.folder)');
+      if (first) first.click();
+    }
+  });
+}
+
 // Capture phase on purpose. The scrim is a `::after` on `.app`, so a tap on it arrives as a
 // click on the shell; and a row that stops propagation still has to dismiss the drawer that
 // is covering the transcript the person just chose.
@@ -4061,14 +4117,84 @@ $('#suggestions').addEventListener('click', e => {
   if (chip) send(chip.dataset.s);
 });
 
-let toastEl = null;
+// ── the toast region ─────────────────────────────────────────────────
+// One fixed element with one timer: two notices inside two seconds and the
+// first was never read. The region is a column like the settings overlay it
+// sits beside, each entry carries an icon whose colour is the only status
+// signaller, and an error lives as long as an error needs to. Text goes in
+// through a text node — an error often quotes a server line — and a click
+// dismisses the entry it is on.
+const toastRegion = document.getElementById('toastRegion');
 function toast(text, isError) {
-  if (!toastEl) { toastEl = document.createElement('div'); toastEl.className = 'toast'; document.body.appendChild(toastEl); }
-  toastEl.textContent = text;
-  toastEl.style.borderColor = isError ? 'var(--err)' : 'var(--line-2)';
-  toastEl.classList.add('show');
-  clearTimeout(toastEl._t);
-  toastEl._t = setTimeout(() => toastEl.classList.remove('show'), isError ? 5000 : 2200);
+  if (!toastRegion) return;
+  const item = document.createElement('div');
+  item.className = 'toast' + (isError ? ' error' : '');
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  // The glyph is the only status signaller: the check says finished, the cross
+  // says failed, and the colour underneath them is the border doing the same job
+  // it always did.
+  path.setAttribute('d', isError ? 'M6 6l12 12M18 6L6 18' : 'M4.5 12.5 9.5 17.5 19.5 6.5');
+  path.setAttribute('stroke', 'currentColor');
+  path.setAttribute('stroke-width', '2');
+  path.setAttribute('stroke-linecap', 'round');
+  path.setAttribute('stroke-linejoin', 'round');
+  svg.appendChild(path);
+  item.appendChild(svg);
+  item.appendChild(document.createTextNode(String(text ?? '')));
+  item.addEventListener('click', () => item.remove());
+  toastRegion.appendChild(item);
+  // The region reads as a list, not a stack that pushes the viewport: the oldest
+  // of four gives way, which is more than anyone reads back to.
+  while (toastRegion.children.length > 4) toastRegion.firstElementChild.remove();
+  setTimeout(() => item.remove(), isError ? 5000 : 2200);
+}
+
+// ── in-app confirm ───────────────────────────────────────────────────
+// `window.Tacit.confirm` and the #confirmOverlay markup shipped two revamps
+// apart, and `confirmFrontier` shipped with the export instead of with a body:
+// the first T.confirm call to reach the person threw a ReferenceError inside the
+// handler before its own window.confirm fallback could run (platform.js's
+// ternary chose the bridge precisely because the key exists). This is the
+// implementation that pair always wanted, wired to the markup the page already
+// ships rather than a second dialog. Every path resolves exactly once — either
+// button, Escape, the overlay cover, or the page unloading mid-choice, which
+// resolves false because an unload means nobody accepted.
+let confirmResolve = null;
+function confirmFrontier({ title = 'Confirm', body = '', okLabel = 'Confirm', danger = false } = {}) {
+  const overlay = $('#confirmOverlay');
+  if (!overlay) return Promise.resolve(window.confirm(String(body || title)));
+  $('#confirmTitle').textContent = title;
+  $('#confirmBody').textContent = String(body || '');
+  const ok = $('#confirmOk');
+  ok.textContent = okLabel;
+  ok.classList.toggle('danger', !!danger);
+  let settled = false;
+  const settle = (value) => {
+    if (settled) return;                    // double Enter, Enter then Escape, both fire
+    settled = true;
+    const resolve = confirmResolve; confirmResolve = null;
+    overlay.hidden = true;
+    document.removeEventListener('keydown', keyConfirm);
+    window.removeEventListener('beforeunload', unloadConfirm);
+    resolve(value);
+  };
+  const keyConfirm = (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); settle(false); }
+    else if (e.key === 'Enter') { e.preventDefault(); settle(true); }
+  };
+  const unloadConfirm = () => settle(false);
+  ok.onclick = () => settle(true);
+  $('#confirmCancel').onclick = () => settle(false);
+  overlay.onclick = (e) => { if (e.target === overlay) settle(false); };
+  document.addEventListener('keydown', keyConfirm);
+  window.addEventListener('beforeunload', unloadConfirm);
+  overlay.hidden = false;
+  ok.focus();
+  return new Promise((resolve) => { confirmResolve = resolve; });
 }
 
 const termOverlay = $('#termOverlay'), termOut = $('#termOut'), termIn = $('#termIn');
@@ -4194,6 +4320,7 @@ updateSteerHint();
   renderModelPickers();
   renderThinkSelect();
   renderModelChip();
+  updateSteerHint();
   startStatesPoll();          // the left-bar activity indicators
   inputEl.focus();
 })();

@@ -522,9 +522,11 @@
           Applies to this browser only - it is a view preference, not part of the session,
           so a fork or reload of the same session keeps your choice and nothing about the
           transcript changes.</span>
+        <!-- The order matches the Bonsai console's control, same three states, so the
+             two settings pages read as one platform and a hand that learned one knows the other. -->
         <div class="seg" id="densitySeg">
-          <button data-dens="default">Default</button>
           <button data-dens="compact">Compact</button>
+          <button data-dens="default">Default</button>
           <button data-dens="roomy">Roomy</button>
         </div>
       </div>
@@ -593,7 +595,13 @@
       });
       const del = row.querySelector('[data-act="del"]');
       if (del) del.addEventListener('click', async () => {
-        if (!confirm(`Delete profile "${name}"?`)) return;
+        const T = window.Tacit || {};
+        const ok = await T.confirm({
+          title: `Delete profile "${name}"?`,
+          body: 'Sessions pointed at it fall back to the default profile.',
+          okLabel: 'Delete', danger: true,
+        });
+        if (!ok) return;
         await api('/api/profiles/' + encodeURIComponent(name), { method: 'DELETE' });
         renderGeneral();
       });
@@ -798,9 +806,9 @@
     const trEmpty = panel.querySelector('#trEmpty');
     if (trEmpty) trEmpty.addEventListener('click', async () => {
       const T = window.Tacit || {};
-      const go = T.confirm
-        ? await T.confirm({ title: 'Empty the trash?', body: 'Every recoverable session is deleted for good.', okLabel: 'Empty', danger: true })
-        : window.confirm('Empty the trash?');
+      // The bridge is implemented (app.js confirmFrontier), so the native
+      // fallback ternary is gone: T.confirm always answers.
+      const go = await T.confirm({ title: 'Empty the trash?', body: 'Every recoverable session is deleted for good.', okLabel: 'Empty', danger: true });
       if (!go) return;
       const r = await post('/api/trash/empty', {});
       if (r && r.ok) { note('Emptied ' + (r.removed || 0) + ' item(s)'); renderGeneral(); }
@@ -814,17 +822,20 @@
     }));
     panel.querySelectorAll('[data-purge]').forEach((b) => b.addEventListener('click', async () => {
       const T = window.Tacit || {};
-      const go = T.confirm
-        ? await T.confirm({ title: 'Delete forever?', body: 'This session cannot be recovered afterwards.', okLabel: 'Delete', danger: true })
-        : window.confirm('Delete forever?');
+      const go = await T.confirm({ title: 'Delete forever?', body: 'This session cannot be recovered afterwards.', okLabel: 'Delete', danger: true });
       if (!go) return;
       const r = await post('/api/trash/purge', { sid: b.dataset.purge });
       if (r && r.ok) { note('Deleted for good'); renderGeneral(); }
     }));
 
     panel.querySelector('#srvRestartBtn').addEventListener('click', async () => {
-      if (!confirm('Restart the Tacit server? A turn that is running is cut off; ' +
-          'this page reconnects on its own.')) return;
+      const T = window.Tacit || {};
+      const ok = await T.confirm({
+        title: 'Restart the server?',
+        body: 'Any turn that is running is cut off. This page reconnects on its own.',
+        okLabel: 'Restart', danger: true,
+      });
+      if (!ok) return;
       note('restarting the server…');
       const r = await post('/api/server/restart', {});
       if (!r.ok) { note(r.error || 'restart failed', true); return; }
@@ -875,7 +886,13 @@
       const pullRow = panel.querySelector('#auPullRow');
       const statusRow = panel.querySelector('#auStatusRow');
       const statusText = panel.querySelector('#auStatusText');
-      if (!confirm('Pull updates from GitHub? This will overwrite local changes to tracked files.')) return;
+      const T = window.Tacit || {};
+      const pullOk = await T.confirm({
+        title: 'Pull updates from GitHub?',
+        body: 'Local changes to tracked files in the install are overwritten.',
+        okLabel: 'Pull updates', danger: true,
+      });
+      if (!pullOk) return;
       btn.disabled = true;
       btn.textContent = 'Pulling…';
       note('pulling updates…');
@@ -1093,7 +1110,13 @@
     });
     panel.querySelectorAll('[data-gw]').forEach((row) => {
       row.querySelector('[data-act="gwdel"]').addEventListener('click', async () => {
-        if (!confirm('Remove gateway ' + row.dataset.gw + '?')) return;
+        const T = window.Tacit || {};
+        const gwOk = await T.confirm({
+          title: `Remove gateway "${row.dataset.gw}"?`,
+          body: 'Its tools stop being offered at the next turn.',
+          okLabel: 'Remove', danger: true,
+        });
+        if (!gwOk) return;
         const r = await api('/api/gateways/' + encodeURIComponent(row.dataset.gw),
                             { method: 'DELETE' });
         toast(r.ok ? 'removed' : (r.error || 'could not remove it'), !r.ok);
@@ -1247,7 +1270,13 @@
         renderMcp();
       });
       card.querySelector('[data-act="remove"]').addEventListener('click', async () => {
-        if (!confirm(`Remove MCP server "${id}"?`)) return;
+        const T = window.Tacit || {};
+        const mcpOk = await T.confirm({
+          title: `Remove MCP server "${id}"?`,
+          body: 'The entry and its tools are withdrawn from the registry.',
+          okLabel: 'Remove', danger: true,
+        });
+        if (!mcpOk) return;
         await api('/api/mcp/servers/' + encodeURIComponent(id), { method: 'DELETE' });
         note(`${id} removed`);
         renderMcp();
@@ -1445,7 +1474,13 @@
         if (r.ok) renderLearning();
       });
       on('pdel', async () => {
-        if (!confirm('Delete this proposal? Anything it wrote is removed too.')) return;
+        const T = window.Tacit || {};
+        const propOk = await T.confirm({
+          title: 'Delete this proposal?',
+          body: 'Anything the rule wrote when it fired is removed with it.',
+          okLabel: 'Delete', danger: true,
+        });
+        if (!propOk) return;
         const r = await api('/api/learning/' + encodeURIComponent(id), { method: 'DELETE' });
         toast(r.ok ? 'deleted' : (r.error || 'could not delete'), !r.ok);
         if (r.ok) renderLearning();
@@ -1610,13 +1645,25 @@
       });
       card.querySelector('[data-act="restore"]').addEventListener('click', async () => {
         if (!project) { snapNote('pick a workspace first', true); return; }
-        if (!confirm(`Restore ${name} into\n${project}\n\nFiles are overwritten with the snapshot copies. Continue?`)) return;
+        const T = window.Tacit || {};
+        const restoreOk = await T.confirm({
+          title: `Restore ${name}?`,
+          body: `Files in ${project} are overwritten with the snapshot copies.`,
+          okLabel: 'Restore', danger: true,
+        });
+        if (!restoreOk) return;
         const r = await post('/api/snapshots/restore', { name, project });
         snapNote(r.ok ? (r.message || 'restored') : (r.error || 'restore failed'), !r.ok);
         if (r.ok) renderSnapshots();
       });
       card.querySelector('[data-act="delete"]').addEventListener('click', async () => {
-        if (!confirm(`Delete snapshot ${name}?\n\nThis undo point is gone for good. Files in your workspace are untouched.`)) return;
+        const T = window.Tacit || {};
+        const snapOk = await T.confirm({
+          title: `Delete snapshot ${name}?`,
+          body: 'This undo point is gone for good. Files in your workspace are untouched.',
+          okLabel: 'Delete', danger: true,
+        });
+        if (!snapOk) return;
         const r = await api('/api/snapshots/' + encodeURIComponent(name), { method: 'DELETE' });
         snapNote(r.ok ? `deleted, freed ${fmtStore(r.freed)}` : (r.error || 'delete failed'), !r.ok);
         if (r.ok) { renderSnapshotStorage(); renderSnapshots(); }
@@ -1858,7 +1905,13 @@
         renderMemory();
       });
       row.querySelector('[data-act="del"]').addEventListener('click', async () => {
-        if (!confirm('Delete this memory?')) return;
+        const T = window.Tacit || {};
+        const memOk = await T.confirm({
+          title: 'Delete this memory?',
+          body: 'The record is gone at once. The transcript it came from is untouched.',
+          okLabel: 'Delete', danger: true,
+        });
+        if (!memOk) return;
         await api('/api/memory/' + id, { method: 'DELETE' });
         renderMemory();
       });

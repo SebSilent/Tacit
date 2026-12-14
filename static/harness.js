@@ -371,7 +371,12 @@ async function renderProviders() {
     });
 
     card.querySelector('[data-act="del"]').addEventListener('click', async () => {
-      if (!confirm(`Delete provider "${prov}" and all its models?`)) return;
+      const ok = await window.Tacit.confirm({
+        title: `Delete provider "${prov}"?`,
+        body: 'The provider and every model registered under it are removed from the registry.',
+        okLabel: 'Delete', danger: true,
+      });
+      if (!ok) return;
       const r = await api('/api/providers/' + encodeURIComponent(prov), { method: 'DELETE' });
       if (r.ok) { setNote(`Provider "${prov}" deleted`); renderProviders(); refreshSidebar(); }
       else setNote(r.error || 'Delete failed', true);
@@ -522,7 +527,12 @@ async function renderSkills(container) {
   });
   panel.querySelectorAll('.skill-del').forEach(btn => btn.addEventListener('click', async e => {
     const name = e.target.closest('.skill-card').dataset.name;
-    if (!confirm(`Delete skill "${name}"?`)) return;
+    const ok = await window.Tacit.confirm({
+      title: `Delete skill "${name}"?`,
+      body: 'The skill folder under ~/.tacit/skills is removed.',
+      okLabel: 'Delete', danger: true,
+    });
+    if (!ok) return;
     const r = await api('/api/skills/user/' + encodeURIComponent(name), { method: 'DELETE' });
     if (r.ok) { setNote(`Skill "${name}" deleted`); renderSkillsAndTools(); }
     else setNote(r.error || 'Delete failed', true);
