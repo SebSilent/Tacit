@@ -1,75 +1,145 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="graphite">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bonsai</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='%239fb98f' d='M12 22c0-6 0-9 0-9m0 0C7 13 4 9 4 4c5 0 8 3 8 9zm0 0c0-6 3-9 8-9 0 5-3 9-8 9z'/></svg>">
-<link rel="stylesheet" href="/bonsai/static/bonsai.css?v=2">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<title>Bonsai · memory console</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='%23619abc' d='M12 22V9m0 0C7 13 4 9 4 4c5 0 8 3 8 5zm0 0c0-6 3-9 8-9 0 5-3 9-8 9z'/></svg>">
+<link rel="stylesheet" href="/bonsai/static/bonsai.css?v=3">
 </head>
 <body>
-<div id="app">
-  <header id="topbar">
+<!-- One small inline sprite keeps the interface iconography consistent and local. -->
+<svg xmlns="http://www.w3.org/2000/svg" class="svg-sprite" aria-hidden="true">
+  <symbol id="i-leaf" viewBox="0 0 24 24"><path d="M12 21V9m0 0C7 12 4 8.5 4 4c4.8 0 8 2.4 8 5zm0 0c0-5.2 3.2-8 8-8 0 4.8-3.2 8-8 8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.3" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="m16 16 4.2 4.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m19.4 15 .1.1a1.8 1.8 0 0 1-2.5 2.5l-.1-.1a1.7 1.7 0 0 0-2.9 1.2v.2a1.8 1.8 0 0 1-3.6 0v-.2a1.7 1.7 0 0 0-2.9-1.2l-.1.1a1.8 1.8 0 1 1-2.5-2.5l.1-.1A1.7 1.7 0 0 0 5.7 12a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a1.8 1.8 0 1 1 2.5-2.5l.1.1A1.7 1.7 0 0 0 12 5.7a1.7 1.7 0 0 0 2.9-1.2v-.2a1.8 1.8 0 0 1 3.6 0v.2a1.7 1.7 0 0 0 2.9 1.2l.1-.1a1.8 1.8 0 1 1 2.5 2.5l-.1.1a1.7 1.7 0 0 0 1.2 2.9 1.7 1.7 0 0 0-1.2 2.9Z" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4m0-14.2-1.4 1.4M6.3 17.7l-1.4 1.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3.5" y="4" width="17" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M15 4v16" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.5-4L4 9m0-5v5h5M4 13a8 8 0 0 0 14.5 4L20 15m0 5v-5h-5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3m-9 0 1 13h10l1-13M10 11v5m4-5v5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="m4 16-.8 4.8L8 20l11.2-11.2a2.1 2.1 0 0 0-3-3L4 16Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="m14.5 7.5 2 2" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="11" height="12" rx="1.7" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M16 8V5.7A1.7 1.7 0 0 0 14.3 4H6.7A1.7 1.7 0 0 0 5 5.7v9.6A1.7 1.7 0 0 0 6.7 17H8" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
+  <symbol id="i-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="7.5" ry="3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M4.5 5.5v6c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3v-6m-15 6v6c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3v-6" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
+  <symbol id="i-activity" viewBox="0 0 24 24"><path d="M3 12h4l2.2-6 4.2 12 2.2-6H21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 10.5v5m0-8v.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M6 4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21l-6-3.5L6 21V4.5Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+</svg>
+
+<div class="app" id="app">
+  <aside class="sidebar" id="sidebar" aria-label="Sessions and runtime">
     <div class="brand">
-      <svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22c0-6 0-9 0-9m0 0C7 13 4 9 4 4c5 0 8 3 8 9zm0 0c0-6 3-9 8-9 0 5-3 9-8 9z"/></svg>
-      <span class="wordmark">Bonsai</span>
-      <span class="kicker">16k window · persistent memory</span>
+      <div class="brand-mark"><svg class="icon"><use href="#i-leaf"></use></svg></div>
+      <div class="brand-text"><span class="brand-name">Bonsai</span><span class="brand-sub">memory console</span></div>
+      <span class="brand-version">16k</span>
     </div>
-    <div class="controls">
-      <label class="field"><span>model</span><select id="model"></select></label>
-      <label class="field"><span>thinking</span><select id="thinking"></select></label>
-      <button id="themeBtn" class="ghost" title="Toggle theme">Theme</button>
-      <button id="settingsBtn" class="ghost">Settings</button>
-    </div>
-  </header>
-
-  <div id="main">
-    <aside id="sidebar">
-      <div class="pane-label"><span>Sessions</span>
-        <button id="newSession" class="link-btn">+ New</button></div>
-      <div id="sessionList" class="sessions"></div>
-      <div class="sidebar-foot"><span id="memBadge" class="pill">memory idle</span></div>
-    </aside>
-
-    <section id="chat">
-      <div id="messages" class="thread"></div>
-      <div id="composer">
-        <div id="capsule" class="capsule" hidden></div>
-        <div class="entry">
-          <textarea id="input" rows="1" placeholder="Say something — Bonsai remembers the whole session."></textarea>
-          <div class="entry-actions">
-            <button id="send" class="cta">Send</button>
-            <button id="stop" class="cta stop" hidden>Stop</button>
-          </div>
-        </div>
+    <button class="new-chat-btn" id="newSession"><svg class="icon"><use href="#i-plus"></use></svg><span>New session</span><kbd>⌘ N</kbd></button>
+    <div class="section-label with-action"><span>Sessions</span><span class="section-count" id="sessionCount">0</span></div>
+    <label class="session-search"><svg class="icon"><use href="#i-search"></use></svg><input id="sessionSearch" type="search" placeholder="Filter sessions" autocomplete="off" aria-label="Filter sessions"><kbd>⌘ K</kbd></label>
+    <nav class="session-list" id="sessionList" aria-label="Bonsai sessions"></nav>
+    <div class="sidebar-bottom">
+      <div class="section-label">Runtime</div>
+      <div class="card ctl-card">
+        <label class="ctl-row"><span class="ctl-label">Model</span><select id="model" class="ctl-select" aria-label="Model"></select></label>
+        <label class="ctl-row"><span class="ctl-label">Thinking</span><select id="thinking" class="ctl-select" aria-label="Thinking level"></select></label>
       </div>
-    </section>
+      <div class="sidebar-status"><span class="status-dot" id="connDot"></span><span id="memBadge" class="status-text">memory idle</span><button class="icon-btn small" id="sidebarSettings" title="Open settings"><svg class="icon"><use href="#i-settings"></use></svg></button></div>
+    </div>
+  </aside>
 
-    <aside id="inspector">
-      <div class="pane-label"><span>Memory</span>
-        <button id="refreshMem" class="link-btn">refresh</button></div>
-      <div id="memBody" class="insp-body"><p class="empty">Select or start a session.</p></div>
-    </aside>
-  </div>
+  <main class="main" id="main">
+    <header class="topbar">
+      <button class="icon-btn" id="sidebarToggle" title="Toggle sessions"><svg class="icon"><use href="#i-menu"></use></svg></button>
+      <div class="top-title-wrap"><div class="top-title" id="topTitle">New session</div><div class="top-meta" id="topMeta">A small window with a long memory</div></div>
+      <div class="top-actions">
+        <div class="tok-meter" id="tokMeter" title="Memory paged into the last request"><span class="tok-count" id="tokCount">0 tok</span><span class="tok-ctx"><span class="tok-bar"><span class="tok-fill" id="tokFill"></span></span><span class="tok-pct" id="tokPct">0%</span></span></div>
+        <button class="icon-btn" id="renameSessionBtn" title="Rename session" disabled><svg class="icon"><use href="#i-edit"></use></svg></button>
+        <button class="icon-btn" id="deleteSessionBtn" title="Delete session" disabled><svg class="icon"><use href="#i-trash"></use></svg></button>
+        <span class="top-divider"></span>
+        <button class="icon-btn" id="inspectorToggle" title="Toggle memory inspector" aria-pressed="true"><svg class="icon"><use href="#i-panel"></use></svg></button>
+        <button class="icon-btn" id="themeBtn" title="Appearance"><svg class="icon"><use href="#i-sun"></use></svg></button>
+        <button class="icon-btn" id="settingsBtn" title="Settings"><svg class="icon"><use href="#i-settings"></use></svg></button>
+      </div>
+    </header>
 
-  <div id="settingsModal" class="modal" hidden>
-    <div class="modal-card" role="dialog" aria-modal="true">
-      <div class="modal-head"><h2>Settings</h2>
-        <button id="closeSettings" class="x" aria-label="Close">×</button></div>
-      <label class="set"><span>Theme</span>
-        <select id="setTheme"><option value="dark">Dark</option><option value="light">Light</option></select></label>
-      <label class="set"><span>Default model</span><select id="setModel"></select></label>
-      <label class="set"><span>Default thinking</span><select id="setThinking"></select></label>
-      <label class="set"><span>Memory inject budget (tokens)</span>
-        <input id="setBudget" type="number" min="0" max="4000" step="50"></label>
-      <p class="hint">The budget caps how much paged memory rides in each 16k prompt. The current request always keeps priority.</p>
-      <div class="modal-actions">
-        <button id="cancelSettings" class="ghost">Cancel</button>
-        <button id="saveSettings" class="cta">Save</button>
+    <button class="jump-btn" id="jumpBtn" hidden title="Jump to latest"><svg class="icon"><use href="#i-chevron"></use></svg></button>
+    <div class="messages" id="messages"><div class="messages-inner" id="messagesInner"></div></div>
+
+    <footer class="composer-wrap">
+      <div class="capsule" id="capsule" hidden>
+        <span class="capsule-icon"><svg class="icon"><use href="#i-database"></use></svg></span>
+        <span class="capsule-item"><b>16k</b> working window</span><span class="capsule-sep">·</span>
+        <span class="capsule-item"><b id="capsulePaged">0</b> / <span id="capsuleBudget">900</span> tok paged</span><span class="capsule-sep">·</span>
+        <span class="capsule-item"><b id="capsuleFacts">0</b> live facts</span><span class="capsule-sep">·</span>
+        <span class="capsule-item"><b id="capsuleEvents">0</b> events stored</span>
+      </div>
+      <div class="composer" id="composer">
+        <div class="composer-leading"><span class="composer-label">Message</span><span class="composer-state" id="composerState">ready</span></div>
+        <textarea id="input" rows="1" placeholder="Say something worth remembering…" spellcheck="false" aria-label="Message Bonsai"></textarea>
+        <div class="composer-actions"><button class="send-btn" id="send" title="Send (Enter)"><svg class="icon"><use href="#i-send"></use></svg><span>Send</span></button><button class="send-btn stop" id="stop" title="Stop the running turn" hidden><svg class="icon"><use href="#i-stop"></use></svg><span>Stop</span></button></div>
+      </div>
+      <div class="composer-hint"><span id="connHint">Memory is always on for Bonsai sessions.</span><span class="hint-sep">·</span><span>Enter to send · Shift + Enter for a new line</span><span class="char-count" id="charCount"></span></div>
+    </footer>
+  </main>
+
+  <aside class="inspector" id="inspector" aria-label="Session memory">
+    <header class="inspector-head"><div><div class="eyebrow">Session instrument</div><h2>Memory</h2></div><button class="icon-btn" id="inspectorClose" title="Close memory inspector"><svg class="icon"><use href="#i-x"></use></svg></button></header>
+    <div class="memory-summary" id="memorySummary"><div class="summary-number" id="summaryFacts">—</div><div class="summary-label">live facts</div><div class="summary-sub" id="summarySub">Select a session to inspect its memory.</div></div>
+    <div class="inspector-tabs" role="tablist" aria-label="Memory views"><button class="active" data-memtab="overview" role="tab">Overview</button><button data-memtab="facts" role="tab">Facts</button><button data-memtab="activity" role="tab">Activity</button></div>
+    <div class="insp-body" id="memBody"></div>
+    <footer class="inspector-foot"><button class="ho-btn small" id="refreshMem"><svg class="icon"><use href="#i-refresh"></use></svg>Refresh</button><button class="ho-btn small" id="maintainMem"><svg class="icon"><use href="#i-check"></use></svg>Maintain</button></footer>
+  </aside>
+</div>
+
+<div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="true"></div>
+
+<div id="settingsModal" class="modal" hidden>
+  <div class="modal-card settings-shell" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="modal-head"><div><div class="eyebrow">Bonsai preferences</div><h2 id="settingsTitle">Settings</h2></div><button id="closeSettings" class="icon-btn" aria-label="Close settings"><svg class="icon"><use href="#i-x"></use></svg></button></div>
+    <div class="settings-layout">
+      <nav class="settings-nav" aria-label="Settings sections"><button class="active" data-settingtab="appearance">Appearance</button><button data-settingtab="model">Model &amp; memory</button><button data-settingtab="about">About Bonsai</button></nav>
+      <div class="settings-content">
+        <section class="settings-panel" data-settings-panel="appearance">
+          <div class="settings-section-head"><div><h3>Appearance</h3><p>Choose a composed palette. Layout and type stay constant across themes.</p></div></div>
+          <label class="set compact-set"><span>Theme</span><select id="setTheme" aria-label="Theme"></select></label>
+          <div class="theme-gallery" id="themeGallery"></div>
+          <div class="settings-row"><div><h4>Reading density</h4><p>Changes the transcript rhythm, not the stored conversation.</p></div><div class="seg" id="densitySeg"><button data-dens="compact">Compact</button><button data-dens="default" class="active">Default</button><button data-dens="roomy">Roomy</button></div></div>
+        </section>
+        <section class="settings-panel" data-settings-panel="model" hidden>
+          <div class="settings-section-head"><div><h3>Model &amp; memory</h3><p>Defaults apply to new sessions. An open session keeps its own choices.</p></div></div>
+          <label class="set"><span>Default model</span><select id="setModel"></select></label>
+          <label class="set"><span>Default thinking</span><select id="setThinking"></select></label>
+          <label class="set"><span>Memory inject budget <em>tokens</em></span><input id="setBudget" type="number" min="0" max="4000" step="50"><small>Caps the paged memory slice in each 16k prompt. The current request always keeps priority.</small></label>
+          <div class="settings-callout"><svg class="icon"><use href="#i-info"></use></svg><p>Bonsai records session-episodic memory locally. It does not change main Tacit’s profile, tools, or global memory preference.</p></div>
+        </section>
+        <section class="settings-panel" data-settings-panel="about" hidden>
+          <div class="settings-section-head"><div><h3>A small window with a long memory</h3><p>Bonsai is a focused harness for a 16k model, mounted inside your existing Tacit server.</p></div></div>
+          <div class="about-grid"><div><span>Working window</span><b>16k tokens</b></div><div><span>Memory</span><b>Per-session SQLite</b></div><div><span>Retrieval</span><b>Budgeted, inspectable</b></div><div><span>Storage</span><b>~/.tacit/bonsai_sessions</b></div></div>
+          <p class="about-copy">The transcript is the ground truth. Facts, entities, summaries, and task state are deterministic records paged back into the next request only when they fit the budget. Nothing here enables assistant, autonomy, delegation, brain, or plan mode.</p>
+          <a class="text-link" href="/" target="_blank" rel="noopener">Open main Tacit <span>↗</span></a>
+        </section>
       </div>
     </div>
+    <div class="modal-actions"><span class="settings-status" id="settingsStatus"></span><button id="cancelSettings" class="ho-btn">Cancel</button><button id="saveSettings" class="ho-btn primary">Save preferences</button></div>
   </div>
 </div>
-<script src="/bonsai/static/bonsai.js?v=2"></script>
+
+<div id="confirmModal" class="modal" hidden>
+  <div class="modal-card confirm-shell" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <div class="modal-head"><div><div class="eyebrow">Session action</div><h2 id="confirmTitle">Delete session?</h2></div><button id="confirmClose" class="icon-btn" aria-label="Cancel"><svg class="icon"><use href="#i-x"></use></svg></button></div>
+    <p class="confirm-body" id="confirmText"></p>
+    <div class="modal-actions"><button id="confirmCancel" class="ho-btn">Keep session</button><button id="confirmAccept" class="ho-btn danger">Delete session</button></div>
+  </div>
+</div>
+
+<script src="/static/markdown.js"></script>
+<script src="/bonsai/static/bonsai.js?v=3"></script>
 </body>
 </html>

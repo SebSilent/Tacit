@@ -81,6 +81,14 @@ class BonsaiHarnessTest(unittest.TestCase):
         self.assertNotIn("/static/app.js", r.text)
         self.assertEqual(c.get("/static/bonsai.css").status_code, 200)
         self.assertEqual(c.get("/static/bonsai.js").status_code, 200)
+        # The redesigned console keeps the whole harness surface, not just a chat box.
+        for marker in ('id="sessionSearch"', 'id="themeGallery"', 'id="memorySummary"',
+                       'data-memtab="facts"', 'data-memtab="activity"', 'id="confirmModal"'):
+            self.assertIn(marker, r.text)
+        js = c.get("/static/bonsai.js").text
+        self.assertIn("/remember", js)       # explicit memory writes are exposed
+        self.assertIn("tool_progress", js)   # live tool output remains visible
+        self.assertIn("TacitMarkdown", js)   # share the parent's tested renderer
 
     def test_settings_modal_starts_closed_and_is_closable(self):
         # The old bug: .modal{display:flex} overrode the hidden attribute, so the
