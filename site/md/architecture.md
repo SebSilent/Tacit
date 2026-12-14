@@ -2,7 +2,7 @@
 
 One Python process serves the app, and a second short-lived process runs each turn. There is no build
 step and no database to install: the backend is FastAPI over plain modules, and the frontend is files
-in `static/` mounted as-is (`backend/config.py:81`, `backend/main.py:183`).
+in `static/` mounted as-is (`backend/config.py:81`, `backend/main.py:186-187`).
 
 ## The layers
 
@@ -69,7 +69,7 @@ The lifecycle is three steps (`backend/turn_worker.py:9-21`):
 The worker also bounds itself when no cancel can reach it: a watchdog exits it after `WORKER_MAX_S`
 (an infrastructure failure, reported before exit), and EOF on the control pipe without a cancel means
 the parent is gone, which starts the cooperative wind-down with a hard exit after a short grace
-(`backend/turn_worker.py:438-483`). On POSIX the worker runs in its own session, so this is what keeps
+(`backend/turn_worker.py:442-482`). On POSIX the worker runs in its own session, so this is what keeps
 a dead parent from leaving a live worker behind.
 
 `TACIT_TURN_WORKER=thread` restores the in-process path. It exists for the tests that fake the model
@@ -118,7 +118,7 @@ summariser call and the spawn, which run in the caller's executor thread and nev
 (`backend/session_runtime.py:28-31`).
 
 Responses above 1024 bytes are gzipped (`backend/main.py:155`), and the static mount serves the
-frontend with no build step (`backend/main.py:183`).
+frontend with no build step (`backend/main.py:186-187`).
 
 ## The agent loop
 
@@ -153,7 +153,7 @@ frontend with no build step (`backend/main.py:183`).
   (`backend/context_capsule.py:116-152`); mid-turn compaction, plan-detection forcing and
   delivery nagging are all switched off because the capsule replaces them, and a task-capsule
   file under the session's workspace carries artifacts and verification across turns
-  (`backend/context_capsule.py:157-195`), so a second turn resumes from the file instead of
+  (`backend/context_capsule.py:168-195`), so a second turn resumes from the file instead of
   the dead turn's transcript. The manifest records which mode ran.
 - **One shared work budget** (`backend/budget.py`) is what stops a fan-out from
   minting money: a turn's `WorkBudget` carries a model-call allowance, a token

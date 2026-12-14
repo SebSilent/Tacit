@@ -3426,7 +3426,7 @@ body.compacting #sendBtn { opacity: .55; cursor: progress; }
   width: 15px;
   height: 15px;
   flex: none;
-  margin-top: 2px;
+  margin-top: var(--sp-2);
   color: var(--ok);
 }
 .toast.error {

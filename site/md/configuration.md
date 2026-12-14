@@ -255,7 +255,7 @@ silent.
 | `~/.tacit/secrets.json` | `backend/secrets.py:175`, read at `:192` | encrypted values, one per name; the sudo password is the only one today |
 | `~/.tacit/secret.key` | `backend/secrets.py:63` | the key the store is encrypted under, hex, written `0600` |
 | `~/.tacit/capabilities.json` | `backend/providers.py:195`, `:214` | the sandbox, memory and learning selections |
-| `~/.tacit/profiles.json` | `backend/profiles.py:134-135`, read at `:122-131` | your saved profiles and which is active |
+| `~/.tacit/profiles.json` | `backend/profiles.py:106-115`, read at `:122-131` | your saved profiles and which is active |
 | `~/.tacit/mcp.json` | `backend/mcp_registry.py:62`, read at `:51` | servers, allow and deny lists, MCP settings |
 | `~/.tacit/plugins.json` | `backend/plugin_manager.py:80`, read at `:67` | which plugins are enabled |
 | `~/.tacit/learning.json` | `backend/learning.py:63`, read at `:51`, bounded at 200 rows (`:38`) | proposals as artifacts |

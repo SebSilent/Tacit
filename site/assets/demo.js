@@ -235,18 +235,16 @@
       : pct >= compactAt - 20 ? ' warn' : '');
   }
 
-  let toastEl = null, toastTimer = 0;
   function toast(text, isError) {
-    if (!toastEl) {
-      toastEl = document.createElement('div');
-      toastEl.className = 'toast';
-      document.body.appendChild(toastEl);
-    }
-    toastEl.textContent = text;
-    toastEl.style.borderColor = isError ? 'var(--err)' : 'var(--line-2)';
-    toastEl.classList.add('show');
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => toastEl.classList.remove('show'), isError ? 5000 : 2600);
+    const region = document.getElementById('toastRegion');
+    if (!region) return;
+    const item = document.createElement('div');
+    item.className = 'toast' + (isError ? ' error' : '');
+    item.appendChild(document.createTextNode(String(text ?? '')));
+    item.addEventListener('click', () => item.remove());
+    region.appendChild(item);
+    while (region.children.length > 4) region.firstElementChild.remove();
+    setTimeout(() => item.remove(), isError ? 5000 : 2600);
   }
 
   // ── transcript rows ────────────────────────────────────────────────────

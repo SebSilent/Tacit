@@ -2555,6 +2555,7 @@ function renderSessionList() {
   hintEl = null;
   hintZone = '';
   let drawn = 0;
+  const placed = new Set(layout.items.map(i => i.id));
 
   function drawSession(s, into) {
     if (drawn >= SIDEBAR_ROW_CAP) return;

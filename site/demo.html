@@ -33,10 +33,16 @@
     </button>
 
     <div class="section-label with-action">Sessions
+      <button class="icon-btn label-btn" id="sessionSearchBtn" title="Filter sessions" hidden></button>
       <button class="icon-btn label-btn" id="newFolderBtn" title="New folder">
         <svg viewBox="0 0 24 24" fill="none"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 11v5M9.5 13.5h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
       </button>
     </div>
+    <label class="session-search" for="sessionSearch">
+      <svg viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="1.8"/><path d="m16.5 16.5 3.5 3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <input id="sessionSearch" type="text" placeholder="Filter sessions" spellcheck="false" autocomplete="off" aria-label="Filter sessions">
+      <span class="ho-count" id="sessionCount">0</span>
+    </label>
     <nav class="session-list" id="sessionList">
       <div class="session-item folder open" data-folder="f-models">
         <svg class="s-chev" viewBox="0 0 24 24" fill="none"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -479,6 +485,10 @@
       <footer class="ho-foot"><span id="gitNote"></span></footer>
     </div>
   </div>
+  <!-- A stacked region, right-aligned like the panels it sits beside: several
+       notices read as a list rather than the last one overwriting the one before
+       it. Click dismisses. -->
+  <div class="toast-region" id="toastRegion" aria-live="polite"></div>
 </div>
 <div class="demo-chrome">
   <span class="demo-chrome-label">Interface mock, no server</span>
@@ -489,7 +499,7 @@
 </div>
 
 <script>
-window.TACIT_VERSION = "2.7.0";
+window.TACIT_VERSION = "2.14.1";
 window.TACIT_THEMES = [
   { id: 'graphite', name: 'Graphite', tone: 'dark', hint: 'warm graphite, petrol accent' },
   { id: 'verdigris', name: 'Verdigris', tone: 'dark', hint: 'cool grey-green, copper' },

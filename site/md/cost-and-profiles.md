@@ -19,7 +19,7 @@ The standing prompt is assembled in one function (`backend/ai/prompts.py:183`-19
 
 On top of that sits the tool schemas, then plugin tools, then memory, then any eagerly injected MCP
 schemas. `cost_of` returns those five numbers separately rather than one total, so a reader can see
-which part of the bill moved (`backend/profiles.py:309-313`).
+which part of the bill moved (`backend/profiles.py:271-275`).
 
 The published figures are in the README: 1141 characters of standing instructions, about 810 tokens on
 Minimal and 2,273 on Default (`README.md:19-21`). A test reads the table back out of the README and
@@ -61,7 +61,7 @@ change it (`:85`).
 
 `CORE_TOOLS` is `read_file`, `write_file`, `edit_file`, `run_shell`, `grep_files`, `list_files` and
 `glob_files` (`backend/profiles.py:20-21`). `tools: None` means the whole registry
-(`:39`, `:163-164`). No profile turns learning on, because a profile sets cost and containment and does
+(`:39`, `:147-148`). No profile turns learning on, because a profile sets cost and containment and does
 not decide what Tacit is allowed to remember on its own (`README.md:173-174`).
 
 **Bonsai** is a conditional built-in (`CONDITIONAL`), not part of `BUILTIN`: it is offered only while the
@@ -74,7 +74,7 @@ prompt (`profiles.active_variant` resolves through `_all`, so a stale active nam
 
 Two numbers describe how many tools you pay for and they differ on purpose. `cost_of` publishes 22 for
 a default install, which is the registry minus the two memory schemas
-(`backend/profiles.py:162-170`, `:299-304`). At request time a fresh install with no MCP server is
+(`backend/profiles.py:162-170`, `:268-272`). At request time a fresh install with no MCP server is
 offered 18, because the four MCP helpers are also removed (`backend/agent.py:1155-1198`). The first
 figure is what the profile owns; the second is what the model sees.
 
@@ -98,12 +98,12 @@ saved (`:309-311`), and the whole thing is recorded as `profile_applied` with st
 anything was skipped (`:312`).
 
 `capture` saves the live configuration under a name you choose, refusing a built-in name and resolving
-legacy aliases first so a capture cannot shadow a real profile (`backend/profiles.py:438-457`). `delete`
+legacy aliases first so a capture cannot shadow a real profile (`backend/profiles.py:405-412`). `delete`
 refuses built-ins and falls back to `default` if the deleted profile was active
 (`:335-348`). Custom names may not shadow built-ins even when listing (`:109-116`).
 
 `current()` expresses the live state in the same shape as a profile, which is what makes "save current
-as" and "what would this cost" the same computation (`backend/profiles.py:334-365`).
+as" and "what would this cost" the same computation (`backend/profiles.py:321-332`).
 
 The routes are five: list, current, apply, capture, delete (`backend/routers/profiles.py:19-48`). The
 list carries the active name, the current state, the memory budget and whether the figures are exact

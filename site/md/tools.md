@@ -44,7 +44,7 @@ you turn them on.
 Two different numbers describe how many tools you are paying for, and the difference is the gating
 above. The profile table publishes 20 for a default install, which is the registry minus the two
 memory schemas and the archive reader, each priced in its own bucket instead
-(`backend/profiles.py:158-175`, `:306-310`). A fresh install with no MCP server configured actually
+(`backend/profiles.py:158-175`, `:271-273`). A fresh install with no MCP server configured actually
 sees 16, because the four helpers are also removed at request time (`backend/agent.py:1155-1198`). The
 published figure counts what the profile owns; the runtime figure counts what the model is offered.
 
