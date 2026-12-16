@@ -573,13 +573,16 @@
   // ── memory inspector ──────────────────────────────────────────────────────
   async function refreshMemory() {
     if (!state.current) { renderMemory(null); return; }
-    const data = await jget('/memory/' + encodeURIComponent(state.current.id));
+    const [data, mind] = await Promise.all([
+      jget('/memory/' + encodeURIComponent(state.current.id)),
+      jget('/mind/' + encodeURIComponent(state.current.id)),
+    ]);
     if (!data.ok) { toast(data.error || 'Could not read session memory.', 'error'); return; }
-    renderMemory(data.report);
+    renderMemory(data.report, mind.ok ? mind.mind : null);
   }
 
-  function renderMemory(report) {
-    state.memory = report || null;
+  function renderMemory(report, mind) {
+    state.memory = report || null; state.mind = mind || null;
     const body = $('#memBody'); body.innerHTML = '';
     const has = Boolean(report && state.current);
     $('#summaryFacts').textContent = has ? fmtInt(report.active_facts || 0) : '—';
@@ -593,6 +596,7 @@
     if (!has) { body.appendChild(el('div', 'insp-empty', 'Start or select a Bonsai session. Its facts, task state, retrieval history, and maintenance status will appear here.')); return; }
     if (state.memoryTab === 'facts') renderFactsTab(body, report);
     else if (state.memoryTab === 'activity') renderActivityTab(body, report);
+    else if (state.memoryTab === 'mind') renderMindTab(body, report, state.mind);
     else renderOverviewTab(body, report);
   }
 
@@ -743,6 +747,87 @@
     button.disabled = false;
     if (!data.ok) { toast(data.error || 'Maintenance failed.', 'error'); return; }
     toast('Memory maintenance complete.', 'success'); await refreshMemory();
+  }
+
+  // ── the .mind inspector (H-017) ───────────────────────────────────────
+  function renderMindTab(container, report, mind) {
+    if (!mind) { container.appendChild(el('div', 'insp-empty', 'The .mind state opens with the first turn of this session.')); return; }
+    const head = memoryCard('Mind state', 'database', 'revision ' + fmtInt(mind.revision));
+    statRows(head.body, [
+      ['revision', fmtInt(mind.revision)], ['events', fmtInt(mind.events)],
+      ['ledger paths', fmtInt((mind.ledger || []).length)], ['pins', fmtInt((mind.pins || []).length)],
+      ['open conflicts', fmtInt((mind.conflicts || []).length)], ['prefetch hit rate',
+        Number(mind.prefetch ? mind.prefetch.hit_rate || 0 : 0).toFixed(2)],
+    ]);
+    const integrity = mind.check || {};
+    head.body.appendChild(el('div', 'form-note', 'integrity: ' + (integrity.quick_check || 'ok')
+      + ' · foreign keys ' + fmtInt((integrity.foreign_key_violations || []).length)
+      + ' · blobs missing ' + fmtInt((integrity.missing || []).length)
+      + ' / size-mismatch ' + fmtInt((integrity.size_mismatch || []).length)));
+    container.appendChild(head.card);
+
+    const ledger = memoryCard('Ledger (current projection)', 'bookmark', (mind.ledger || []).length + ' paths');
+    for (const row of (mind.ledger || []).slice(0, 10)) {
+      const item = el('div', 'task-row');
+      item.appendChild(el('span', 'task-key', row.path));
+      item.appendChild(el('span', 'task-value', row.value + '  [rev ' + row.revision + ']'));
+      ledger.body.appendChild(item);
+    }
+    if (!(mind.ledger || []).length) ledger.body.appendChild(el('div', 'form-note', 'Committed saves land here as `save.<key>` projections.'));
+    container.appendChild(ledger.card);
+
+    const pins = memoryCard('Pins (exact, typed)', 'plus', (mind.pins || []).length + ' keys');
+    for (const p of (mind.pins || []).slice(0, 10)) {
+      const item = el('div', 'task-row');
+      item.appendChild(el('span', 'task-key', p.key + ' · ' + p.kind));
+      item.appendChild(el('span', 'task-value', String(p.value)));
+      pins.body.appendChild(item);
+    }
+    if (!(mind.pins || []).length) pins.body.appendChild(el('div', 'form-note', 'Pinned exact values appear once a commit accepts one.'));
+    container.appendChild(pins.card);
+
+    const verdicts = memoryCard('Commit verdicts', 'check', 'harness-owned');
+    for (const v of (mind.verdicts || []).slice(0, 8)) {
+      const item = el('div', 'task-row');
+      if (v.kind === 'commit') item.appendChild(el('span', 'task-key', 'D-' + v.seq + ' · rev ' + v.revision));
+      else item.appendChild(el('span', 'task-key', 'rejected(' + v.reason + ')'));
+      item.appendChild(el('span', 'task-value', v.kind === 'commit' ? 'accepted' : (v.detail || '')));
+      verdicts.body.appendChild(item);
+    }
+    if (!(mind.verdicts || []).length) verdicts.body.appendChild(el('div', 'form-note', 'Every proposed delta gets an inspectable verdict here, accepted or rejected.'));
+    container.appendChild(verdicts.card);
+
+    const searches = memoryCard('Multi-hop searches', 'activity', (mind.searches || []).length + ' recent');
+    for (const s of (mind.searches || []).slice(0, 6)) {
+      const item = el('div', 'task-row');
+      item.appendChild(el('span', 'task-key', s.search_id.slice(0, 14) + ' · ' + s.status));
+      item.appendChild(el('span', 'task-value', (s.question || '').slice(0, 72)));
+      searches.body.appendChild(item);
+    }
+    if (!(mind.searches || []).length) searches.body.appendChild(el('div', 'form-note', 'Questions opened as search tasks (H-014) show their frontier status here.'));
+    container.appendChild(searches.card);
+
+    const scratchCard = memoryCard('Scratch frontier', 'bookmark', (mind.scratch || {}).length + ' keys');
+    for (const [k, v] of Object.entries(mind.scratch || {}).slice(0, 8)) {
+      const item = el('div', 'task-row');
+      item.appendChild(el('span', 'task-key', k));
+      item.appendChild(el('span', 'task-value', String(v).slice(0, 90)));
+      scratchCard.body.appendChild(item);
+    }
+    if (!Object.keys(mind.scratch || {}).length) scratchCard.body.appendChild(el('div', 'form-note', 'Bounded working notes survive a restart here (H-007).'));
+    container.appendChild(scratchCard.card);
+
+    if ((mind.doctrine || []).length) {
+      const doc = memoryCard('Doctrine drafts', 'database', (mind.doctrine || []).length);
+      for (const d of mind.doctrine) {
+        const item = el('div', 'task-row');
+        item.appendChild(el('span', 'task-key', d.title + ' v' + d.version));
+        item.appendChild(el('span', 'task-value', d.status));
+        doc.body.appendChild(item);
+      }
+      doc.body.appendChild(el('div', 'form-note', 'Drafts are never applied; approval rides the commit pipeline.'));
+      container.appendChild(doc.card);
+    }
   }
 
   // ── settings and dialogs ──────────────────────────────────────────────────

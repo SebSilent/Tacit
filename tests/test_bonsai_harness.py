@@ -96,7 +96,8 @@ class BonsaiHarnessTest(unittest.TestCase):
         self.assertEqual(c.get("/static/bonsai.js").status_code, 200)
         # The redesigned console keeps the whole harness surface, not just a chat box.
         for marker in ('id="sessionSearch"', 'id="themeGallery"', 'id="memorySummary"',
-                       'data-memtab="facts"', 'data-memtab="activity"', 'id="confirmModal"'):
+                       'data-memtab="facts"', 'data-memtab="activity"', 'data-memtab="mind"',
+        'id="confirmModal"'):
             self.assertIn(marker, r.text)
         js = c.get("/static/bonsai.js").text
         self.assertIn("/remember", js)       # explicit memory writes are exposed
@@ -277,6 +278,19 @@ class BonsaiHarnessTest(unittest.TestCase):
         c.delete("/api/sessions/" + sid)
         self.assertFalse(mind_store._db_path(sid).exists(),
                          "the mind dies with its session")
+
+    def test_mind_report_surfaces_the_full_inspector_surface(self):
+        # H-017: one endpoint carries everything the Mind tab renders
+        c = self._client()
+        sid = c.post("/api/sessions", json={"title": "T"}).json()["session"]["id"]
+        self._sse(c, sid, "hello")
+        mind = c.get("/api/mind/" + sid).json()["mind"]
+        for key in ("ledger", "pins", "tasks", "scratch", "verdicts",
+                    "conflicts", "prefetch", "searches", "doctrine",
+                    "revision", "check"):
+            self.assertIn(key, mind)
+        self.assertEqual(mind["check"]["quick_check"], "ok")
+        self.assertIn("hit_rate", mind["prefetch"])
 
     def test_mind_endpoint_on_unknown_session_404s(self):
         c = self._client()

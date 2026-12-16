@@ -222,7 +222,7 @@ def build_app() -> FastAPI:
         store.remove(sid)
         return {"ok": True}
 
-    # ── mind inspector (H-017 groundwork) ────────────────────────────────
+    # ── mind inspector (H-017) ───────────────────────────────────────────
     @app.get("/api/mind/{sid}")
     def mind_report(sid: str):
         rec = store.get(sid)
@@ -231,6 +231,20 @@ def build_app() -> FastAPI:
                                 status_code=404)
         try:
             mind_store.create(sid)  # lazy: a session with no turns yet has no mind
+            from backend import mind_daemons
+            searches = []
+            with mind_store._Conn(sid) as con:
+                rows = con.execute("SELECT search_id, question, status, steps"
+                                   " FROM searches ORDER BY ts DESC LIMIT 6"
+                                   ).fetchall()
+                searches = [dict(r) for r in rows]
+            doctrine = []
+            with mind_store._Conn(sid) as con:
+                drows = con.execute("SELECT doctrine_id, title, status,"
+                                    " version FROM doctrine"
+                                    " ORDER BY created DESC LIMIT 6"
+                                    ).fetchall()
+                doctrine = [dict(r) for r in drows]
             return {"ok": True, "mind": {
                 "events": mind_store.event_count(sid),
                 "revision": mind_store.revision(sid),
@@ -238,6 +252,11 @@ def build_app() -> FastAPI:
                 "pins": mind_store.get_pins(sid),
                 "tasks": mind_store.task_list(sid),
                 "scratch": mind_store.scratch_all(sid),
+                "verdicts": mind_store.recent_commit_verdicts(sid),
+                "conflicts": mind_daemons.open_conflicts(sid),
+                "prefetch": mind_daemons.prefetch_stats(sid),
+                "searches": searches,
+                "doctrine": doctrine,
                 "check": mind_store.check(sid)}}
         except Exception as exc:  # noqa: BLE001 - never hide a corrupt mind
             return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
