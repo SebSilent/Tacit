@@ -14,6 +14,7 @@ get out of sync.
 
 from __future__ import annotations
 
+import json
 import threading
 import time
 import uuid
@@ -98,4 +99,46 @@ def remove(sid: str) -> bool:
     except FileNotFoundError:
         pass
     _write_index([r for r in index() if r.get("id") != sid])
+    # the invocation log dies with its session (no orphaned telemetry)
+    try:
+        invocations_path(sid).unlink(missing_ok=True)
+    except Exception:  # noqa: BLE001
+        pass
     return bool(existed)
+
+
+# ── invocation telemetry (H-003) ────────────────────────────────────────────
+# One JSONL line per model call, appended by the turn and never edited. This is
+# the audit log of what every request actually carried: message/tool token
+# estimates, reserved output, verbatim conversation rows. It is observability,
+# not session state: nothing here is ever paged back into a prompt.
+
+def invocations_path(sid: str) -> Path:
+    return _dir() / f"{sid}.invocations.jsonl"
+
+
+def append_invocations(sid: str, rows: list[dict]) -> int:
+    if not sid or not rows:
+        return 0
+    try:
+        _dir().mkdir(parents=True, exist_ok=True)
+        with invocations_path(sid).open("a", encoding="utf-8") as fh:
+            for row in rows:
+                fh.write(json.dumps(row, default=str) + "\n")
+    except Exception:  # noqa: BLE001 - telemetry must never break a turn
+        return 0
+    return len(rows)
+
+
+def read_invocations(sid: str, limit: int = 400) -> list[dict]:
+    try:
+        lines = invocations_path(sid).read_text(encoding="utf-8").splitlines()
+    except Exception:  # noqa: BLE001 - a missing log is an empty log
+        return []
+    out = []
+    for line in lines:
+        try:
+            out.append(json.loads(line))
+        except json.JSONDecodeError:
+            continue
+    return out[-max(0, int(limit)):]

@@ -2880,7 +2880,43 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
              stop=None, steer=None, reasoning=None, trace: list | None = None,
              session: str = "", has_instructions: bool = False, deadline: float | None = None,
              work=None, policy: str | None = None, memory: bool = False,
-                   brain: list | None = None, brain_state: dict | None = None):
+             brain: list | None = None, brain_state: dict | None = None,
+             memory_pointer: dict | None = None, invocation_log: list | None = None):
+    """The turn, with its memory commits guaranteed.
+
+    `memory` opts a turn into session memory: every row the loop appends is
+    indexed, including the tail that outlives the loop - the last step's tool
+    calls and the closing narration, which a briefing at some later step never
+    reaches if the turn ends first (or is cancelled, fails, or its stream dies
+    mid-reply). The `finally` here commits that tail: it runs on return, on
+    error, and on a consumer abandoning the generator, which is how a client
+    disconnect arrives. `memory_pointer` carries a marker the loop sets so the
+    commit only fires where memory is actually on; without it - every
+    main-agent and sub-agent path - the behaviour is exactly what it was.
+    """
+    pointer = memory_pointer if isinstance(memory_pointer, dict) else None
+    try:
+        yield from _run_turn(messages, project=project, readonly=readonly,
+                             max_steps=max_steps, ref=ref, temperature=temperature,
+                             depth=depth, nested=nested, chat=chat, stop=stop,
+                             steer=steer, reasoning=reasoning, trace=trace,
+                             session=session, has_instructions=has_instructions,
+                             deadline=deadline, work=work, policy=policy,
+                             memory=memory, brain=brain, brain_state=brain_state,
+                             memory_pointer=pointer, invocation_log=invocation_log)
+    finally:
+        if pointer is not None and callable(pointer.get("commit_tail")):
+            pointer["commit_tail"]()
+
+
+def _run_turn(messages: list[dict], *, project: str | None, readonly: bool = False,
+              max_steps: int | None = None, ref: str | None = None, temperature=None,
+             depth: int = 0, nested: bool = False, chat: bool = False,
+             stop=None, steer=None, reasoning=None, trace: list | None = None,
+             session: str = "", has_instructions: bool = False, deadline: float | None = None,
+             work=None, policy: str | None = None, memory: bool = False,
+                   brain: list | None = None, brain_state: dict | None = None,
+             memory_pointer: dict | None = None, invocation_log: list | None = None):
     """`work` is the caller's WorkBudget (backend/budget.py): a nested run
     derives its slice from it, shares its deadline, cancellation and token
     pool, and everything it spends is charged to the caller. A turn driven
@@ -2950,6 +2986,25 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
         window = int((config.resolve_model(ref) or {}).get("contextWindow") or 0)
     except Exception:  # noqa: BLE001
         window = 0
+
+    def _account(kind: str, msgs: list[dict], offered_tools) -> dict:
+        """One row per model call the turn makes: what the request carried.
+
+        Opt-in (`invocation_log`): the row is the P0 telemetry line - messages,
+        tool schemas, reserved output and the verbatim conversation rows that
+        rode the request, which is the number BonsaiBench judges Rung 1 by.
+        Never raises: instrumentation must not break the call it measures.
+        """
+        if invocation_log is None:
+            return {}
+        try:
+            row = token_mod.account_request(msgs, tools=offered_tools,
+                                            max_tokens=prof_tokens, window=window,
+                                            kind=kind, budget_chars=budget)
+            invocation_log.append(row)
+            return row
+        except Exception:  # noqa: BLE001 - never break the call being measured
+            return {}
     # A shared wall clock wins: a nested worker's own deadline can only be
     # tighter than its parent's, never wider.
     if work.deadline is not None:
@@ -3026,8 +3081,11 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
     narration_nudged = False
     narration_over = False
 
-    def _salvage(names, run_check=False):
+    def _salvage(names, run_check=False, kind="salvage"):
         """One round whose only tools are the ones that can write the deliverable.
+
+        (Signature: `kind` rides in for the invocation accounting — a verify
+        salvage and a deliver salvage are different rows in the same budget.)
 
         The closing call deliberately offers no tools, which is right for a report and wrong for a
         task whose score comes from a file: the checker reads the disk, not the answer. This is the
@@ -3052,6 +3110,7 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
         got: list[str] = []
         why: list[str] = []
         calls: list = []
+        _account(kind or "salvage", ask, schemas)
         # Two attempts, and the second one is the interesting case. A salvage round exists to
         # produce one large file, which is exactly what an output cap severs: the round comes back
         # with finish_reason=length and half a write_file in it. That is our ceiling failing, not
@@ -3241,7 +3300,7 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
         # second time around - nothing here writes a new file from scratch.
         if verify and not unfinished and guidance.mechanism("verify"):
             for _ in range(SALVAGE_ROUNDS):
-                yield from _salvage(list(verify), run_check=True)
+                yield from _salvage(list(verify), run_check=True, kind="verify")
                 if evidence["verified"]:
                     break
             if not closing:
@@ -3269,6 +3328,7 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
                                 memory=caps.get("memory"))
         else:
             ask = windowed(messages + extra, budget)
+        _account("closing", ask, None)
         got: list[str] = []
         why: list[str] = []
         try:
@@ -3337,6 +3397,35 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
         caps["standing"] = (messages[0]
                             if messages and messages[0].get("role") == "system"
                             else None)
+
+        def _commit_tail() -> None:
+            """The tail a briefing never saw, committed to session memory.
+
+            Rows are indexed at the next briefing; a step can end the turn, and
+            the tool calls that decide the task must not ride only on a briefing
+            that will never come. Idempotent twice over: record()'s last-row
+            guard folds a repeat, and the pointer is bumped past the rows it
+            just indexed, so committing again is committing nothing.
+            """
+            if not session:
+                return
+            unrecorded = messages[caps["tail_start"]:]
+            if not unrecorded:
+                return
+            try:
+                session_memory.record(session, unrecorded, project=project or "")
+            except Exception:  # noqa: BLE001 - memory must never break a turn
+                pass
+            # Bumped even after a failed record: this commit is best-effort and
+            # must never raise out of the loop's own exit path (a raise here
+            # would surface during the consumer's cleanup and kill its stream).
+            caps["tail_start"] = len(messages)
+
+        # Armed only for a caller that asked for it (memory_pointer): the
+        # wrapper's finally runs it on every exit, including returns, errors,
+        # generator close from a dead stream, and an abandoned request.
+        if memory and memory_pointer is not None:
+            memory_pointer["commit_tail"] = _commit_tail
     # The project context is read once at the start of a task, not on every
     # turn. Repeating it spends the window on advice the model already followed, so
     # discovery is only offered while the transcript holds no assistant work.
@@ -3516,6 +3605,7 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
                         ctx_msgs = live
                     break
 
+            _account("step", ctx_msgs, tools)
             # One retry, and only against a ceiling the provider itself named.
             overflow_tried = False
             while True:
@@ -3607,6 +3697,7 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
                    "message": "output ceiling severed that call; retrying the round uncapped"}
             step_text, step_reason, calls = [], [], []
             retry: dict = {}
+            _account("uncapped_retry", ctx_msgs, tools)
             try:
                 yield from _drain(engine.stream_chat(ctx_msgs, ref=ref, tools=tools,
                                                      temperature=temperature, max_tokens=0,

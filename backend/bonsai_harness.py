@@ -21,12 +21,14 @@ from __future__ import annotations
 
 import json
 import threading
+import uuid
 
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from backend import agent, config, session_memory
+from backend import mind_store
 from backend import thinking as thinking_mod
 from backend import bonsai_store as store
 
@@ -34,6 +36,30 @@ from backend import bonsai_store as store
 _PREF_KEY = "bonsaiHarness"
 _DEFAULTS = {"theme": "dark", "model": "", "thinking": "high", "memoryBudget": 900}
 _MAX_STEPS = 12
+
+# The desk's standing section. The old turn endpoint never built a system row,
+# so every fresh briefing left for the model without any operating contract
+# (capsule.view only retains a standing prompt the caller already built). This
+# is the contract that always leads a request from here: the transcript is an
+# audit log the model never sees; what it sees is TASK STATE (harness-tracked),
+# the goal, memory and one action. Placeholder text for Desk v1's
+# OPERATING_CONTRACT - the exact wording is frozen with the model agent (I-001).
+STANDING = (
+    "You are the Bonsai agent: a small-context reasoning engine in a 16k window.\n"
+    "This request is a fresh briefing, not the transcript. Everything durable is "
+    "outside the window: session memory pages back what matters and TASK STATE "
+    "tracks what the harness has verified this turn.\n"
+    "Rules:\n"
+    "- Trust TASK STATE and the memory block over your recollection; the window "
+    "is not the memory.\n"
+    "- Make exactly one tool call per reply. When the task is complete, reply "
+    "`DONE: <one-line summary>` with no tool call.\n"
+    "- Never state a file's contents, a test result or a command's exit outcome "
+    "you have not run or read this task.\n"
+    "- Facts the next turn must know exactly (values, paths, IDs) are already "
+    "kept by the harness; state them plainly in your narration.")
+
+_STANDING_ROW = {"role": "system", "content": STANDING}
 
 # One cancel flag per session, so a Stop in the UI interrupts the run_turn that is
 # streaming for that session. Keyed by session id; cleared when the turn ends.
@@ -187,8 +213,34 @@ def build_app() -> FastAPI:
         rec = store.get(sid)
         if rec and _is_bonsai(rec):
             session_memory.forget_session(sid)
+            # the mind dies with its session (no resurrection, same rule as
+            # episodic memory); a failure here still deletes the session
+            try:
+                mind_store.drop(sid)
+            except Exception:  # noqa: BLE001
+                pass
         store.remove(sid)
         return {"ok": True}
+
+    # ── mind inspector (H-017 groundwork) ────────────────────────────────
+    @app.get("/api/mind/{sid}")
+    def mind_report(sid: str):
+        rec = store.get(sid)
+        if not rec or not _is_bonsai(rec):
+            return JSONResponse({"ok": False, "error": "no such bonsai session"},
+                                status_code=404)
+        try:
+            mind_store.create(sid)  # lazy: a session with no turns yet has no mind
+            return {"ok": True, "mind": {
+                "events": mind_store.event_count(sid),
+                "revision": mind_store.revision(sid),
+                "ledger": mind_store.ledger_all(sid),
+                "pins": mind_store.get_pins(sid),
+                "tasks": mind_store.task_list(sid),
+                "scratch": mind_store.scratch_all(sid),
+                "check": mind_store.check(sid)}}
+        except Exception as exc:  # noqa: BLE001 - never hide a corrupt mind
+            return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
 
     # ── memory inspector ─────────────────────────────────────────────────
     @app.get("/api/memory/{sid}")
@@ -212,6 +264,16 @@ def build_app() -> FastAPI:
     @app.post("/api/memory/{sid}/maintain")
     def memory_maintain(sid: str):
         return {"ok": True, "result": session_memory.maintain(sid, force=True)}
+
+    # ── invocation accounting (H-003) ────────────────────────────────────
+    @app.get("/api/invocations/{sid}")
+    def invocations(sid: str):
+        """Every model call this session has made, with the request accounting."""
+        rec = store.get(sid)
+        if not rec or not _is_bonsai(rec):
+            return JSONResponse({"ok": False, "error": "no such bonsai session"}, status_code=404)
+        rows = store.read_invocations(sid)
+        return {"ok": True, "calls": len(rows), "invocations": rows}
 
     # ── the turn: SSE stream of run_turn(memory=True) ────────────────────
     @app.post("/api/turn")
@@ -241,10 +303,30 @@ def build_app() -> FastAPI:
                                  "Settings, then pick it in the Bonsai model list."},
                                 status_code=400)
 
-        messages = list(rec.get("messages") or [])
+        # The transcript is the audit log; the desk is what the model receives.
+        # The standing contract leads every request from this harness and is
+        # never stored - the identity test at persist time peels exactly that
+        # one row back off, so what the session keeps is what happened.
+        messages = [_STANDING_ROW] + list(rec.get("messages") or [])
+        turn_start = len(messages)  # everything below is this turn's doing
         messages.append({"role": "user", "content": text})
         stop = _stop_event(rec["id"])
         stop.clear()
+        # H-005: the session's mind is the durable substrate behind the audit
+        # log. v0 identity: mind_id == session id. Every wire row this turn
+        # contributes is ingested under the stable id `sid/turn/index`, so a
+        # replayed or retried turn folds instead of duplicating.
+        turn_id = uuid.uuid4().hex[:12]
+        try:
+            mind_store.create(rec["id"])
+        except Exception:  # noqa: BLE001 - a failed mind never breaks the turn
+            pass
+        # A marker the loop arms: its finally then commits the tail the last
+        # briefing never indexed - the final tool calls and their results.
+        pointer: dict = {}
+        # One accounting row per model call this turn makes (H-003): what the
+        # request carried, including tool schemas and the reserved output.
+        invocations: list = []
 
         def gen():
             reply = []
@@ -261,7 +343,8 @@ def build_app() -> FastAPI:
                 for ev in agent.run_turn(messages, project=project, ref=ref, chat=False,
                                          session=rec["id"], memory=True, stop=stop,
                                          reasoning=wire if thinking else None,
-                                         max_steps=_MAX_STEPS):
+                                         max_steps=_MAX_STEPS, memory_pointer=pointer,
+                                         invocation_log=invocations):
                     if ev.get("type") == "text":
                         reply.append(ev.get("delta") or "")
                     yield "data: " + json.dumps(ev, default=str) + "\n\n"
@@ -273,14 +356,46 @@ def build_app() -> FastAPI:
             finally:
                 # run_turn does not append the assistant row to the caller's list,
                 # so persist the reply we streamed, then the whole transcript.
+                # The stored copy is `messages` minus the standing desk row (an
+                # identity test peels exactly that row back off), so the session
+                # keeps what happened - tool steps included - and nothing else.
                 text_out = "".join(reply).strip()
                 if text_out:
-                    messages.append({"role": "assistant", "content": text_out})
-                rec["messages"] = messages
+                    final = {"role": "assistant", "content": text_out}
+                    messages.append(final)
+                    # F2: the final assistant text reaches session memory here,
+                    # directly - the model's own output must be recoverably
+                    # indexed even when the turn ended without another briefing.
+                    try:
+                        session_memory.record(rec["id"], [final], project=project or "")
+                    except Exception:  # noqa: BLE001 - memory must never break a turn
+                        pass
+                rec["messages"] = [m for m in messages if m is not _STANDING_ROW]
+                # H-005: the turn's whole wire contribution (user row first,
+                # then every loop-appended row, then the final assistant row)
+                # lands in the mind under per-row stable ids. Ingestion is
+                # best-effort: the audit log is the transcript, the mind is
+                # the substrate, and neither may break a turn.
+                try:
+                    mind_store.record_rows(rec["id"], prefix=f"{rec['id']}/{turn_id}",
+                                           rows=messages[turn_start:], start_index=0)
+                except Exception:  # noqa: BLE001
+                    pass
                 store.save(rec)
+                # The turn's request accounting lands with its memory: every
+                # model call's estimate is appended, and the turn_end event
+                # carries the rollup so the console shows it live.
+                n_logged = store.append_invocations(rec["id"], invocations)
                 _clear_stop(rec["id"])
+                rollup = {"calls": len(invocations)}
+                if invocations:
+                    rollup["reserved_total"] = sum(int(r.get("reserved_total") or 0)
+                                                   for r in invocations)
+                    rollup["conversation_rows"] = sum(int(r.get("conversation_rows") or 0)
+                                                      for r in invocations)
                 yield "data: " + json.dumps({"type": "turn_end", "session": rec["id"],
-                                             "memory": session_memory.report(rec["id"])}) + "\n\n"
+                                             "memory": session_memory.report(rec["id"]),
+                                             "invocations": rollup}) + "\n\n"
 
         return StreamingResponse(gen(), media_type="text/event-stream",
                                  headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})

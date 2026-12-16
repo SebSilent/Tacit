@@ -1117,7 +1117,11 @@ class TestDeliverGuaranteeSetting(Isolated):
         import inspect
         from backend import agent as agent_mod
         from backend import policy as policy_mod
-        source = inspect.getsource(agent_mod.run_turn)
+        # The loop is the gate; run_turn is the entry that guarantees its
+        # memory commits (see _run_turn). The markers must live somewhere in
+        # that pair, wherever the body function is named.
+        source = inspect.getsource(agent_mod.run_turn) \
+            + inspect.getsource(getattr(agent_mod, "_run_turn", agent_mod.run_turn))
         config.save_prefs({"deliverGuarantee": False})
         # The loop resolves the execution policy once per turn (P3.1) and gates
         # every guarantee path on that answer. For an interactive turn the

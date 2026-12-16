@@ -178,6 +178,34 @@ def _fts(q: str) -> str:
 
 
 # ── write path: append a turn's rows ─────────────────────────────────────────
+def _call_digest(msg: dict) -> str:
+    """One addressable line naming the calls a stored assistant row made.
+
+    An assistant step is `{"role": "assistant", "tool_calls": [...]}` with an
+    empty narration; stored verbatim that row vanishes from the raw-event tier
+    (empty text), so the actions themselves become unrecallable. Both wire
+    shape (`function.name/arguments`) and record shape (`name/args`) are read,
+    so live turns and persisted transcripts index the same way.
+    """
+    parts = []
+    for call in (msg.get("tool_calls") or []):
+        if not isinstance(call, dict):
+            continue
+        fn = call.get("function") or {}
+        name = str(fn.get("name") or call.get("name") or "").strip()
+        if not name:
+            continue
+        raw = fn.get("arguments") if fn.get("arguments") is not None \
+            else call.get("args")
+        try:
+            s = json.dumps(raw, ensure_ascii=False) if not isinstance(raw, str) \
+                else raw
+        except (TypeError, ValueError):
+            s = str(raw)
+        parts.append(f"{name}({str(s or '').strip()[:120]})")
+    return " | ".join(parts)
+
+
 def record(session: str, rows, *, project: str = "") -> dict:
     """Persist newly-seen transcript rows as episodic events and distil them.
 
@@ -198,7 +226,12 @@ def record(session: str, rows, *, project: str = "") -> dict:
                 continue
             role = str(m.get("role") or "")
             text = str(m.get("content") or "").strip()
-            if role == "system" or not text:
+            if role == "system":
+                continue
+            digest = _call_digest(m)
+            if not text and digest:
+                text = f"[tool call] {digest}"
+            if not text:
                 continue
             # Idempotent against an immediate re-record (a retry, a resumed
             # turn, or the capsule-init goal record followed by the first step):

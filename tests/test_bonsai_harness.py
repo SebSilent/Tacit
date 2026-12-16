@@ -10,6 +10,7 @@ path still records nothing.
 """
 
 import json
+import sqlite3
 import sys
 import tempfile
 import unittest
@@ -18,9 +19,21 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from backend import agent, bonsai_harness, config, plugin_manager, session_memory  # noqa: E402
+from backend import agent, bonsai_harness, bonsai_store, config, mind_store, \
+    plugin_manager, session_memory  # noqa: E402
 from backend.ai import engine  # noqa: E402
 from tests.helpers import state_paths  # noqa: E402
+
+
+def _mind_events(sid: str) -> list[dict]:
+    """The session mind's events in insertion order (ext_id, role, text)."""
+    con = sqlite3.connect(str(mind_store._db_path(sid)))
+    try:
+        con.row_factory = sqlite3.Row
+        return [dict(r) for r in con.execute(
+            "SELECT ext_id, role, text FROM events ORDER BY rowid")]
+    finally:
+        con.close()
 
 
 class BonsaiHarnessTest(unittest.TestCase):
@@ -133,6 +146,202 @@ class BonsaiHarnessTest(unittest.TestCase):
         msgs = c.get("/api/sessions/" + sid).json()["session"]["messages"]
         self.assertEqual([m["role"] for m in msgs], ["user", "assistant"])
         self.assertIn("SQLite", msgs[1]["content"])
+
+    # ── the desk, F1-F3 fixed ────────────────────────────────────────────
+    def test_turn_desk_has_a_standing_contract(self):
+        # F1: the old endpoint left for the model with no standing system row
+        # at all (capsule.view retains only a standing prompt the caller
+        # built). The desk must now always open with the harness contract.
+        c = self._client()
+        sid = c.post("/api/sessions", json={"title": "T"}).json()["session"]["id"]
+        seen = []
+        real = engine.stream_chat
+
+        def spy(msgs, **k):
+            seen.append(list(msgs))
+            return iter([{"type": "text", "delta": "done."}, {"type": "done", "model": None}])
+        engine.stream_chat = spy
+        try:
+            self._sse(c, sid, "hello")
+        finally:
+            engine.stream_chat = real
+        self.assertTrue(seen, "the model was never called")
+        first = seen[0][0]
+        self.assertEqual(first["role"], "system")
+        self.assertIn("fresh briefing", first["content"])
+        self.assertIn("one tool call", first["content"])
+        # every call this turn made saw the contract
+        self.assertTrue(all(rows[0]["role"] == "system" for rows in seen))
+
+    def test_stored_transcript_stays_an_audit_log(self):
+        # The standing row is desk assembly, not history: the session keeps
+        # what happened and nothing else.
+        c = self._client()
+        sid = c.post("/api/sessions", json={"title": "T"}).json()["session"]["id"]
+        self._sse(c, sid, "hello")
+        msgs = c.get("/api/sessions/" + sid).json()["session"]["messages"]
+        self.assertEqual([m["role"] for m in msgs], ["user", "assistant"])
+
+    def test_final_assistant_reaches_memory(self):
+        # F2: the loop never wrote the assistant row; the endpoint persisted it
+        # to the store only, so memory's index never saw the model's own answer.
+        c = self._client()
+        sid = c.post("/api/sessions", json={"title": "T"}).json()["session"]["id"]
+        self._sse(c, sid, "hello")
+        roles = [e["role"] for e in session_memory.recent_events(sid, 10)]
+        self.assertIn("assistant", roles)
+        last_event = session_memory.recent_events(sid, 1)[0]
+        self.assertEqual(last_event["role"], "assistant")
+        self.assertIn("SQLite", last_event["text"])
+
+    def test_final_tool_activity_reaches_memory(self):
+        # F3: rows are indexed when the NEXT briefing opens; a turn's final
+        # tool step ends the turn with no later briefing, so its calls and
+        # results used to fall off the index entirely. The loop's commit must
+        # put them in - and name the calls that carry no narration.
+        c = self._client()
+        sid = c.post("/api/sessions", json={"title": "T"}).json()["session"]["id"]
+        real = engine.stream_chat
+        calls = {"used": False}
+
+        def scripted(msgs, **k):
+            if not calls["used"]:
+                calls["used"] = True
+                return iter([{"type": "tool_calls", "calls": [
+                    {"id": "c1", "name": "run_shell", "arguments":
+                        json.dumps({"command": "echo hi"})}]},
+                    {"type": "done", "model": None}])
+            return iter([{"type": "text", "delta": "echoed."}, {"type": "done", "model": None}])
+        engine.stream_chat = scripted
+        try:
+            self._sse(c, sid, "run echo hi")
+        finally:
+            engine.stream_chat = real
+        events = session_memory.recent_events(sid, 20)
+        names = [e["role"] for e in events]
+        self.assertIn("tool", names)
+        self.assertIn("assistant", names)
+        # the call row itself survived, even with a blank narration
+        text = " ".join(str(e["text"]) for e in events)
+        self.assertIn("run_shell", text)
+        self.assertIn("echo hi", text)
+
+    def test_final_tail_committed_without_a_later_briefing(self):
+        # The sharpest form of F3: a step whose rows are appended and whose
+        # turn returns in the SAME iteration - an ask hand-back here - has no
+        # later briefing to index them. Only the loop's exit commit can, so
+        # this is the regression test for the `finally` in run_turn.
+        c = self._client()
+        sid = c.post("/api/sessions", json={"title": "T"}).json()["session"]["id"]
+        real = engine.stream_chat
+
+        def scripted(msgs, **k):
+            return iter([{"type": "tool_calls", "calls": [
+                {"id": "c9", "name": "ask", "arguments":
+                    json.dumps({"question": "which database?"})}]},
+                {"type": "done", "model": None}])
+        engine.stream_chat = scripted
+        try:
+            self._sse(c, sid, "which database do you need?")
+        finally:
+            engine.stream_chat = real
+        text = " ".join(str(e["text"]) for e in session_memory.recent_events(sid, 20))
+        self.assertIn("ask", text)
+        self.assertIn("which database", text)
+
+    # ── the mind substrate (H-005/H-007) ─────────────────────────────────
+    def test_turn_ingests_wire_rows_into_the_session_mind(self):
+        # every wire row the turn contributes lands in .mind under stable
+        # per-row ids `sid/<turn>/<index>`; index 0 is the user turn
+        c = self._client()
+        sid = c.post("/api/sessions", json={"title": "T"}).json()["session"]["id"]
+        self._sse(c, sid, "hello")
+        rep = c.get("/api/mind/" + sid).json()["mind"]
+        self.assertEqual(rep["events"], 2)  # user turn + final assistant
+        evs = _mind_events(sid)
+        self.assertEqual([e["role"] for e in evs], ["user", "assistant"])
+        self.assertIn("hello", evs[0]["text"])
+        self.assertIn("SQLite", evs[1]["text"])
+        self.assertTrue(evs[0]["ext_id"].startswith(f"{sid}/"))
+        self.assertTrue(evs[0]["ext_id"].endswith("/0"))
+        self.assertTrue(evs[1]["ext_id"].endswith("/1"))
+        # both rows share one turn prefix
+        self.assertEqual(evs[0]["ext_id"].rsplit("/", 1)[0],
+                         evs[1]["ext_id"].rsplit("/", 1)[0])
+
+    def test_session_delete_drops_the_mind(self):
+        c = self._client()
+        sid = c.post("/api/sessions", json={"title": "T"}).json()["session"]["id"]
+        self._sse(c, sid, "hello")
+        self.assertTrue(mind_store._db_path(sid).exists())
+        c.delete("/api/sessions/" + sid)
+        self.assertFalse(mind_store._db_path(sid).exists(),
+                         "the mind dies with its session")
+
+    def test_mind_endpoint_on_unknown_session_404s(self):
+        c = self._client()
+        self.assertEqual(c.get("/api/mind/nope").status_code, 404)
+
+    # ── invocation accounting (H-003) ────────────────────────────────────
+    def test_every_model_call_leaves_an_accounting_row(self):
+        # A turn that makes two model calls (step + closing) must land exactly
+        # two accounting rows in the session log, each with the request budget.
+        c = self._client()
+        sid = c.post("/api/sessions", json={"title": "T"}).json()["session"]["id"]
+        real = engine.stream_chat
+        state = {"n": 0}
+
+        def two_rounds(msgs, **k):
+            state["n"] += 1
+            if state["n"] == 1:
+                return iter([{"type": "text", "delta": "one"},
+                             {"type": "tool_calls", "calls": [
+                                 {"id": "c1", "name": "run_shell",
+                                  "arguments": json.dumps({"command": "ls"})}]},
+                             {"type": "done", "model": None}])
+            # an empty narration is what forces the closing report path
+            return iter([{"type": "done", "model": None}])
+        engine.stream_chat = two_rounds
+        try:
+            events = self._sse(c, sid, "go")
+        finally:
+            engine.stream_chat = real
+        rows = c.get("/api/invocations/" + sid).json()["invocations"]
+        # step (tool call) + step (the empty round still billed a call) +
+        # closing: a narration-free step is the branch that summons _report()
+        self.assertEqual([r["kind"] for r in rows], ["step", "step", "closing"])
+        for r in rows:
+            self.assertGreater(r["messages_tokens"], 0)
+            self.assertIn("reserved_total", r)
+            self.assertIn("conversation_rows", r)
+            self.assertIn("at", r)
+        end = [e for e in events if e.get("type") == "turn_end"][0]
+        self.assertEqual(end["invocations"]["calls"], 3)
+
+    def test_desk_replays_no_historical_rows(self):
+        # Rung 1 in one number: whatever the earlier transcript holds, a turn's
+        # request carries only its own capsule - the goal row and memory, never
+        # previous turns' message rows.
+        c = self._client()
+        sid = c.post("/api/sessions", json={"title": "T"}).json()["session"]["id"]
+        real = engine.stream_chat
+
+        def quiet(msgs, **k):
+            return iter([{"type": "text", "delta": "noted."}, {"type": "done", "model": None}])
+        engine.stream_chat = quiet
+        try:
+            # two turns of history first; the third turn must not replay them
+            self._sse(c, sid, "first turn about Postgres")
+            self._sse(c, sid, "second turn about Redis")
+        finally:
+            engine.stream_chat = real
+        rows = bonsai_store.read_invocations(sid)
+        self.assertTrue(rows)
+        # every step row of the final turn is a pure desk: standing, mode,
+        # memory, the goal, the action request - no assistant/tool row at all
+        steps = [r for r in rows if r["kind"] == "step"]
+        self.assertEqual(steps[-1]["conversation_rows"], 0)
+        self.assertEqual(steps[-1]["message_count"], 5)  # standing, mode, memory, goal, action
 
     def test_thinking_levels_are_model_discovered_not_static(self):
         c = self._client()
