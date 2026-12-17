@@ -1319,3 +1319,34 @@ def reasoning_for(level: str | None) -> str | None:
     if not lv:
         return None
     return REASONING_EFFORT.get(lv, lv)
+
+
+# ── parallel tool calls ─────────────────────────────────────────────────────
+# How many non-exclusive tool calls one round may run at once. The agent loop
+# plans rounds DSH-style: calls in model order, a bounded pool of the calls the
+# policy table classifies as safe to overlap, and every unclassified or
+# mutating call as a barrier the pool must drain before it runs. This block is
+# at the file's end because everything above it is cited by `path:line` in the
+# documentation, and shifting those citations for a constant's neighbourhood is
+# a cost the constant does not have to be worth.
+#
+# The same three-step resolution every other limit uses, in the same order the
+# turn-budget table reads: environment first (a pinned deploy cannot be talked
+# out of its limit by a click), then the stored preference, then the constant.
+PARALLEL_CALLS_MAX = int(os.environ.get("TACIT_PARALLEL_CALLS", "4"))
+PARALLEL_CALLS = ("parallelCalls", "TACIT_PARALLEL_CALLS", "PARALLEL_CALLS_MAX", 1, 8)
+
+
+def parallel_calls() -> int:
+    """Concurrent tool calls one round may overlap; 4 is the shipped default."""
+    pref_key, env_key, const_key, lo, hi = PARALLEL_CALLS
+    raw = os.environ.get(env_key)
+    if raw is None:
+        raw = prefs().get(pref_key)
+    if raw is None:
+        raw = globals()[const_key]
+    try:
+        value = int(str(raw).strip())
+    except (TypeError, ValueError):
+        value = int(globals()[const_key])
+    return max(lo, min(hi, value))

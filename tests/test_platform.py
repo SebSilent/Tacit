@@ -1077,7 +1077,7 @@ class TestVersionControlPermission(Isolated):
         for allowed in (False, True):
             config.save_prefs({"allowVersionControl": allowed})
             size = len(prompts.system_prompt(None, False, chat=False))
-            self.assertLess(size, 1250, f"prompt grew to {size} chars with allow={allowed}")
+            self.assertLess(size, 1350, f"prompt grew to {size} chars with allow={allowed}")
 
 
 class TestDeliverGuaranteeSetting(Isolated):
@@ -2043,7 +2043,7 @@ class TestGuidance(Isolated):
             self.assertLessEqual(len(c), guidance.MAX_BLOCK)
 
     def test_the_standing_prompt_never_carries_guidance(self):
-        """The whole point: the cached prompt stays tiny, 1141 chars on Windows.
+        """The whole point: the cached prompt stays tiny, 1266 chars on Windows.
 
         The number is Windows-only because the platform line changes per OS, and the
         sandbox note does too (T0): each OS names its own walls. Windows pins the exact
@@ -2055,9 +2055,9 @@ class TestGuidance(Isolated):
         from backend.ai import prompts
         p = prompts.system_prompt("", False, chat=False)
         if config.OS == "Windows":
-            self.assertEqual(len(p), 1141)
+            self.assertEqual(len(p), 1266)
         else:
-            self.assertLessEqual(len(p), 1250,
+            self.assertLessEqual(len(p), 1300,
                                  f"{config.OS} prompt is {len(p)} chars")
         for frag in ("Do it now", "project's own instructions", "step(s) left",
                      "Out of steps"):

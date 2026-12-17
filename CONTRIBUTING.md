@@ -20,7 +20,7 @@ runner, and Tacit installs neither (`README.md:314-315`).
 |---|---|
 | `backend/` | the server, the agent loop, and every policy decision |
 | `backend/routers/` | thin HTTP and WebSocket surfaces, one per domain (`backend/main.py:14`) |
-| `backend/ai/` | provider transports and the prompt segments (`backend/ai/prompts.py:10-76`) |
+| `backend/ai/` | provider transports and the prompt segments (`backend/ai/prompts.py:10-78`) |
 | `backend/plugins/` | bundled plugins, one file each |
 | `static/` | the frontend, served as-is from `config.STATIC_DIR` (`backend/config.py:81`, `backend/main.py:196`) |
 | `tests/` | the suite, plus `tests/helpers.py` and `tests/fake_mcp_server.py` |

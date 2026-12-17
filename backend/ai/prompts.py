@@ -23,6 +23,8 @@ Rules:
 - If a command fails, read the error and change approach. Do not retry variants of a command
   the platform does not have.
 - Report what you actually did, including anything that failed.
+- Independent calls may ride one reply and run together. A call that needs an earlier
+  result waits for its own later step.
 {vcs}"""
 
 # Bonsai is a standalone harness at /bonsai (backend/bonsai_harness.py); it does

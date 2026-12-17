@@ -2473,11 +2473,14 @@ def _spool(name: str, result: str, ctx: dict) -> str:
 
 
 def _run_parallel(specs: list[tuple], ctx: dict, results: dict):
-    """Run independent delegations concurrently, merging their event streams.
+    """Run independent tool calls of one round concurrently, merging their streams.
 
     ``specs`` is a list of ``(call_id, name, args)``; each result lands in
     ``results`` keyed by call id, so the caller can still report them in the order
-    the model asked for them.
+    the model asked for them. The caller only puts a call in ``specs`` when its
+    policy says it is independent of its siblings (``_round_rung``, with the
+    policy table at this file's end), so overlap is the whole point, never the
+    mechanism the results rely on.
 
     Sub-agents are read-only and independent, so there is nothing to serialise
     beyond the order results are reported in. Running four of them one after
@@ -2490,6 +2493,14 @@ def _run_parallel(specs: list[tuple], ctx: dict, results: dict):
     def worker(cid: str, name: str, args: dict):
         out: dict = {}
         outs[cid] = out
+        # A stopped turn must not start new work. Stop is checked here as well as
+        # in the serial loop, because a worker starts out of the planning order
+        # and would otherwise launch after the turn it belonged to died.
+        stop = (ctx or {}).get("stop")
+        if stop is not None and stop.is_set():
+            out["result"] = "cancelled before the call started (the turn was stopped)"
+            q.put(("end", cid))
+            return
         # Timed here, not by the caller: a delegation runs concurrently, so by the
         # time the main loop picks the result up the wall clock has moved on and the
         # only honest number is the one the worker saw. A sub-agent sweep is the
@@ -2568,8 +2579,11 @@ def _tool_meta(name: str, out: dict, result: str) -> dict:
     if m is None:
         # Tool-declared facts ride one level up on out; everything except
         # the plumbing keys is the tool's own truth, whatever its schema.
+        # `elapsed_ms` is the scheduler's own timing, not the tool's: a
+        # concurrent worker stamps it on the same dict, and counting it as a
+        # declared fact swallowed a failed call's ERROR text forever.
         lifted = {k: v for k, v in out.items()
-                  if k not in ("result", "mutation", "meta")}
+                  if k not in ("result", "mutation", "meta", "elapsed_ms")}
         m = lifted if lifted else {"is_error": str(result).startswith("ERROR:")}
         out["meta"] = m
     return m
@@ -3852,9 +3866,12 @@ def _run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fal
         messages.append(assistant)
         step_tools: list[dict] = []
 
-        # Independent read-only delegations run concurrently; everything else stays
-        # serial and in the order the model asked for it, because each result has to
-        # pair back up with the call that requested it.
+        # A model that may issue parallel tool calls can answer with several at once.
+        # The scheduler decides where overlap is safe: `_round_rung` (with the policy
+        # table, at this file's end) picks the leftmost bounded run a turn may run
+        # together, and everything else keeps its serial, model-asked order, because
+        # each result has to pair back up with the call that requested it and a
+        # write's evidence assumes it ran alone.
         parsed = [(c, parse_args(c["arguments"])) for c in calls]
         broken = _severed(calls, required)
         # `ask` is intercepted before anything executes: it is the turn handing a
@@ -3883,14 +3900,25 @@ def _run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fal
                                   "tools": step_tools})
                 yield {"type": "done", "status": "completed"}
                 return
-        batch = [(c["id"], c["name"], a) for c, a in parsed if c["name"] == SUBTASK]
+        # Calls that may never reach a worker are not classified at all: a severed
+        # call executed by a worker while the loop below reports it as cut off would
+        # be exactly the lie the `broken` branch exists to prevent. The policy is
+        # the harness's own, never the model's claim: whatever the table and the
+        # argument split cannot call safe runs `exclusive`, in the model's order,
+        # after the concurrent group before it has fully landed.
+        specs = [(c["id"], c["name"], a) for c, a in parsed if c["id"] not in broken]
         parallel: dict = {}
-        if len(batch) > 1 and depth == 0 and not readonly:
-            for cid, name, bargs in batch:
+        rung: list = []
+        if depth == 0:
+            rung = _round_rung(specs)
+        if rung:
+            for cid, name, bargs in rung:
                 yield {"type": "tool_start", "name": name, "args": bargs, "id": cid}
+            kind = "sub-agents" if all(n == SUBTASK for _, n, _ in rung) \
+                else "calls"
             yield {"type": "notify", "level": "info",
-                   "message": f"running {len(batch)} sub-agents concurrently"}
-            yield from _run_parallel(batch, ctx, parallel)
+                   "message": f"running {len(rung)} {kind} concurrently"}
+            yield from _run_parallel(rung, ctx, parallel)
 
         for c, args in parsed:
             if stop is not None and stop.is_set():
@@ -4191,3 +4219,91 @@ def _run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fal
 
     yield {"type": "notify", "message": f"stopped after {steps} steps", "level": "warn"}
     yield {"type": "done", "status": "budget_exceeded"}
+
+
+# ── parallel tool calls: scheduling policy and the round planner ──────────
+# DSH schedules tool calls on the receiving side and never trusts the model's
+# compliance: every call is classified by policy, an exclusive call is a
+# barrier, and the concurrent pool is bounded however many calls the model
+# piled into one round. This whole block sits at the module's end because
+# every line below the loop it serves is cited by number in the
+# documentation, and an insertion there would walk a hundred `path:line`
+# citations off their claims for the sake of a constant's neighbourhood.
+#
+# The policy is execution metadata, deliberately separate from the tool
+# schemas: nothing the model reads says which tool may overlap which, so a
+# table cannot become part of a wire cost nobody measured. What the model
+# sees instead is one line in the standing prompt telling it that independent
+# calls may be batched (the Hermes half of the hybrid), and the receipt is
+# this side's scheduler, which stays correct even when it is not believed.
+#
+#   parallel  - no shared mutable state; may overlap any non-exclusive sibling
+#               (delegations and pure network reads)
+#   readonly  - reads a store or the tree; may overlap `readonly` and
+#               `parallel` siblings, never an exclusive one
+#   exclusive - barrier: everything before it must land, then it runs alone
+#
+# Fail closed: a name the table does not classify is exclusive. Plugin tools,
+# direct MCP tools, `research`, `browser`, the background controllers, the
+# `ask` tool and every future addition run serially until someone reads the
+# tool and says otherwise.
+POLICY_PARALLEL = "parallel"
+POLICY_READONLY = "readonly"
+POLICY_EXCLUSIVE = "exclusive"
+
+# The per-tool table. `evidence` is split by action inside `tool_policy`, so
+# it has no row here: recording a fact mutates the ledger, reading one does not.
+_TOOL_POLICY = {
+    SUBTASK: POLICY_PARALLEL,
+    "fetch": POLICY_PARALLEL,
+    "read_file": POLICY_READONLY,
+    "list_files": POLICY_READONLY,
+    "glob_files": POLICY_READONLY,
+    "grep_files": POLICY_READONLY,
+    "skill": POLICY_READONLY,
+    "bg_output": POLICY_READONLY,
+    "memory_recall": POLICY_READONLY,
+    "session_archive": POLICY_READONLY,
+    "mcp_list_servers": POLICY_READONLY,
+    "mcp_search_tools": POLICY_READONLY,
+}
+
+_EVIDENCE_READ_ACTIONS = ("get", "list")
+
+
+def tool_policy(name: str, args: dict | None = None) -> str:
+    """The scheduling policy of one call, by name and - where it matters - by
+    arguments. Unknown names return `exclusive`, so a class this table has
+    never read runs alone instead of racing something it could disturb."""
+    if name == "evidence":
+        action = str((args or {}).get("action") or "get").strip().lower()
+        return POLICY_READONLY if action in _EVIDENCE_READ_ACTIONS else POLICY_EXCLUSIVE
+    return _TOOL_POLICY.get(name, POLICY_EXCLUSIVE)
+
+
+def _round_rung(specs: list[tuple]) -> list[tuple]:
+    """The leftmost contiguous run of non-exclusive calls, bounded.
+
+    DSH walks a round in model order and closes its pool at every exclusive
+    call; the same walk here yields the prefix rung, and a rung shorter than
+    two is no concurrency at all. Everything past a barrier - and everything
+    past the concurrency cap - is left to the serial loop in its model
+    position, which is where the ordering guarantee lives. An identical call
+    closes the rung as well, at the position its twin opened: two workers
+    running one call at once is the failure the serial loop's repeat guard
+    exists to prevent, so the twin is answered there, after the group lands.
+    """
+    if len(specs) < 2:
+        return []
+    cap = config.parallel_calls()
+    rung: list[tuple] = []
+    seen: set = set()
+    for spec in specs:
+        identity = (spec[1], _call_identity(spec[2] or {}))
+        if identity in seen or tool_policy(spec[1], spec[2]) == POLICY_EXCLUSIVE:
+            break
+        seen.add(identity)
+        rung.append(spec)
+        if len(rung) >= cap:
+            break
+    return rung if len(rung) > 1 else []

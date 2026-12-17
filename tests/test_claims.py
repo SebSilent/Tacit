@@ -538,11 +538,12 @@ class TestPublishedFigures(Isolated):
     """The comparison table is measured from this code, so it must still match."""
 
     def test_base_prompt_keeps_its_published_bound(self):
-        # 1,141 published: the 974 base plus the derived sandbox note (T0,
+        # 1,266 published: the 1,099 base plus the derived sandbox note (T0,
         # PLAN 20.2). The bound exists so a future block cannot creep in
-        # unpriced; raise it only with a README update in the same change.
+        # unpriced; raise it only with a README update in the same change,
+        # because this is the figure the cost table publishes.
         from backend.ai import prompts
-        self.assertLessEqual(len(prompts.system_prompt(None, False, chat=False)), 1250)
+        self.assertLessEqual(len(prompts.system_prompt(None, False, chat=False)), 1350)
 
     def test_minimal_profile_is_seven_core_tools(self):
         from backend import profiles

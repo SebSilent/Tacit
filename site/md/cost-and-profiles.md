@@ -6,11 +6,11 @@ and "everything on" is one action with a known price (`backend/profiles.py:3-9`)
 
 ## What the fixed cost is made of
 
-The standing prompt is assembled in one function (`backend/ai/prompts.py:183`-196`):
+The standing prompt is assembled in one function (`backend/ai/prompts.py:263`-328`):
 
 | Part | Source | When it appears |
 |---|---|---|
-| Base instructions | `backend/ai/prompts.py:10-26` | always, or `SUBAGENT` (`:69-76`) for a delegated run |
+| Base instructions | `backend/ai/prompts.py:10-31` | always, or `SUBAGENT` (`:80-87`) for a delegated run |
 | The version-control rule | `backend/ai/prompts.py:4-8`, chosen at `:179` | always, and it tracks the setting so the prompt never claims something the shell guard would refuse |
 | Project scope | `backend/ai/prompts.py:69`-37`, added at `:167-168` | when the session has a usable project (`backend/config.py:1007`) |
 | Scratch-workspace notice | `backend/ai/prompts.py:62`-44`, added at `:169-174` | when there is no usable project and a session id, so the model is told where it is working |
@@ -21,8 +21,8 @@ On top of that sits the tool schemas, then plugin tools, then memory, then any e
 schemas. `cost_of` returns those five numbers separately rather than one total, so a reader can see
 which part of the bill moved (`backend/profiles.py:271-275`).
 
-The published figures are in the README: 1141 characters of standing instructions, about 810 tokens on
-Minimal and 2,273 on Default (`README.md:19-21`). A test reads the table back out of the README and
+The published figures are in the README: 1266 characters of standing instructions, about 841 tokens on
+Minimal and 2,304 on Default (`README.md:19-21`). A test reads the table back out of the README and
 re-measures it against `cost_of`, because 1,889 stayed published for a while after the schemas grew
 past it and nothing noticed.
 
@@ -125,7 +125,7 @@ machine, not from their documentation.
 
 | | Tacit | Claude Code | Hermes | little-coder | DSH |
 |---|---|---|---|---|---|
-| Standing prompt | **1141 chars** | large + CLAUDE.md | 23,367 chars | 7,747 chars | 6,195 chars |
+| Standing prompt | **1266 chars** | large + CLAUDE.md | 23,367 chars | 7,747 chars | 6,195 chars |
 | Tool schemas | **7.7 KB / 22** (four more helpers once an MCP server is configured) | all sent every turn | 52.5 KB / 32 | 10.4 KB / ~29 | 26.7 KB / 25 |
 | External tools | **lazy, 4 helpers** | direct | direct | direct | direct |
 | Compaction trigger | **window âˆ’ 33K reserve** | window âˆ’ ~33K reserve | 50% (75% under 512K) | delegated | delegated |

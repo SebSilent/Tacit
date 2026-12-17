@@ -185,7 +185,7 @@ prose is ordinary reasoning, so it is stored and replayed whole. The request car
 of an intermediate step instead, prose at 1500 characters and reasoning at 2500
 (`backend/agent.py:2718-2719`), and one rewrite earns its place there: a block that disclaims the
 replay ("there is no previous thinking to reproduce") becomes a neutral note, because replayed back
-it is the example the next step imitates (`backend/agent.py:2734`). The same bound and the same note
+it is the example the next step imitates (`backend/agent.py:2748`). The same bound and the same note
 are applied when a later turn rebuilds its request from stored rows (`backend/agent.py:2786`), so
 storage is never where a transform happens. A final answer is never capped.
 

@@ -869,7 +869,7 @@ class TestStandalone(Isolated):
     def test_the_core_prompt_stays_lean(self):
         from backend.ai import prompts
         size = len(prompts.system_prompt(None, False, chat=False))
-        self.assertLess(size, 1200, f"the standing prompt grew to {size} characters")
+        self.assertLess(size, 1300, f"the standing prompt grew to {size} characters")
 
 
 class TestAnalyzer(Isolated):

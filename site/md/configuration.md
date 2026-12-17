@@ -112,6 +112,16 @@ instead of only testing the happy path (`backend/proctools.py:118-130`).
 | `TACIT_DEBUG` | off | `backend/debuglog.py:36-49` |
 | `TACIT_PLAYWRIGHT_PATH` | auto-detected | `backend/config.py:268` |
 | `TACIT_SKILL_INDEX_LIMIT` | `24` | `backend/config.py:314` |
+| `TACIT_PARALLEL_CALLS` | `4` | `backend/config.py:1336` |
+
+`TACIT_PARALLEL_CALLS` bounds how many tool calls of one round may run at once, 1 through 8.
+It is the concurrency cap of the scheduler (`backend/agent.py:4284-4309`): a model may answer one
+round with several calls, and the loop classifies every call by a policy table that stays out of
+the model-visible schemas (`backend/agent.py:4224-4281`). Read-only tools and delegations join a
+bounded concurrent group; an unknown tool, a mutating tool or any call the table has not judged
+runs as a barrier, in the model's order, after the group before it has fully landed. The
+`evidence` tool shows how far an argument may reach: `add` (recording a fact) is a barrier while
+`get` and `list` join a group, because the same name can be either a read or a write there.
 
 `read_file` has its own, much larger ceiling because a file is the one result the agent may have to
 reproduce whole (`backend/config.py:163`, `:164`).
@@ -241,6 +251,7 @@ Plain JSON at `~/.tacit/prefs.json` (`backend/config.py:88`), written through
 | `noContextFiles` | `backend/routers/api.py:1112`, `:897` | stop reading `AGENTS.md` and friends |
 | `memoryBudget` | `backend/memory_store.py:142` | startup memory ceiling in tokens |
 | `memoryBudgetOverride` | `backend/memory_store.py:147` | lifts the 500 ceiling to 100,000 |
+| `parallelCalls` | `backend/config.py:1340` | 1 through 8, default 4; overridden by `TACIT_PARALLEL_CALLS` |
 
 The sound switches have no environment variable. That is deliberate: they describe the machine the
 server is on, and a person who silenced it wants every device pointed at this install to stay
