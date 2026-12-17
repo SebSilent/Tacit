@@ -150,9 +150,9 @@ class BonsaiHarnessTest(unittest.TestCase):
 
     # ── the desk, F1-F3 fixed ────────────────────────────────────────────
     def test_turn_desk_has_a_standing_contract(self):
-        # F1: the old endpoint left for the model with no standing system row
-        # at all (capsule.view retains only a standing prompt the caller
-        # built). The desk must now always open with the harness contract.
+        # F1 + H-017 seam: the DEFAULT request is the compiled desk (its
+        # OPERATING_CONTRACT is the frozen §2 wording); the legacy fallback
+        # keeps the harness STANDING when the desk cannot build.
         c = self._client()
         sid = c.post("/api/sessions", json={"title": "T"}).json()["session"]["id"]
         seen = []
@@ -163,15 +163,21 @@ class BonsaiHarnessTest(unittest.TestCase):
             return iter([{"type": "text", "delta": "done."}, {"type": "done", "model": None}])
         engine.stream_chat = spy
         try:
-            self._sse(c, sid, "hello")
+            events = self._sse(c, sid, "hello")
         finally:
             engine.stream_chat = real
         self.assertTrue(seen, "the model was never called")
         first = seen[0][0]
         self.assertEqual(first["role"], "system")
-        self.assertIn("fresh briefing", first["content"])
-        self.assertIn("one tool call", first["content"])
-        # every call this turn made saw the contract
+        self.assertIn("Bonsai desk system", first["content"],
+                      "the desk's OPERATING_CONTRACT leads the request")
+        self.assertIn("=== HEADER ===", first["content"])
+        self.assertIn("=== /OPERATING_CONTRACT ===", first["content"])
+        # the stream announced which briefing was used
+        notify = " ".join(e.get("message", "") for e in events
+                          if e.get("type") == "notify")
+        self.assertTrue(notify.startswith("desk "), notify)
+        # every call this turn made saw the desk
         self.assertTrue(all(rows[0]["role"] == "system" for rows in seen))
 
     def test_stored_transcript_stays_an_audit_log(self):
@@ -355,7 +361,9 @@ class BonsaiHarnessTest(unittest.TestCase):
         # memory, the goal, the action request - no assistant/tool row at all
         steps = [r for r in rows if r["kind"] == "step"]
         self.assertEqual(steps[-1]["conversation_rows"], 0)
-        self.assertEqual(steps[-1]["message_count"], 5)  # standing, mode, memory, goal, action
+        # the desk path's request is desk system + percept user row: no
+        # standing/mode/memory/goal/action capsule rails above it
+        self.assertEqual(steps[-1]["message_count"], 2)
 
     def test_thinking_levels_are_model_discovered_not_static(self):
         c = self._client()

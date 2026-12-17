@@ -142,19 +142,17 @@ class SearchTest(unittest.TestCase):
                              mind_search.MAX_EVIDENCE)
 
     def test_budget_exhausts_exactly_at_max_steps(self):
-        self._seed_chain()
-        from backend import mind_daemons
-        mind_daemons.indexer_pass(self.mind)  # relation graph gives the graph
-        # operator follow-ups; with beam=1 they claim the one frontier slot
-        # every step, the chain's second clause never gets issued, and the
-        # only way out is the step budget (each step is durable, so the cap
-        # is exact)
-        s = mind_search.start(self.mind, "the first clause is about the pool "
-                                         "then the second clause is about "
-                                         "the deploy", beam=1, max_steps=2)
+        # a four-clause chain cannot finish inside two steps no matter what
+        # the operators return: clause three and four are still queued when
+        # the budget fires, so the terminal is budget-exhausted (each step
+        # durable, so the cap is exact), not an infinite loop
+        s = mind_search.start(self.mind, "first the pool then the deploy "
+                                         "then who verified then the "
+                                         "terminal code", beam=8, max_steps=2)
         final = mind_search.run_to_completion(self.mind, s["search_id"])
         self.assertEqual(final["status"], "budget-exhausted")
         self.assertEqual(final["steps"], 2)
+        self.assertTrue(final["frontier"], "work must remain for a resumption")
 
     def test_unknown_search_is_an_error_not_a_crash(self):
         self.assertEqual(mind_search.step(self.mind, "srch-none"),

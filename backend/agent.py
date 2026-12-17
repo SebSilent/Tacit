@@ -2881,8 +2881,11 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
              session: str = "", has_instructions: bool = False, deadline: float | None = None,
              work=None, policy: str | None = None, memory: bool = False,
              brain: list | None = None, brain_state: dict | None = None,
-             memory_pointer: dict | None = None, invocation_log: list | None = None):
-    """The turn, with its memory commits guaranteed.
+             memory_pointer: dict | None = None, invocation_log: list | None = None,
+             desk_mode: bool = False):
+    """The turn, with its memory commits guaranteed. `desk_mode` runs every
+    briefing from the caller's compiled desk (Rung 1: the request is the
+    desk, plus rows the step appended, budget-gated).
 
     `memory` opts a turn into session memory: every row the loop appends is
     indexed, including the tail that outlives the loop - the last step's tool
@@ -2903,7 +2906,8 @@ def run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fals
                              session=session, has_instructions=has_instructions,
                              deadline=deadline, work=work, policy=policy,
                              memory=memory, brain=brain, brain_state=brain_state,
-                             memory_pointer=pointer, invocation_log=invocation_log)
+                             memory_pointer=pointer, invocation_log=invocation_log,
+                             desk_mode=desk_mode if not memory else False)
     finally:
         if pointer is not None and callable(pointer.get("commit_tail")):
             pointer["commit_tail"]()
@@ -2916,7 +2920,8 @@ def _run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fal
              session: str = "", has_instructions: bool = False, deadline: float | None = None,
              work=None, policy: str | None = None, memory: bool = False,
                    brain: list | None = None, brain_state: dict | None = None,
-             memory_pointer: dict | None = None, invocation_log: list | None = None):
+             memory_pointer: dict | None = None, invocation_log: list | None = None,
+             desk_mode: bool = False):
     """`work` is the caller's WorkBudget (backend/budget.py): a nested run
     derives its slice from it, shares its deadline, cancellation and token
     pool, and everything it spends is charged to the caller. A turn driven
@@ -3374,7 +3379,7 @@ def _run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fal
     # harness-tracked capsule, the goal, the last step clipped, one action
     # request - and the transcript itself is never sent.
     capsule_on = (not chat and not nested and depth == 0
-                  and (config.small_context_mode(window) or memory))
+                  and (config.small_context_mode(window) or memory or desk_mode))
     _capsule = None
     caps: dict = {"tail_start": len(messages), "goal": "", "loaded": {}}
     if capsule_on:
@@ -3421,10 +3426,12 @@ def _run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fal
             # would surface during the consumer's cleanup and kill its stream).
             caps["tail_start"] = len(messages)
 
-        # Armed only for a caller that asked for it (memory_pointer): the
-        # wrapper's finally runs it on every exit, including returns, errors,
-        # generator close from a dead stream, and an abandoned request.
-        if memory and memory_pointer is not None:
+        # Armed for a caller that asked for it (memory_pointer) in EITHER
+        # mode: memory (session-episodic) or desk_mode (the wrapper still
+        # commits the tail to the secondary projection on every exit path,
+        # including returns, errors, generator close from a dead stream, and
+        # an abandoned request).
+        if (memory or desk_mode) and memory_pointer is not None:
             memory_pointer["commit_tail"] = _commit_tail
     # The project context is read once at the start of a task, not on every
     # turn. Repeating it spends the window on advice the model already followed, so
@@ -3471,7 +3478,40 @@ def _run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fal
         step_reason: list[str] = []
         step_errors: list = []
         try:
-            if capsule_on:
+            if capsule_on and desk_mode:
+                # The DESK briefing (the Rung-1 default): the compiled desk
+                # the caller composed IS the fresh briefing, and the rows this
+                # step appended (steers, tool pairs) ride after it under the
+                # same budget law — oldest tail rows go first, the desk and
+                # the user row never drop.
+                desk_sys = messages[0]
+                if not isinstance(desk_sys, dict) or \
+                        desk_sys.get("role") != "system":
+                    yield {"type": "error",
+                           "message": "desk mode without a system desk row"}
+                    yield {"type": "done", "status": "infrastructure_failed"}
+                    return
+                head_user = messages[1] if len(messages) > 1 and \
+                    messages[1].get("role") == "user" else None
+                tail = messages[caps["tail_start"]:]
+                caps["tail_start"] = len(messages)
+                # the audit index receives the rows leaving the desk window,
+                # same as the capsule path (in desk mode the session-episodic
+                # store is the CONSOLE's secondary projection; the mind is
+                # the substrate the endpoint indexes separately)
+                if session and (memory or desk_mode) and tail:
+                    try:
+                        session_memory.record(session, tail,
+                                              project=project or "")
+                    except Exception:  # noqa: BLE001 - memory never breaks a turn
+                        pass
+                desk_rows = [desk_sys] + ([head_user] if head_user else []) + tail
+                while tail and _chars(desk_rows) > int(budget * 0.75):
+                    tail.pop(0)
+                    desk_rows = [desk_sys] + (([head_user] if head_user
+                                               else []) + tail)
+                ctx_msgs = desk_rows
+            elif capsule_on:
                 # The fresh briefing: tail is whatever this loop appended since
                 # the last briefing, so steers land as user turns and complete
                 # assistant/tool pairs ride along. The capsule file is saved on

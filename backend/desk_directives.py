@@ -392,16 +392,30 @@ def commit_parsed_delta(mind_id: str, parsed: Parsed,
     """Apply a parsed [DELTA] through the store's pipeline, or file the parse
     failure itself as a rejection so the next desk shows a VERDICT either way.
 
-    D-numbering is harness-owned: the model never names D ids; `commits.seq`
-    is the number (D-<seq>) every verdict line and every manifest cite.
+    Omitting the block is LEGAL (contract §3 "omit when empty") and files
+    nothing: a rejection is for a violated duty (malformed/invalid delta),
+    never for an honest no-op. D-numbering is harness-owned: the model never
+    names D ids; `commits.seq` is the number (D-<seq>) every verdict line
+    and every manifest cite.
     """
-    if parsed.delta is None or not parsed.delta.get("ok"):
+    if parsed.delta is None:
+        if parsed.violations:
+            codes = sorted({v["code"] for v in parsed.violations})
+            mind_store.record_rejection(
+                mind_id, reject_id=mind_store.new_id("rej"),
+                reason=codes[0], detail="; ".join(codes),
+                delta=None, proposed_by=proposed_by)
+            return {"ok": False, "verdict": "rejected", "reason": codes[0],
+                    "detail": "; ".join(codes)}
+        return {"ok": None, "verdict": "none",
+                "reason": "no delta block in reply"}
+    if not parsed.delta.get("ok"):
         codes = sorted({v["code"] for v in parsed.violations})
-        detail = ("; ".join(codes) or "no valid DELTA in reply")
+        detail = ("; ".join(codes) or "invalid delta")
         mind_store.record_rejection(
             mind_id, reject_id=mind_store.new_id("rej"),
             reason=codes[0] if codes else "invalid_op",
-            detail=detail, delta=None, proposed_by=proposed_by)
+            detail=detail, delta=parsed.delta, proposed_by=proposed_by)
         return {"ok": False, "verdict": "rejected", "reason":
                 codes[0] if codes else "invalid_op", "detail": detail}
     return mind_store.apply_commit(

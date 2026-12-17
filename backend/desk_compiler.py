@@ -212,7 +212,8 @@ def _expand(mind_id: str, ref: str, depth: str) -> tuple[str, str]:
 
 def compile_desk(mind_id: str, task_id: str, percept: str, phase: str,
                  model_profile: str, budget, tool_schemas=None,
-                 scratch_revision=None, variant: str | None = None) -> dict:
+                 scratch_revision=None, variant: str | None = None,
+                 paged=None) -> dict:
     """Compile one desk. See the module docstring for the guarantees.
 
     `budget` is an int (total request token ceiling — the model's real window
@@ -312,6 +313,26 @@ def compile_desk(mind_id: str, task_id: str, percept: str, phase: str,
                        * _SECTION_WEIGHTS.get("EXPANDED_MEMORY", 0.25))
     kept_blocks, dropped_blocks = [], []
     used = 0
+    # the caller may pass `paged`: (ref, depth) pairs the model explicitly
+    # requested (its FOCUS/PERIPHERY paging). They expand FIRST — the model's
+    # own requests outrank salience-ordered candidates — and an unresolvable
+    # page becomes a STUBS-UNAVAILABLE note in the section, never a silent
+    # drop. All of it inside the same budget law.
+    paged_pairs = [(str(r), str(d)) for r, d in (paged or [])][:8]
+    paged_unavailable = []
+    for ref, depth in paged_pairs:
+        block, _tier = _expand(mind_id, ref, depth or "full")
+        cost = _tokens(block)
+        if not block.startswith("STUBS-UNAVAILABLE") and used + cost <= expanded_cap:
+            kept_blocks.append(block)
+            used += cost
+        elif block.startswith("STUBS-UNAVAILABLE"):
+            kept_blocks.append(f"STUBS-UNAVAILABLE {ref} (paged; not found)")
+            used += _tokens(f"STUBS-UNAVAILABLE {ref} (paged; not found)")
+            paged_unavailable.append(ref)
+        else:
+            dropped_blocks.append(ref)
+            _ = paged_unavailable
     for item in candidates:
         ref = f"{MEM_PREFIX}{item['item_id']}"
         block, _tier = _expand(mind_id, ref, "full")
