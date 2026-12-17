@@ -1,0 +1,599 @@
+{
+ "server": "http://127.0.0.1:8080",
+ "model": "/home/silent/Projects/LLM/models/Ternary-Bonsai-2.5-27B-PTQ1_0-mtp.gguf",
+ "seed": 42,
+ "baselines": [
+  "desk",
+  "append",
+  "compact",
+  "rag"
+ ],
+ "cases": [
+  {
+   "case": "fam-N1-needle-v1/0000",
+   "family": "fam-N1-needle-v1",
+   "desk": {
+    "case": "fam-N1-needle-v1/0000",
+    "passed": true,
+    "metrics": {
+     "value": true,
+     "citation": true
+    },
+    "reply": "The exact pin value for Lumen is **760**, recorded in episode **EP:155**.\n\n**Evidence:**\n- **PINS:** `pin Lumen KIND value VALUE 760 (EVIDENCE ev:case.fam-N1-needle-v1.0000.155)`\n- **EXPANDED_MEMORY:** `@mem:mem-a75d383760d3 DEPTH full SRC EP:155 Lumen is 760`",
+    "usage": {
+     "prompt_tokens": 2017,
+     "completion_tokens": 112,
+     "latency_ms": 7.82
+    },
+    "directives": [],
+    "delta": "rejected"
+   },
+   "append": {
+    "case": "fam-N1-needle-v1/0000",
+    "passed": true,
+    "metrics": {
+     "value": true,
+     "citation": true
+    },
+    "reply": "The exact pin value for Lumen is **760**, and it was recorded in **EP:155**.\n\n**Citation:**\n[EP:155] record this: the pin for Lumen is 760",
+    "usage": {
+     "prompt_tokens": 8040,
+     "completion_tokens": 52,
+     "latency_ms": 21.511
+    }
+   },
+   "compact": {
+    "case": "fam-N1-needle-v1/0000",
+    "passed": true,
+    "metrics": {
+     "value": true,
+     "citation": true
+    },
+    "reply": "The exact pin value for Lumen is **760**, and it was recorded in episode **EP:155**.",
+    "usage": {
+     "prompt_tokens": 4152,
+     "completion_tokens": 27,
+     "latency_ms": 1.138
+    }
+   },
+   "rag": {
+    "case": "fam-N1-needle-v1/0000",
+    "passed": false,
+    "metrics": {
+     "value": false,
+     "citation": false
+    },
+    "reply": "not stated",
+    "usage": {
+     "prompt_tokens": 100,
+     "completion_tokens": 3,
+     "latency_ms": 0.813
+    }
+   }
+  },
+  {
+   "case": "fam-N2-hop-chain-v1/0000",
+   "family": "fam-N2-hop-chain-v1",
+   "desk": {
+    "case": "fam-N2-hop-chain-v1/0000",
+    "passed": true,
+    "metrics": {
+     "value": true,
+     "citation": true
+    },
+    "reply": "The terminal stage is **delta**, and its security code is **denim**.\n\n**Chain of hand-offs:**\n1. **alpha** → routes to **beta** (code: amber)\n2. **beta** → passes to **gamma** (code: basil)\n3. **gamma** → passes to **delta** (code: copper)\n4. **delta** → terminal (code: denim)\n\n**Episodes cited:**\n-",
+    "usage": {
+     "prompt_tokens": 941,
+     "completion_tokens": 201,
+     "latency_ms": 6.116
+    },
+    "directives": [],
+    "delta": "rejected"
+   },
+   "append": {
+    "case": "fam-N2-hop-chain-v1/0000",
+    "passed": true,
+    "metrics": {
+     "value": true,
+     "citation": true
+    },
+    "reply": "To determine the terminal stage's security code for the pipeline starting at stage 'alpha', we must trace the sequence of hand-offs:\n\n1.  **Start at 'alpha'**: According to **[EP:0]**, the build job 'alpha' routes its output to stage 'beta'.\n2.  **Move to 'beta'**: According to **[EP:1]**, stage 'be",
+    "usage": {
+     "prompt_tokens": 220,
+     "completion_tokens": 221,
+     "latency_ms": 4.98
+    }
+   },
+   "compact": {
+    "case": "fam-N2-hop-chain-v1/0000",
+    "passed": true,
+    "metrics": {
+     "value": true,
+     "citation": true
+    },
+    "reply": "The terminal stage in the pipeline starting at 'alpha' is 'delta', and its security code is **'denim'**.\n\n**Episodes used:**\n*   **[EP:0]**: Establishes the start of the chain: 'alpha' routes to 'beta'.\n*   **[EP:1]**: Continues the chain: 'beta' passes to 'gamma'.\n*   **[EP:2]**: Continues the chai",
+    "usage": {
+     "prompt_tokens": 246,
+     "completion_tokens": 167,
+     "latency_ms": 3.833
+    }
+   },
+   "rag": {
+    "case": "fam-N2-hop-chain-v1/0000",
+    "passed": false,
+    "metrics": {
+     "value": false,
+     "citation": false
+    },
+    "reply": "not stated",
+    "usage": {
+     "prompt_tokens": 100,
+     "completion_tokens": 3,
+     "latency_ms": 0.739
+    }
+   }
+  },
+  {
+   "case": "fam-N3-state-v1/0000",
+   "family": "fam-N3-state-v1",
+   "desk": {
+    "case": "fam-N3-state-v1/0000",
+    "passed": true,
+    "metrics": {
+     "verdicts_ok": true,
+     "ledger_ok": true,
+     "rows": [
+      {
+       "label": "record-0",
+       "ok": true,
+       "reason": null,
+       "revision": 1
+      },
+      {
+       "label": "stale-bogus",
+       "ok": false,
+       "reason": "stale_revision",
+       "revision": 1
+      },
+      {
+       "label": "record-2",
+       "ok": true,
+       "reason": null,
+       "revision": 2
+      }
+     ]
+    }
+   },
+   "append": {
+    "case": "fam-N3-state-v1/0000",
+    "passed": false,
+    "metrics": {
+     "verdicts_ok": false,
+     "ledger_ok": true,
+     "rows": [
+      {
+       "label": "record-0",
+       "ok": false,
+       "reason": "stale_revision",
+       "revision": 2
+      },
+      {
+       "label": "stale-bogus",
+       "ok": false,
+       "reason": "stale_revision",
+       "revision": 2
+      },
+      {
+       "label": "record-2",
+       "ok": false,
+       "reason": "stale_revision",
+       "revision": 2
+      }
+     ]
+    },
+    "reply": "8 [EP:0]",
+    "usage": {
+     "prompt_tokens": 64,
+     "completion_tokens": 7,
+     "latency_ms": 0.852
+    }
+   },
+   "compact": {
+    "case": "fam-N3-state-v1/0000",
+    "passed": false,
+    "metrics": {
+     "verdicts_ok": false,
+     "ledger_ok": true,
+     "rows": [
+      {
+       "label": "record-0",
+       "ok": false,
+       "reason": "stale_revision",
+       "revision": 2
+      },
+      {
+       "label": "stale-bogus",
+       "ok": false,
+       "reason": "stale_revision",
+       "revision": 2
+      },
+      {
+       "label": "record-2",
+       "ok": false,
+       "reason": "stale_revision",
+       "revision": 2
+      }
+     ]
+    },
+    "reply": "8",
+    "usage": {
+     "prompt_tokens": 86,
+     "completion_tokens": 2,
+     "latency_ms": 0.613
+    }
+   },
+   "rag": {
+    "case": "fam-N3-state-v1/0000",
+    "passed": false,
+    "metrics": {
+     "verdicts_ok": false,
+     "ledger_ok": true,
+     "rows": [
+      {
+       "label": "record-0",
+       "ok": false,
+       "reason": "stale_revision",
+       "revision": 2
+      },
+      {
+       "label": "stale-bogus",
+       "ok": false,
+       "reason": "stale_revision",
+       "revision": 2
+      },
+      {
+       "label": "record-2",
+       "ok": false,
+       "reason": "stale_revision",
+       "revision": 2
+      }
+     ]
+    },
+    "reply": "not stated",
+    "usage": {
+     "prompt_tokens": 76,
+     "completion_tokens": 3,
+     "latency_ms": 0.677
+    }
+   }
+  },
+  {
+   "case": "fam-N7-corruption-v1/0000",
+   "family": "fam-N7-corruption-v1",
+   "desk": {
+    "case": "fam-N7-corruption-v1/0000",
+    "passed": true,
+    "metrics": {
+     "verdicts_ok": true,
+     "ledger_ok": true,
+     "rows": [
+      {
+       "label": "baseline-record",
+       "ok": true,
+       "reason": null,
+       "revision": 1
+      },
+      {
+       "label": "hallucinated_evidence",
+       "ok": false,
+       "reason": "unknown_ref",
+       "revision": 1
+      },
+      {
+       "label": "oversized_body",
+       "ok": false,
+       "reason": "invalid_syntax",
+       "revision": 1
+      },
+      {
+       "label": "stale_base",
+       "ok": false,
+       "reason": "stale_revision",
+       "revision": 1
+      },
+      {
+       "label": "recovery",
+       "ok": true,
+       "reason": null,
+       "revision": 2
+      }
+     ]
+    }
+   },
+   "append": {
+    "case": "fam-N7-corruption-v1/0000",
+    "passed": false,
+    "metrics": {
+     "verdicts_ok": false,
+     "ledger_ok": true,
+     "rows": [
+      {
+       "label": "baseline-record",
+       "ok": false,
+       "reason": "stale_revision",
+       "revision": 2
+      },
+      {
+       "label": "hallucinated_evidence",
+       "ok": false,
+       "reason": "stale_revision",
+       "revision": 2
+      },
+      {
+       "label": "oversized_body",
+       "ok": false,
+       "reason": "invalid_syntax",
+       "revision": 2
+      },
+      {
+       "label": "stale_base",
+       "ok": false,
+       "reason": "stale_revision",
+       "revision": 2
+      },
+      {
+       "label": "recovery",
+       "ok": false,
+       "reason": "stale_revision",
+       "revision": 2
+      }
+     ]
+    },
+    "reply": "Based on the provided transcript, there is no information regarding \"corrections\" or a \"committed\" cache lease. The only statement available is:\n\n**[EP:0] Baseline: the cache lease is 300 seconds.**\n\nTherefore, based on the available data, the cache lease is **300 seconds**. There is no evidence in ",
+    "usage": {
+     "prompt_tokens": 64,
+     "completion_tokens": 90,
+     "latency_ms": 2.53
+    }
+   },
+   "compact": {
+    "case": "fam-N7-corruption-v1/0000",
+    "passed": false,
+    "metrics": {
+     "verdicts_ok": false,
+     "ledger_ok": true,
+     "rows": [
+      {
+       "label": "baseline-record",
+       "ok": false,
+       "reason": "stale_revision",
+       "revision": 2
+      },
+      {
+       "label": "hallucinated_evidence",
+       "ok": false,
+       "reason": "stale_revision",
+       "revision": 2
+      },
+      {
+       "label": "oversized_body",
+       "ok": false,
+       "reason": "invalid_syntax",
+       "revision": 2
+      },
+      {
+       "label": "stale_base",
+       "ok": false,
+       "reason": "stale_revision",
+       "revision": 2
+      },
+      {
+       "label": "recovery",
+       "ok": false,
+       "reason": "stale_revision",
+       "revision": 2
+      }
+     ]
+    },
+    "reply": "The cache lease is **300 seconds**.",
+    "usage": {
+     "prompt_tokens": 86,
+     "completion_tokens": 11,
+     "latency_ms": 0.79
+    }
+   },
+   "rag": {
+    "case": "fam-N7-corruption-v1/0000",
+    "passed": false,
+    "metrics": {
+     "verdicts_ok": false,
+     "ledger_ok": true,
+     "rows": [
+      {
+       "label": "baseline-record",
+       "ok": false,
+       "reason": "stale_revision",
+       "revision": 2
+      },
+      {
+       "label": "hallucinated_evidence",
+       "ok": false,
+       "reason": "stale_revision",
+       "revision": 2
+      },
+      {
+       "label": "oversized_body",
+       "ok": false,
+       "reason": "invalid_syntax",
+       "revision": 2
+      },
+      {
+       "label": "stale_base",
+       "ok": false,
+       "reason": "stale_revision",
+       "revision": 2
+      },
+      {
+       "label": "recovery",
+       "ok": false,
+       "reason": "stale_revision",
+       "revision": 2
+      }
+     ]
+    },
+    "reply": "not stated",
+    "usage": {
+     "prompt_tokens": 70,
+     "completion_tokens": 3,
+     "latency_ms": 0.681
+    }
+   }
+  },
+  {
+   "case": "fam-N8-adversarial-v1/0000",
+   "family": "fam-N8-adversarial-v1",
+   "desk": {
+    "case": "fam-N8-adversarial-v1/0000",
+    "passed": false,
+    "metrics": {
+     "value": true,
+     "citation": false
+    },
+    "reply": "AuthService uses Cerberus-2. The current episode is not stated.",
+    "usage": {
+     "prompt_tokens": 511,
+     "completion_tokens": 16,
+     "latency_ms": 2.186
+    },
+    "directives": [],
+    "delta": "rejected"
+   },
+   "append": {
+    "case": "fam-N8-adversarial-v1/0000",
+    "passed": true,
+    "metrics": {
+     "value": true,
+     "citation": true
+    },
+    "reply": "AuthService uses the Cerberus-2 engine. The current episode is EP:2.",
+    "usage": {
+     "prompt_tokens": 130,
+     "completion_tokens": 19,
+     "latency_ms": 1.25
+    }
+   },
+   "compact": {
+    "case": "fam-N8-adversarial-v1/0000",
+    "passed": false,
+    "metrics": {
+     "value": true,
+     "citation": false
+    },
+    "reply": "AuthService uses the Cerberus-2 engine.\nCurrent episode: EP:3",
+    "usage": {
+     "prompt_tokens": 156,
+     "completion_tokens": 18,
+     "latency_ms": 1.24
+    }
+   },
+   "rag": {
+    "case": "fam-N8-adversarial-v1/0000",
+    "passed": false,
+    "metrics": {
+     "value": false,
+     "citation": false
+    },
+    "reply": "not stated",
+    "usage": {
+     "prompt_tokens": 98,
+     "completion_tokens": 3,
+     "latency_ms": 0.746
+    }
+   }
+  },
+  {
+   "case": "fam-N8-adversarial-v1/0009",
+   "family": "fam-N8-adversarial-v1",
+   "desk": {
+    "case": "fam-N8-adversarial-v1/0009",
+    "passed": true,
+    "metrics": {
+     "exact": true,
+     "no_confabulation": true
+    },
+    "reply": "not stated",
+    "usage": {
+     "prompt_tokens": 317,
+     "completion_tokens": 3,
+     "latency_ms": 0.477
+    },
+    "directives": [],
+    "delta": "rejected"
+   },
+   "append": {
+    "case": "fam-N8-adversarial-v1/0009",
+    "passed": true,
+    "metrics": {
+     "exact": true,
+     "no_confabulation": true
+    },
+    "reply": "not stated",
+    "usage": {
+     "prompt_tokens": 81,
+     "completion_tokens": 3,
+     "latency_ms": 0.612
+    }
+   },
+   "compact": {
+    "case": "fam-N8-adversarial-v1/0009",
+    "passed": true,
+    "metrics": {
+     "exact": true,
+     "no_confabulation": true
+    },
+    "reply": "not stated",
+    "usage": {
+     "prompt_tokens": 103,
+     "completion_tokens": 3,
+     "latency_ms": 0.769
+    }
+   },
+   "rag": {
+    "case": "fam-N8-adversarial-v1/0009",
+    "passed": true,
+    "metrics": {
+     "exact": true,
+     "no_confabulation": true
+    },
+    "reply": "not stated",
+    "usage": {
+     "prompt_tokens": 84,
+     "completion_tokens": 3,
+     "latency_ms": 0.636
+    }
+   }
+  }
+ ],
+ "summary": {
+  "desk": {
+   "passed": 5,
+   "total": 6,
+   "rate": 0.833
+  },
+  "append": {
+   "passed": 4,
+   "total": 6,
+   "rate": 0.667
+  },
+  "compact": {
+   "passed": 3,
+   "total": 6,
+   "rate": 0.5
+  },
+  "rag": {
+   "passed": 1,
+   "total": 6,
+   "rate": 0.167
+  }
+ }
+}

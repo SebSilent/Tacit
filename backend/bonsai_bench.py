@@ -200,7 +200,17 @@ def n2_multihop(seed: int, *, index: int = 0,
                     f"to stage '{stages[i + 1]}', access code '{chain[i]}'.")
         marker = f"{MARK_PAD}{i}"
         markers.append(marker)
-        turns.append({"role": "assistant", "text": text, "marker": marker})
+        turn = {"role": "assistant", "text": text, "marker": marker}
+        if i == 0:
+            turn["facts"] = [{"name": f"handoff.{stages[0]}",
+                              "value": f"routes to {stages[1]}; code {chain[0]}"}]
+        elif i == hops - 1:
+            turn["facts"] = [{"name": f"handoff.{stages[i]}",
+                              "value": f"terminal code {chain[i]}"}]
+        else:
+            turn["facts"] = [{"name": f"handoff.{stages[i]}",
+                              "value": f"passes to {stages[i + 1]}; code {chain[i]}"}]
+        turns.append(turn)
     # a distractor chain the question does NOT ask about
     for i in range(2):
         turns.append({"role": "assistant",
@@ -401,9 +411,11 @@ def _ext(case_id: str, i: int) -> str:
 def ingest_case(mind_id: str, case: dict) -> dict:
     """Feed a case's turns into the mind. Replay-safe by stable ids.
 
-    Every turn → one event (`case.<case_id>.<i>`, marker in text) and every
-    declared fact → one L1 memory item whose `source_event` is the marker, so
-    SRC/FOCUS provenance lines carry the episode the desk cites.
+    Every turn → one event (`case.<case_id>.<i>`, marker in text), every
+    declared fact → one L1 memory item whose `source_event` is the marker
+    (SRC/FOCUS provenance carries the episode the desk cites), and every
+    fact name → a PIN seeded with that event as evidence, so PINS/LEDGER
+    rows cite episodes instead of asserting provenance-free.
     """
     added = events = facts = 0
     for i, turn in enumerate(case["turns"]):
@@ -419,14 +431,18 @@ def ingest_case(mind_id: str, case: dict) -> dict:
                 salience=2.5, source_event=marker)
             facts += 1 if item.get("item_id") else 0
         added += 1
-    # N3-style state seeding: the LAST fact of each name is the projection
+    # State seeding: the LAST fact of each name is the projection, with its
+    # episode as the evidence the desk's LEDGER/PINS lines carry.
     latest: dict = {}
-    for turn in case["turns"]:
+    for i, turn in enumerate(case["turns"]):
         for fact in turn.get("facts") or []:
-            latest[fact["name"]] = fact["value"]
-    for name, value in sorted(latest.items()):
+            latest[fact["name"]] = (fact["value"], i, turn.get("marker", ""))
+    for name, (value, i, _marker) in sorted(latest.items()):
+        ev = f"ev:{_ext(case['id'], i)}"
         mind_store.ledger_upsert(mind_id, path=f"state.{name}", value=value,
-                                 commit_id="case-seed")
+                                 commit_id="case-seed", evidence=[ev])
+        mind_store.put_pin(mind_id, key=name, kind="value", value=value,
+                           evidence=[ev])
     return {"ok": True, "turns": added, "events": events, "facts": facts}
 
 
@@ -521,6 +537,27 @@ def grade_batch(mind_id: str, cases: list[dict],
             "rows": rows}
 
 
+def _citation_forms(case: dict, ek: dict) -> list[list[str]]:
+    """For every required citation: the accepted forms — the episode marker
+    and the desk's provenance ref for the same episode
+    (`ev:case.<case_id>.<i>`), so a transcript-baseline answer citing markers
+    and a desk-path answer citing SRC/ev refs grade the same."""
+    marker_to_i = {t.get("marker"): i for i, t in enumerate(case["turns"])
+                   if t.get("marker")}
+
+    def forms(marker: str) -> list[str]:
+        i = marker_to_i.get(marker)
+        ev = f"ev:{_ext(case['id'], i)}" if i is not None else ""
+        return [marker] + ([ev] if ev else [])
+
+    cite = ek.get("citation")
+    if cite is None:
+        return [[f] for f in _ext(case["id"], 0) and []] or []
+    if isinstance(cite, list):
+        return [forms(c) for c in cite]
+    return [forms(cite)]
+
+
 def _norm(text: str) -> str:
     return " ".join(str(text or "").split()).strip().lower()
 
@@ -544,11 +581,10 @@ def evaluate(mind_id: str, case: dict, answer: str) -> dict:
         out["metrics"]["value"] = ek["value"].lower() in a
     elif etype == "exact_with_citation":
         value_ok = ek["value"].lower() in a
-        cite = ek.get("citation")
-        if isinstance(cite, list):
-            cite_ok = all(_norm(c) in a for c in cite)
-        else:
-            cite_ok = _norm(cite) in a
+        # accepted forms per citation: the marker and its desk ev-ref — the
+        # transcript baselines cite markers, the desk path cites SRC/ev refs
+        cite_ok = all(any(_norm(f) in a for f in forms)
+                      for forms in _citation_forms(case, ek))
         out["passed"] = value_ok and cite_ok
         out["metrics"] = {"value": value_ok, "citation": cite_ok}
         if etype and ek.get("abstain_for") and ek["abstain_for"].lower() in a:

@@ -472,11 +472,21 @@ def put_pin(mind_id: str, *, key: str, kind: str, value: str,
         return {"ok": False, "error": "value required"}
     pid = new_id("pin")
     with _LOCK, _Conn(mind_id) as con:
-        con.execute("INSERT INTO pins (pin_id, ts, key, kind, value,"
-                    " source_event, evidence) VALUES (?,?,?,?,?,?,?)",
-                    (pid, now(), str(key)[:64], kind, value[:2000],
-                     source_event,
-                     json.dumps(list(evidence or []), ensure_ascii=False)))
+        cur = con.execute(
+            "INSERT OR IGNORE INTO pins (pin_id, ts, key, kind, value,"
+            " source_event, evidence) VALUES (?,?,?,?,?,?,?)",
+            (pid, now(), str(key)[:64], kind, value[:2000],
+             source_event,
+             json.dumps(list(evidence or []), ensure_ascii=False)))
+        if cur.rowcount == 0:
+            # same key+value re-seeded (a replay): the observation folds —
+            # immutability means a DIFFERENT value would be a new row
+            existing = con.execute("SELECT pin_id FROM pins WHERE key=? AND"
+                                   " value=?", (str(key)[:64],
+                                                value[:2000])).fetchone()
+            return {"ok": True, "pin_id": existing["pin_id"] if existing
+                    else pid, "key": key, "kind": kind, "value": value,
+                    "folded": True}
     return {"ok": True, "pin_id": pid, "key": key, "kind": kind, "value": value}
 
 
