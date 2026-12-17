@@ -84,7 +84,9 @@ class Parsed:
 
     @property
     def strict_ok(self) -> bool:
-        return not self.violations and self.counts["blocks"] > 0
+        # a block-free reply is a legal no-op (contract §3), so "strict" is
+        # about violated duties, not block presence
+        return not self.violations
 
     def summary(self) -> dict:
         return {"strict_ok": self.strict_ok,
@@ -375,10 +377,9 @@ def parse_reply(text: str, *, state_revision: int = 0) -> Parsed:
             parsed.delta = _parse_delta(parsed, body["lines"], state_revision)
         if body["unclosed"]:
             _viol(parsed, "unclosed_fence", f"[{body['tag']}] never closed")
-    if parsed.counts["blocks"] == 0 and (text or "").strip():
-        _viol(parsed, "invalid_syntax",
-              "no [DIRECTIVES]/[DELTA] block in the reply")
-    if len(parsed.counts) and parsed.counts["blocks"] > MAX_BLOCKS:
+    # A reply with no blocks is a LEGAL no-op (contract §3 "omit when empty"):
+    # nothing was omitted that was promised, so no violation is counted.
+    if parsed.counts["blocks"] > MAX_BLOCKS:
         _viol(parsed, "too_large", "more than one [DELTA] or [DIRECTIVES]")
     parsed.counts["accepted"] = len(parsed.directives)
     parsed.counts["tolerant"] = len(parsed.tolerant_directives)

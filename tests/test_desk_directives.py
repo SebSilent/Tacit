@@ -126,12 +126,13 @@ ASK what changed in the pool?
         self.assertTrue(any(v["code"] == "bad_evidence" for v in p.violations))
         self.assertFalse(p.delta["ok"])
 
-    def test_no_block_at_all_is_a_violation(self):
+    def test_no_blocks_is_a_legal_noop(self):
+        # contract §3: both blocks optional - a plain reply commits nothing
+        # and files no rejection (the M-H-013 live finding)
         p = parse("I did it all in prose, promises are cheap.")
-        self.assertFalse(p.strict_ok)
+        self.assertTrue(p.strict_ok)
         self.assertEqual(p.counts["blocks"], 0)
-        codes = {v["code"] for v in p.violations}
-        self.assertIn("invalid_syntax", codes)
+        self.assertEqual(p.violations, [])
 
 
 class ExpansionTest(unittest.TestCase):

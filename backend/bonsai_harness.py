@@ -382,6 +382,19 @@ def build_app() -> FastAPI:
                                   project=project or "")
         except Exception:  # noqa: BLE001
             pass
+        # N6 durability: the percept lands in the mind BEFORE the stream
+        # starts. The model rows still flow through the generator's finally
+        # when it runs, but a client disconnect or a process kill can cancel
+        # a generator blocked in the engine call -- its finally is then never
+        # reached -- so the percept must not ride on it. Idempotent by the
+        # stable id; the generator's own ingest skips row 0 by that id on a
+        # clean completion.
+        try:
+            mind_store.record_event(rec["id"],
+                                    ext_id=f"{rec['id']}/{turn_id}/0",
+                                    role="user", text=text)
+        except Exception:  # noqa: BLE001 - memory must never break a turn
+            pass
         # A marker the loop arms: its finally then commits the tail the last
         # briefing never indexed - the final tool calls and their results.
         pointer: dict = {}
