@@ -35,11 +35,11 @@ about 4 on prose and fewer on code and JSON (`backend/tokens.py:7-19`).
 Two rules follow from that:
 
 - **An estimate is never presented as exact.** `exact()` reports which mode the process is in
-  (`backend/tokens.py:38-40`), `label()` prefixes an estimate with `~` (`:110-112`), and `estimate_of()`
-  appends the word `estimate` for logs (`:115-119`).
+  (`backend/tokens.py:39-40`), `label()` prefixes an estimate with `~` (`:111-113`), and `estimate_of()`
+  appends the word `estimate` for logs (`:116-120`).
 - **A schema is priced as it is sent.** `estimate_tool_schema_tokens` serialises the whole tool
-  definition, which is what the request `tools` array actually carries (`backend/tokens.py:62-67`), and
-  `estimate_tools_tokens` sums it (`:70-71`). A message is content plus tool-call name and arguments
+  definition, which is what the request `tools` array actually carries (`backend/tokens.py:63-68`), and
+  `estimate_tools_tokens` sums it (`:71-72`). A message is content plus tool-call name and arguments
   plus a 4-token envelope (`:74-89`).
 
 A plugin's cost is measured from its real schemas rather than from the number it declares
