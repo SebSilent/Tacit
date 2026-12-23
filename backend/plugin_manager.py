@@ -499,7 +499,7 @@ def collect_mounts() -> list[tuple[str, object]]:
     """ASGI sub-apps contributed by enabled plugins, as (prefix, app) pairs.
 
     A plugin may expose ``mount() -> (prefix, asgi_app)`` to serve its own
-    routes under the parent server (e.g. a plugin's tiny web UI at ``/bonsai``).
+    routes under the parent server (a plugin's tiny web UI, for instance).
     The mount is additive: it never reorders or shadows a core route, and a
     plugin that does not expose ``mount()`` contributes nothing. main.py calls
     this once at startup and ``app.mount``s each pair, so enabling a new mount

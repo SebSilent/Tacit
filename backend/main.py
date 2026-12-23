@@ -164,7 +164,7 @@ app.include_router(memory.router)
 app.include_router(profiles.router)
 app.include_router(capabilities.router)
 
-# Plugin-contributed sub-apps (e.g. the Bonsai harness at /bonsai). Bound to the
+# Plugin-contributed sub-apps. Bound to the
 # live app so enabling a plugin later mounts it without a restart (backend/mounts).
 mounts.register(app)
 
