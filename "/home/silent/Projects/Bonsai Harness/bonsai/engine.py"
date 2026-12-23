@@ -1,0 +1,210 @@
+"""The model transport: one OpenAI-compatible endpoint, streamed.
+
+The desk harness serves exactly one engine (the Bonsai model runner —
+llama-prism strata port 8080 by default, `BONSAI_ENGINE` to move it), and
+speaks the wire every runner in the track already speaks: OpenAI chat
+completions with SSE. Event shapes match the loop and the bench:
+
+    {"type": "text", "delta"} {"type": "reason", "delta"}
+    {"type": "tool_calls", "calls": [...]} {"type": "usage", "usage"}
+    {"type": "done", "model"} {"type": "error", "message"}
+
+The message invariant lives here, at the transport boundary (same rule the
+Tacit transport keeps): at most one system message, at position 0; every
+role one of the four; system fragments joined. An empty request refuses
+before any socket is opened.
+"""
+
+from __future__ import annotations
+
+import json
+import time
+from typing import Iterator
+
+from . import config
+
+
+class EngineError(RuntimeError):
+    def __init__(self, message: str, status: int = 0, body: str = ""):
+        super().__init__(message)
+        self.status = status
+        self.body = body
+
+
+# ── the message invariant ───────────────────────────────────────────────────
+_ALLOWED_ROLES = frozenset({"system", "user", "assistant", "tool"})
+
+
+def normalize_messages(messages) -> list[dict]:
+    """At most one system message, at index 0, every role one of the four.
+
+    All system content collapses into one row at position 0: fragments keep
+    order, identical fragments dedupe. Non-system rows keep their order, tool
+    rows included. Unknown roles ride as user turns instead of dying.
+    """
+    frags: list[str] = []
+    seen: set[str] = set()
+    rest: list[dict] = []
+    for m in (messages or []):
+        if not isinstance(m, dict):
+            m = {"role": "user", "content": str(m or "")}
+        role = str(m.get("role") or "").strip().lower()
+        if role == "developer":
+            role = "system"
+        if role not in _ALLOWED_ROLES:
+            role = "user"
+        if role == "system":
+            text = m.get("content")
+            if not isinstance(text, str):
+                text = str(text or "")
+            text = text.strip()
+            if text and text not in seen:
+                seen.add(text)
+                frags.append(text)
+            continue
+        rest.append({**m, "role": role})
+    out: list[dict] = []
+    if frags:
+        out.append({"role": "system", "content": "\n\n".join(frags)})
+    out.extend(rest)
+    return out
+
+
+def _pre(messages) -> list[dict]:
+    out = normalize_messages(messages)
+    if not out:
+        raise EngineError("No messages provided.", 0, "")
+    return out
+
+
+def _headers() -> dict:
+    key = config.ENGINE_KEY
+    h = {"Content-Type": "application/json"}
+    if key:
+        h["Authorization"] = f"Bearer {key}"
+    return h
+
+
+def _payload(messages: list[dict], *, tools=None, temperature=None,
+             max_tokens=None, stream: bool) -> dict:
+    body: dict = {"messages": _pre(messages),
+                  "model": config.ENGINE_NAME or "bonsai",
+                  "stream": stream}
+    if temperature is None:
+        import os
+        body["temperature"] = float(os.environ.get("BONSAI_TEMP", "0"))
+    else:
+        body["temperature"] = float(temperature)
+    if max_tokens is not None and max_tokens > 0:
+        body["max_tokens"] = int(max_tokens)
+    if tools:
+        body["tools"] = tools
+    return body
+
+
+# ── non-streaming call (bench, summarisers, probes) ─────────────────────────
+def chat(messages: list[dict], *, tools=None, temperature=None,
+         max_tokens=None) -> dict:
+    """One completion; returns {"text", "usage", "model"}."""
+    import httpx
+    body = _payload(messages, tools=tools, temperature=temperature,
+                    max_tokens=max_tokens, stream=False)
+    try:
+        with httpx.Client(timeout=600.0) as client:
+            r = client.post(config.ENGINE_URL.rstrip("/") + "/chat/completions",
+                            headers=_headers(), json=body)
+    except httpx.HTTPError as exc:
+        raise EngineError(f"engine unreachable: {exc}", 0) from exc
+    if r.status_code >= 400:
+        raise EngineError(f"HTTP {r.status_code}: {r.text[:300]}",
+                          r.status_code, r.text[:1000])
+    data = r.json()
+    choice = (data.get("choices") or [{}])[0]
+    msg = choice.get("message") or {}
+    return {"text": msg.get("content") or "",
+            "tool_calls": msg.get("tool_calls") or [],
+            "usage": data.get("usage") or {},
+            "model": data.get("model")}
+
+
+# ── streaming call (the turn loop) ──────────────────────────────────────────
+def stream_chat(messages: list[dict], *, tools=None, temperature=None,
+                max_tokens=None) -> Iterator[dict]:
+    """Stream one completion; yields the event shapes above."""
+    import httpx
+    body = _payload(messages, tools=tools, temperature=temperature,
+                    max_tokens=max_tokens, stream=True)
+    usage: dict = {}
+    model_used = None
+    finish = ""
+    text_started = False
+    pending_calls: list[dict] = []  # accumulated tool_call deltas
+    try:
+        with httpx.Client(timeout=httpx.Timeout(600.0, read=1200.0)) as client:
+            with client.stream(
+                    "POST", config.ENGINE_URL.rstrip("/")
+                    + "/chat/completions", headers=_headers(), json=body) as r:
+                if r.status_code >= 400:
+                    text = r.read().decode("utf-8", "replace")
+                    raise EngineError(f"HTTP {r.status_code}: {text[:300]}",
+                                      r.status_code, text[:1000])
+                for line in r.iter_lines():
+                    if not line.startswith("data:"):
+                        continue
+                    payload = line[5:].strip()
+                    if payload == "[DONE]":
+                        break
+                    try:
+                        chunk = json.loads(payload)
+                    except json.JSONDecodeError:
+                        continue
+                    if chunk.get("usage"):
+                        usage = {k: chunk["usage"].get(k) for k in
+                                 ("prompt_tokens", "completion_tokens")
+                                 if k in chunk["usage"]}
+                    if chunk.get("model"):
+                        model_used = chunk["model"]
+                    for choice in chunk.get("choices") or []:
+                        delta = choice.get("delta") or {}
+                        if choice.get("finish_reason"):
+                            finish = choice["finish_reason"]
+                        content = delta.get("content")
+                        if content:
+                            text_started = True
+                            yield {"type": "text", "delta": content}
+                        reason = delta.get("reasoning_content")
+                        if reason:
+                            yield {"type": "reason", "delta": reason}
+                        for call in delta.get("tool_calls") or []:
+                            idx = call.get("index")
+                            fn = call.get("function") or {}
+                            slot = None
+                            for s in pending_calls:
+                                if s["index"] == idx or (idx is None
+                                                         and s["call"]["id"]
+                                                         == call.get("id")):
+                                    slot = s
+                                    break
+                            if slot is None:
+                                slot = {"index": idx, "call": {
+                                    "id": call.get("id"),
+                                    "name": fn.get("name") or "",
+                                    "arguments": fn.get("arguments") or ""}}
+                                pending_calls.append(slot)
+                            else:
+                                slot["call"]["arguments"] = (
+                                    slot["call"]["arguments"]
+                                    or "") + (fn.get("arguments") or "")
+                                if fn.get("name"):
+                                    slot["call"]["name"] = fn.get("name")
+    except httpx.HTTPError as exc:
+        raise EngineError(f"engine unreachable: {exc}", 0) from exc
+    if pending_calls:
+        yield {"type": "tool_calls",
+               "calls": [s["call"] for s in pending_calls]}
+        pending_calls = []
+    if usage:
+        yield {"type": "usage", "usage": usage}
+    yield {"type": "done", "model": model_used or config.ENGINE_NAME,
+           "finish": finish,
+           "text_started": text_started}

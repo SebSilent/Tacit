@@ -1,0 +1,210 @@
+"""The harness tool set: work happens inside the session's own workspace.
+
+Dedicated to Bonsai models, the set is deliberately small: what one action
+can honestly do — read, glob, grep, write, edit, run, list — each returning
+a bounded string with an explicit error marker. Paths resolve against the
+session workspace and cannot leave it: `safe()` refuses `..`, absolute
+escapes and the hidden plumbing (plan operating rule: the tools are the
+boundary, not advice).
+"""
+
+from __future__ import annotations
+
+import fnmatch
+import glob as globlib
+import json
+import os
+import re
+import subprocess
+from pathlib import Path
+
+from . import config
+
+WRITE_TOOLS = ("write_file", "edit_file")
+
+
+def workspace(session: str) -> Path:
+    root = config.workspace_dir(session)
+    root.mkdir(parents=True, exist_ok=True)
+    return root
+
+
+def safe(root: Path, path: str) -> Path:
+    p = Path(str(path).lstrip("/\\").replace("\\", "/"))
+    if ".." in p.parts:
+        raise ValueError("path escapes the workspace: .. is refused")
+    out = (root / p).resolve()
+    try:
+        out.relative_to(root.resolve())
+    except ValueError:
+        raise ValueError(f"path escapes the workspace: {path}")
+    return out
+
+
+def rel(root: Path, p: Path) -> str:
+    try:
+        return str(p.relative_to(root))
+    except ValueError:
+        return str(p.name)
+
+
+def _clip(text: str, limit: int = 2000) -> str:
+    text = str(text or "")
+    if len(text) <= limit:
+        return text
+    return text[:limit] + f" ...[clipped {len(text) - limit} chars]"
+
+
+def t_read_file(session: str, args: dict) -> tuple[str, dict]:
+    root = workspace(session)
+    p = safe(root, args.get("path") or "")
+    if not p.exists():
+        return f"ERROR: {rel(root, p)} does not exist", {"is_error": True}
+    try:
+        text = p.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        return f"ERROR: {rel(root, p)} is not text", {"is_error": True}
+    offset = int(args.get("offset") or 0)
+    limit = int(args.get("limit") or 400)
+    lines = text.splitlines()
+    window = lines[offset:offset + limit]
+    body = "\n".join(f"{offset + i + 1}| {line}"
+                     for i, line in enumerate(window))
+    if not body:
+        body = "(empty or past the end)"
+    return _clip(body), {"is_error": False}
+
+
+def t_glob_files(session: str, args: dict) -> tuple[str, dict]:
+    root = workspace(session)
+    pattern = args.get("pattern") or "*"
+    out = []
+    for p in sorted(root.rglob("*")):
+        relp = rel(root, p)
+        if fnmatch.fnmatch(relp, pattern) or fnmatch.fnmatch(p.name, pattern):
+            out.append(relp)
+        if len(out) >= 300:
+            break
+    return (_clip("\n".join(out) or "(no matches)"), {"is_error": False})
+
+
+def t_grep_files(session: str, args: dict) -> tuple[str, dict]:
+    root = workspace(session)
+    try:
+        rx = re.compile(str(args.get("pattern") or ""))
+    except re.error as exc:
+        return f"ERROR: bad pattern: {exc}", {"is_error": True}
+    out = []
+    for p in sorted(root.rglob("*")):
+        if not p.is_file() or p.stat().st_size > 4_000_000:
+            continue
+        try:
+            text = p.read_text(encoding="utf-8")
+        except (UnicodeDecodeError, OSError):
+            continue
+        for i, line in enumerate(text.splitlines(), 1):
+            if rx.search(line):
+                out.append(f"{rel(root, p)}:{i}| {line[:160]}")
+                if len(out) >= 120:
+                    break
+        if len(out) >= 120:
+            break
+    return (_clip("\n".join(out) or "(no matches)"), {"is_error": False})
+
+
+def t_write_file(session: str, args: dict) -> tuple[str, dict]:
+    root = workspace(session)
+    p = safe(root, args.get("path") or "")
+    content = str(args.get("content") or "")
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(content, encoding="utf-8")
+    return (f"wrote {rel(root, p)} ({len(content)} chars)"
+            f" — read it back before trusting it", {"is_error": False})
+
+
+def t_edit_file(session: str, args: dict) -> tuple[str, dict]:
+    root = workspace(session)
+    p = safe(root, args.get("path") or "")
+    if not p.exists():
+        return f"ERROR: {rel(root, p)} does not exist", {"is_error": True}
+    text = p.read_text(encoding="utf-8")
+    find, replace = str(args.get("find") or ""), str(args.get("replace") or "")
+    if find not in text:
+        return f"ERROR: the snippet was not found in {rel(root, p)}", {"is_error": True}
+    if text.count(find) != 1:
+        return (f"ERROR: the snippet appears {text.count(find)} times in "
+                f"{rel(root, p)} — edit_file replaces exactly one occurrence; "
+                "add surrounding context to make it unique", {"is_error": True})
+    p.write_text(text.replace(find, replace, 1), encoding="utf-8")
+    return f"edited {rel(root, p)}", {"is_error": False}
+
+
+def t_ls(session: str, args: dict) -> tuple[str, dict]:
+    root = workspace(session)
+    sub = safe(root, args.get("path") or ".")
+    out = [rel(root, p) + ("/" if p.is_dir() else "")
+           for p in sorted(sub.iterdir())][:200]
+    return (_clip("\n".join(out) or "(empty)"), {"is_error": False})
+
+
+def t_run_shell(session: str, args: dict) -> tuple[str, dict]:
+    root = workspace(session)
+    cmd = str(args.get("command") or "").strip()
+    if not cmd:
+        return "ERROR: empty command", {"is_error": True}
+    timeout = min(int(args.get("timeout") or 60), 300)
+    try:
+        proc = subprocess.run(cmd, shell=True, cwd=str(root), timeout=timeout,
+                              capture_output=True, text=True)
+    except subprocess.TimeoutExpired:
+        return (f"ERROR: the command timed out after {timeout}s — tighten it "
+                f"or set a larger timeout if it is genuinely slow",
+                {"is_error": True, "exit_code": -1})
+    out = (proc.stdout or "").strip()
+    err = (proc.stderr or "").strip()
+    body = (f"{out}{(chr(10) + 'stderr: ' + _clip(err, 1200)) if err else ''}"
+            or "(no output)")
+    meta = {"is_error": proc.returncode != 0, "exit_code": proc.returncode}
+    return (f"(exit {proc.returncode}) " + _clip(body), meta)
+
+
+TOOLS = {
+    "read_file": t_read_file,
+    "glob_files": t_glob_files,
+    "grep_files": t_grep_files,
+    "write_file": t_write_file,
+    "edit_file": t_edit_file,
+    "ls": t_ls,
+    "run_shell": t_run_shell,
+}
+
+MUTATING = set(WRITE_TOOLS) | {"run_shell"}
+
+
+def schemas() -> list[dict]:
+    """The TOOLS section's per-phase callables (contract §1): schemas in the
+    native tools param, names in the desk."""
+    def fn(name, description, props: dict, required: list[str]) -> dict:
+        return {"type": "function", "function": {
+            "name": name, "description": description,
+            "parameters": {"type": "object", "properties": props,
+                           "required": required}}}
+    return [
+        fn("read_file", "Read a file from the workspace with line numbers.",
+           {"path": {"type": "string"}, "offset": {"type": "integer"},
+            "limit": {"type": "integer"}}, ["path"]),
+        fn("write_file", "Write a file. State its contents plainly; the file "
+           "is yours.", {"path": {"type": "string"},
+                         "content": {"type": "string"}}, ["path", "content"]),
+        fn("edit_file", "Replace one unique snippet.",
+           {"path": {"type": "string"}, "find": {"type": "string"},
+            "replace": {"type": "string"}}, ["path", "find", "replace"]),
+        fn("glob_files", "List files matching a pattern.",
+           {"pattern": {"type": "string"}}, ["pattern"]),
+        fn("grep_files", "Search file text with a regex.",
+           {"pattern": {"type": "string"}}, ["pattern"]),
+        fn("ls", "List the workspace.", {}, []),
+        fn("run_shell", "Run one shell command inside the workspace.",
+           {"command": {"type": "string"}, "timeout": {"type": "integer"}},
+           ["command"]),
+    ]

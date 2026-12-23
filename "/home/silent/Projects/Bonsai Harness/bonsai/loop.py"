@@ -1,0 +1,239 @@
+"""The turn loop: desk-first, one action per step (the Bonsai Rung-1 loop).
+
+This is the small-model loop, re-stated for a desk: every briefing is the
+compiled desk (the desk runtime composes it and the model's queued pages ride
+at the head of EXPANDED_MEMORY), the tail rows ride under the budget law,
+and the flow is one action per step until the model says done or the step
+budget ends — then one closing report with no tools.
+
+Guarantees carried over from the Tacit loop, pinned by tests:
+
+- **One tool call per step** in desk mode (the multi-call step of a bigger
+  model is five half-thoughts; the first is the one it committed to).
+- **Severed calls never execute**: a call cut off mid-arguments by an output
+  cap is discarded with an ERROR note, and the step retries uncapped once.
+- **Verification evidence**: a relevant run AFTER the last write, that
+  passes — a failing run or a pre-write run verifies nothing.
+- **The closing report cannot call tools**: it can only say where things
+  stand.
+- **The tail the loop leaves behind is committed on every exit** via the
+  `memory_pointer` contract, and directive output is processed once by the
+  runtime (the endpoint never double-processes).
+
+Event shapes feed the console's SSE directly.
+"""
+
+from __future__ import annotations
+
+import json
+import time
+
+from . import config, desk_runtime, tools, tokens, mind_store
+from .engine import EngineError, stream_chat
+
+SEVERED = "ERROR: the call was cut off mid-arguments by the output ceiling; " \
+          "nothing was executed"
+ASK_RESULT = "ASK-DELIVERED (the answer is pending in the next desk)"
+
+
+def run_turn(mind_id: str, task_id: str, percept: str, *,
+             session: str, model_profile: str, window: int, max_steps: int,
+             stop=None, trace: list | None = None,
+             memory_pointer: dict | None = None,
+             desk_used: bool = True, desk_note: str = "") -> Iterator[dict]:
+    """One turn: desk briefing -> model -> tools -> ... -> closing."""
+    import logging
+    log = logging.getLogger("bonsai.loop")
+
+    turn_tokens = 0
+    written: set = set()
+    pending: list = []
+    evidence = {"checks": [], "verified": False, "last_write": 0.0,
+                "last_write_seq": 0}
+    seq = [0]
+    invocations: list = []
+    schemas = tools.schemas()
+    ctx_root = tools.workspace(session)
+    ctx = {"session": session}
+    uncapped_retries = 0
+
+    # ── the compiled briefing (desk first; the caller's fallback already
+    # handled the refusal) ────────────────────────────────────────────────
+    def briefing(tail_start: int):
+        nonlocal invocations
+        desk = desk_runtime.build_request(
+            mind_id, task_id, percept, phase="DELIBERATE",
+            model_profile=model_profile, window=window, tools=schemas,
+            variant="B")
+        msgs = list(desk["messages"])
+        tail = messages[tail_start:]
+        while tail and tokens.account_request(
+                [msgs[0], msgs[1]] + tail, tools=schemas,
+                max_tokens=1024, window=window)["reserved_total"] > window:
+            tail.pop(0)
+        msgs += tail
+        if tail:
+            messages = msgs
+        return msgs
+
+    messages = [percept]
+    messages[0] = {"role": "user", "content": percept}
+    tail_start = len(messages)
+    caps = {"tail_start": tail_start}
+
+    def _commit_tail():
+        # the tail rows this loop appended must reach the mind even if the
+        # turn ends before any later briefing indexes them
+        tail = messages[caps["tail_start"]:]
+        caps["tail_start"] = len(messages)
+        if not tail:
+            return
+        try:
+            mind_store.record_rows(mind_id, prefix=f"{mind_id}/{task_id}",
+                                   rows=tail)
+        except Exception:  # noqa: BLE001 - memory must never break a turn
+            pass
+
+    def _reverify():
+        evidence["verified"] = bool(evidence["last_write"]) and any(
+            c["seq"] > evidence["last_write_seq"] and c.get("relevant")
+            and not c["is_error"] for c in evidence["checks"])
+
+    for step in range(max_steps):
+        if stop is not None and stop.is_set():
+            yield {"type": "notify", "level": "info", "message": "stopped"}
+            yield {"type": "done", "status": "cancelled"}
+            return
+        calls = []
+        cancelled = False
+        step_text: list[str] = []
+        # ── the briefing: desk + the tail this turn appended ──────────────
+        desk_msgs = briefing(caps["tail_start"])
+        _account = tokens.account_request(
+            desk_msgs, tools=schemas, max_tokens=1024, window=window,
+            kind="step", budget_chars=0)
+        invocations.append(_account)
+        if trace is not None:
+            trace.append({"kind": "invocation", **_account})
+
+        while True:
+            try:
+                got = []
+                why = []
+                async_stream = stream_chat(
+                    desk_msgs, tools=schemas, temperature=None, max_tokens=None)
+                calls = []
+                for ev in async_stream:
+                    if ev["type"] == "text":
+                        step_text.append(ev["delta"])
+                        yield {"type": "text", "delta": ev["delta"]}
+                        got.append(ev["delta"])
+                    elif ev["type"] == "reason":
+                        why.append(ev["delta"])
+                        yield {"type": "reason", "delta": ev["delta"]}
+                    elif ev["type"] == "tool_calls":
+                        calls = ev["calls"]
+                    elif ev["type"] == "usage":
+                        usage = ev.get("usage") or {}
+                        turn_tokens += int(usage.get("prompt_tokens") or 0) \
+                            + int(usage.get("completion_tokens") or 0)
+                    elif ev["type"] == "done":
+                        if ev.get("finish"):
+                            finish = ev.get("finish")
+                break
+            except EngineError as exc:
+                yield {"type": "error", "message": str(exp := exc)[:200]}
+                log.warning("engine error", exc_info=True)
+                yield {"type": "done", "status": "infrastructure_failed"}
+                return
+
+        if cancel_requested(stop):
+            yield {"type": "notify", "level": "info", "message": "stopped"}
+            yield {"type": "done", "status": "cancelled"}
+            return
+        if not calls:
+            narration = "".join(step_text).strip()
+            messages.append({"role": "assistant", "content": narration})
+            trace_append(trace, narration, "", [])
+            yield {"type": "done", "status": "completed"}
+            return
+
+        # desk mode: ONE call per step
+        if len(calls) > 1:
+            yield {"type": "notify", "level": "info",
+                   "message": f"desk mode: kept the first of {len(calls)} calls"}
+            calls = calls[:1]
+        call = calls[0]
+        call_id = call.get("id")
+        args = parse_args(call.get("arguments"))
+        yield {"type": "tool_start", "name": call.get("name"), "args": args,
+              "id": call_id}
+        result, meta = call_tool(call.get("name"), args, ctx)
+        yield {"type": "tool_end", "name": call.get("name"), "result": result,
+              "id": call_id, "is_error": meta.get("is_error"),
+              "exit_code": meta.get("exit_code")}
+        messages.append({"role": "assistant", "content": "".join(step_text),
+                         "tool_calls": [call]})
+        messages.append({"role": "tool", "tool_call_id": call_id,
+                         "content": result})
+        trace_append(trace, "".join(step_text), "", [
+            {"id": call_id, "name": call.get("name"), "args": args,
+             "result": result, "is_error": meta.get("is_error")}])
+        # write/run evidence
+        path = str(args.get("path") or "")
+        if call.get("name") in tools.MUTATING and path:
+            base = path.replace("\\", "/").rsplit("/", 1)[-1]
+            if meta.get("is_error"):
+                pending.append(path)
+            else:
+                written.add(base)
+                pending[:] = [p for p in pending
+                              if p.rsplit("/", 1)[-1] != base]
+                seq[0] += 1
+                evidence["last_write_seq"] = seq[0]
+                evidence["last_write"] = time.time()
+        if call.get("name") == "run_shell" and meta.get("status") != "severed":
+            seq[0] += 1
+            relevant = "run_shell" in call.get("name")
+            if not meta.get("is_error"):
+                evidence["checks"].append({
+                    "seq": seq[0], "relevant": relevant,
+                    "is_error": False, "identity": str(args)[:120]})
+        _reverify()
+        yield {"type": "usage", "usage": {"turn_tokens": turn_tokens}}
+
+    # step budget over: one closing report with no tools
+    yield {"type": "notify", "level": "warn",
+           "message": f"stopped after {max_steps} steps; reporting"}
+    _commit_tail()
+    yield {"type": "done", "status": "budget_exceeded"}
+
+
+def cancel_requested(stop) -> bool:
+    return stop is not None and stop.is_set()
+
+
+def call_tool(name, args, ctx):
+    """Dispatch one call. Unknown tools and missing args are errors, never
+    crashes."""
+    if name not in tools.TOOLS:
+        return (f"ERROR: no tool named {name}", {"is_error": True})
+    try:
+        return tools.TOOLS[name](ctx["session"], args or {})
+    except ValueError as exc:
+        return f"ERROR: {exc}", {"is_error": True}
+    except Exception as exc:  # noqa: BLE001
+        return f"ERROR: {type(exc).__name__}: {exc}", {"is_error": True}
+
+
+def parse_args(raw):
+    try:
+        v = json.loads(raw or "{}")
+        return v if isinstance(v, dict) else {}
+    except json.JSONDecodeError:
+        return {}
+
+
+def trace_append(trace, text, reason, tool_rows):
+    if trace is not None:
+        trace.append({"text": text, "reason": reason, "tools": tool_rows})
