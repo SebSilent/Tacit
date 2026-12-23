@@ -94,8 +94,6 @@ closed at schema collection and again at dispatch (`backend/plugin_manager.py:45
 
 ### Bundled plugins
 
-**Bonsai** ships in `backend/plugins/bonsai.py` and appears automatically in Settings > Plugins, with no archive installation needed. It is disabled by default. Once enabled, it teaches a low-context, file-at-a-time workflow: the parent writes a design and interface contracts, then calls `bonsai(action='file')` for one planned path at a time with a standalone brief. Each file request is synchronous and fresh, with no parent history; generated source is written but never returned to the parent or read back. The result states size, progress and the next path, and does not claim the file was run or verified.
-
 The `task_list` plugin ships alongside it (`backend/plugins/task_list.py:25-37`). A long turn holds its task
 list in the transcript, which breaks two ways at once: every step re-pays for it, and a compaction can
 summarise it into prose the model then has to re-derive (`:3-6`). The list therefore lives on the session

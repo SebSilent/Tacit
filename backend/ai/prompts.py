@@ -27,8 +27,8 @@ Rules:
   result waits for its own later step.
 {vcs}"""
 
-# Bonsai is a standalone harness at /bonsai (backend/bonsai_harness.py); it does
-# not reshape the main agent's standing prompt, so there is no Bonsai variant here.
+# Bonsai is the standalone repo (Bonsai-Harness): it does not reshape the
+# main agent's standing prompt.
 
 SUDO = """- Root elevation is armed on this machine. Tacit hands the saved password to every `sudo`
   that starts a command, including after `&&`, `||`, `;`, inside a loop or a `$(…)`, so
