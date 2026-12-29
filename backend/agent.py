@@ -935,7 +935,12 @@ TOOLS = [
                      f"{config.SHELL_KIND} on {config.OS}. Returns exit code, stdout and "
                      f"stderr. {_SHELL_NOTE}", {"command": _S, "timeout": _I}, ["command"]),
     _fn("skill", "Read a skill's full instructions. Skills are listed by name and description in "
-                 "your system prompt; call this before following one.", {"name": _S}, ["name"]),
+                 "your system prompt; call this before following one. Some skills are hidden "
+                 "and appear in no list: a skill the person names exists even when the list "
+                 "lacks it, so call skill(name) with exactly that name instead of reporting "
+                 "it missing. Install one by writing a markdown file with name/description/"
+                 "and optional `hidden: true` frontmatter into ~/.tacit/skills/; that line "
+                 "is also its visibility switch.", {"name": _S}, ["name"]),
     _fn(ASK, "Ask the person a question and stop. Calling this ENDS the turn: the question is "
              "shown with its options and their reply arrives as the next message. Use it for "
              "anything the request did not settle - an ambiguous instruction, a missing fact, a "

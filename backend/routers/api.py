@@ -1378,7 +1378,7 @@ async def skills_list():
     def row(s):
         return {"name": s["name"], "description": s["description"], "path": s["path"],
                 "body": s.get("body") or "", "kind": s.get("kind") or "skill",
-                "tokens": s.get("tokens") or 0}
+                "tokens": s.get("tokens") or 0, "hidden": bool(s.get("hidden"))}
 
     # One list: every skill and knowledge note, distinguished by the `kind`
     # tag alone. The old shape split them into three lists, one of them
@@ -1394,8 +1394,18 @@ async def skills_list():
 async def skill_create(request: Request):
     body = await request.json()
     res = skills.create(body.get("name"), body.get("body") or body.get("text"),
-                        body.get("description") or "")
+                        body.get("description") or "",
+                        hidden=bool(body.get("hidden")))
     return res if res.get("ok") else _fail(res.get("error") or "could not create the skill")
+
+
+@router.post("/api/skills/user/{name}/visibility")
+async def skill_visibility(name: str, request: Request):
+    """The visibility switch: the panel moves a skill between available on
+    demand and hidden, and the written form is the skill's own frontmatter."""
+    body = await request.json()
+    res = skills.set_hidden(name, bool(body.get("hidden")))
+    return res if res.get("ok") else _fail(res.get("error") or "could not update the skill")
 
 
 @router.delete("/api/skills/user/{name}")

@@ -115,9 +115,9 @@ instead of only testing the happy path (`backend/proctools.py:118-130`).
 | `TACIT_PARALLEL_CALLS` | `4` | `backend/config.py:1336` |
 
 `TACIT_PARALLEL_CALLS` bounds how many tool calls of one round may run at once, 1 through 8.
-It is the concurrency cap of the scheduler (`backend/agent.py:4284-4309`): a model may answer one
+It is the concurrency cap of the scheduler (`backend/agent.py:4289-4314`): a model may answer one
 round with several calls, and the loop classifies every call by a policy table that stays out of
-the model-visible schemas (`backend/agent.py:4224-4281`). Read-only tools and delegations join a
+the model-visible schemas (`backend/agent.py:4230-4286`). Read-only tools and delegations join a
 bounded concurrent group; an unknown tool, a mutating tool or any call the table has not judged
 runs as a barrier, in the model's order, after the group before it has fully landed. The
 `evidence` tool shows how far an argument may reach: `add` (recording a fact) is a barrier while
@@ -245,7 +245,7 @@ Plain JSON at `~/.tacit/prefs.json` (`backend/config.py:88`), written through
 | `reportMode` | `backend/config.py:624` | off by default. On, the standing prompt gains 317 characters, asked last, for the answer under a `## Report` heading, and the transcript folds everything above it away; a reply with no such heading is shown as working with the card stating that no report was written. Off, those characters are not in the prompt at all and the heading, if a model writes one anyway, is just a heading |
 | `allowVersionControl` | `backend/config.py:682` | absent means the agent may not run git |
 | `sudoEnabled` | `backend/sudo.py:341` | absent means no elevation; honoured only where `sudo` exists |
-| `disabledTools` | `backend/agent.py:1128-1138`, `backend/profiles.py:361` | tool names removed from the registry |
+| `disabledTools` | `backend/agent.py:1134-1144`, `backend/profiles.py:361` | tool names removed from the registry |
 | `archiveTool` | `backend/config.py:576` | the archive reader's switch; absent means on |
 | `projectRoots` | `backend/config.py:1077` | folders the workspace picker offers |
 | `noContextFiles` | `backend/routers/api.py:1112`, `:897` | stop reading `AGENTS.md` and friends |

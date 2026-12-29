@@ -476,9 +476,15 @@ async function renderSkills(container) {
       <div class="card-head skill-head">
         <span class="skill-name">${esc(s.name)}</span>
         <span class="badge">${esc(s.kind || 'skill')}</span>
+        <button class="tgl ${s.hidden ? 'on' : ''}" data-act="skill-hidden" data-name="${esc(s.name)}" role="switch" aria-checked="${!!s.hidden}"
+          title="${s.hidden ? 'Hidden: the agent can call it only by name' : 'Available on demand: listed to the agent'}">
+          <span class="tgl-knob"></span>
+        </button>
         <button class="ho-btn small danger skill-del" title="Delete">Delete</button>
       </div>
-      <div class="skill-desc">${esc(s.description || s.topic || '')}</div>
+      <div class="skill-desc">${esc(s.description || s.topic || '')}${s.hidden
+        ? '<b> Hidden from the agent\'s list; callable by name only (the person must name it).</b>'
+        : ''}</div>
       <details class="skill-body"><summary>content</summary><pre>${esc(s.body || '')}</pre></details>
     </div>`;
 
@@ -497,6 +503,9 @@ async function renderSkills(container) {
       </div>
       <label class="block-label">Body (markdown instructions)
         <textarea id="skBody" rows="6" placeholder="# Steps…"></textarea>
+      </label>
+      <label class="block-label">Hidden (agent cannot see it in any list; reachable only when the person names it)
+        <input type="checkbox" id="skHidden">
       </label>
       <div class="ho-form-actions">
         <button class="ho-btn primary" id="skCreate">Create</button>
@@ -520,11 +529,21 @@ async function renderSkills(container) {
   $('#skAddBtn').addEventListener('click', () => { $('#skForm').hidden = false; $('#skName').focus(); });
   $('#skCancel').addEventListener('click', () => { $('#skForm').hidden = true; });
   $('#skCreate').addEventListener('click', async () => {
-    const body = { name: $('#skName').value.trim(), description: $('#skDesc').value.trim(), body: $('#skBody').value };
+    const body = { name: $('#skName').value.trim(), description: $('#skDesc').value.trim(),
+                   body: $('#skBody').value, hidden: $('#skHidden')?.checked || false };
     const r = await post('/api/skills/user', body);
-    if (r.ok) { setNote(`Skill "${r.name}" created`); $('#skForm').hidden = true; renderSkillsAndTools(); }
+    if (r.ok) { setNote(`Skill "${r.name}" created${r.hidden ? ' (hidden)' : ''}`); $('#skForm').hidden = true; renderSkillsAndTools(); }
     else setNote(r.error || 'Create failed', true);
   });
+  panel.querySelectorAll('[data-act="skill-hidden"]').forEach(btn => btn.addEventListener('click', async e => {
+    const card = e.target.closest('.skill-card');
+    const name = card.dataset.name;
+    const toHidden = !btn.classList.contains('on');
+    const r = await post('/api/skills/user/' + encodeURIComponent(name) + '/visibility',
+                         { hidden: toHidden });
+    if (r.ok) { setNote(`Skill "${name}" ${toHidden ? 'hidden from the agent\'s list' : 'available on demand'}`); renderSkillsAndTools(); }
+    else setNote(r.error || 'Change failed', true);
+  }));
   panel.querySelectorAll('.skill-del').forEach(btn => btn.addEventListener('click', async e => {
     const name = e.target.closest('.skill-card').dataset.name;
     const ok = await window.Tacit.confirm({

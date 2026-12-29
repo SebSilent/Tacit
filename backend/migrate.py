@@ -202,11 +202,14 @@ def export_text(style: str = "prose") -> str:
 
 
 def export_skills() -> dict:
-    """Tacit skills as name, description and body, ready to be written out."""
+    """Tacit skills as name, description, body and visibility, ready to be
+    written out. The hidden flag travels with the row: an export that lost
+    it would quietly make every hidden skill visible on import again."""
     from . import skills
 
     return {"ok": True, "skills": [
-        {"name": s["name"], "description": s["description"], "body": s["body"]}
+        {"name": s["name"], "description": s["description"], "body": s["body"],
+         "hidden": bool(s.get("hidden"))}
         for s in skills.load()]}
 
 

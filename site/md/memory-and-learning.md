@@ -21,7 +21,7 @@ four: an item that is injected can be pointed at, explained, and measured (`:15-
 `RETRIEVAL_MODES` is `jit` and `full` (`backend/memory_modes.py:29`). That set is why the tool list
 moves: under `explicit` a recall tool could only ever answer "retrieval is not enabled", which is a dead
 end with a schema attached, so it is not offered (`backend/memory_modes.py:26-28`,
-`backend/agent.py:1165-1169`).
+`backend/agent.py:1171-1175`).
 
 Memory is not a plugin and has not been for some time. It used to be, and the plugin's switch decided
 what the agent could call while the memory mode decided what was injected, so the two could disagree
@@ -120,12 +120,27 @@ finding, never in deciding (`backend/analyzer.py:22-24`).
 ## Skills and knowledge
 
 Skills are markdown files with optional front matter, read from `~/.tacit/skills` and
-`~/.tacit/knowledge` (`backend/config.py:95-96`, loaded at `backend/skills.py:21-36`). The front matter
+`~/.tacit/knowledge` (`backend/config.py:95-96`, loaded at `backend/skills.py:26-53`). The front matter
 supplies a name and a description; without it the file's stem and its first non-empty line are used
-(`backend/skills.py:6-18`, `:33-34`).
+(`backend/skills.py:6-23`), and it carries a `hidden: true` flag, the visibility
+switch the file itself holds.
+
+There is no second switch to lose: the flag lives in the file, so a text
+editor, the panel or an agent writing frontmatter all reach the same state.
 
 Only the index goes into the prompt, capped at 24 entries (`backend/config.py:287`), and the body is
-fetched by the `skill` tool when the model actually wants it (`backend/agent.py:956-962`, `:721-722`). That
+fetched by the `skill` tool when the model actually wants it (`backend/agent.py:941-947`, `:734-735`). That
 is the lazy-loading rule the cost figures depend on.
+
+### Hidden skills
+
+A skill with `hidden: true` is not listed, indexed or named for the agent anywhere; the index
+states only how many exist (`backend/skills.py:55-74`). The agent can still open one by its exact
+name, and the error a wrong name produces lists visible skills only, because the refusal of one
+call must not become the disclosure of another (`backend/skills.py:77-86`). The model's awareness
+lives in the `skill` tool's own description: a name the person gives is evidence the skill exists
+even when every list lacks it, so the call comes before any "I checked and it is not there"
+(`backend/agent.py:937-943`). The agent installs and flips skills by writing or editing that same
+frontmatter from the tool's instructions; a learning-approved proposal is always created visible.
 
 Next: [MCP and plugins](mcp-and-plugins.md).

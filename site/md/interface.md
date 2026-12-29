@@ -26,7 +26,7 @@ Under the composer sits the **autonomy dial**, 0 to 10, default 7. It sets how m
 
 One bug fixed alongside it: a step that talked and called no tool was read as planning and answered with "Do it now with your tools", which caught questions shaped like "Let me know if you want me to proceed" and ordered the agent to investigate instead of asking. A question put to the person is an answer now, at every level (`backend/guidance.py:277`).
 
-**Asking is a tool.** `ask` puts a question to you and ends the turn, so a doubt becomes a call the loop can see instead of a thought resolved privately in the reasoning (`backend/agent.py:3765`). The question renders as a card with its options as one-click answers; picking one sends it as your next message and the work continues from what you actually said. The other calls in that step are not run, because doing work and then asking about it is the behaviour this exists to stop. A sub-agent is not offered the tool: its output goes to its parent, so it reports the uncertainty there.
+**Asking is a tool.** `ask` puts a question to you and ends the turn, so a doubt becomes a call the loop can see instead of a thought resolved privately in the reasoning (`backend/agent.py:3771`). The question renders as a card with its options as one-click answers; picking one sends it as your next message and the work continues from what you actually said. The other calls in that step are not run, because doing work and then asking about it is the behaviour this exists to stop. A sub-agent is not offered the tool: its output goes to its parent, so it reports the uncertainty there.
 
 Below the default the dial also carries a lean rule (`backend/ai/prompts.py:230`): create only the deliverable. No watcher, monitoring or verification scripts, and no helper files in the project or in temp, because machinery built to observe work is bloat nobody asked for. The agent assumes you want to act yourself, so it hands you the command in a copy-pasteable block and reports the state in its reply. Leftovers from an earlier attempt become a question through `ask` instead of an investigation into which to keep.
 
@@ -65,6 +65,8 @@ The panel also says where the checkpoints live and what they cost, because a cap
 ## Settings
 
 Four tabs are always there: **General**, **Providers**, **Skills & Tools**, **Appearance**. The other five (Capabilities, Learning, MCP, Memory, Plugins) sit behind an `advanced` checkbox so a first run does not have to read about systems it does not use. The choice is yours, not the agent's: the checkbox is remembered in the browser (`static/platform.js:51-72`).
+
+Every skill card in **Skills & Tools** carries the visibility switch (`static/harness.js:474-489`). Available on demand (the default) lists the skill to the agent, which reads it with the `skill` tool when the task fits. Hidden writes the `hidden: true` flag into the skill's own frontmatter, and the agent then sees it in no list: it opens only when you name it. The panel is one of the ways to flip the flag; a text editor and the agent's own install instructions reach the same state, because the file is the config.
 
 General also holds the profile selector, the permission list, the server section and the updater. [The settings map](settings.md) goes tab by tab.
 

@@ -18,7 +18,7 @@ inside it is the part you cannot. Tacit is the readable kind.
 
 > **The number to remember.** One turn costs a fixed amount before your question is read:
 > 1266 characters of standing instructions plus every tool description the session is offered. The pair
-> to remember is 841 tokens on Minimal and 2,304 on Default, and a test re-derives both from the code on
+> to remember is 841 tokens on Minimal and 2,391 on Default, and a test re-derives both from the code on
 > every run.
 
 ![A turn streaming in the Tacit interface](assets/demo.gif)
@@ -36,7 +36,7 @@ decision with the line of code behind it. Do not treat the demo as evidence.
 | **Runs** | on your machine, in your browser; Python 3.10+ is the only requirement |
 | **Stores** | plain files under `~/.tacit`, no database |
 | **Sends** | requests to the provider you configured, and nothing else |
-| **Costs** | ~841 to ~2,529 tokens of preamble per turn, measured and published |
+| **Costs** | ~841 to ~2,616 tokens of preamble per turn, measured and published |
 | **Hides** | nothing; every decision lands in a file you can read |
 
 ---
@@ -86,7 +86,7 @@ Full instructions, including relocating and removing an install:
 
 **The fixed cost of a turn is measured, shown, and yours to set.** Most harnesses never say what the
 standing instructions and tool schemas cost. Tacit quotes it per turn and per profile, computed from the
-live configuration rather than a typed table. On an 8K model, 2,304 tokens of preamble is a quarter of the
+live configuration rather than a typed table. On an 8K model, 2,391 tokens of preamble is a quarter of the
 window before work starts; the remedy is a smaller profile.
 
 **A turn is a process, so stop means stop.** A thread cannot be killed in Python; a turn can. Each turn
@@ -98,7 +98,7 @@ abort cannot cross a session boundary.
 **Capabilities load on first use.** Skills and knowledge are listed by name and fetched
 only when asked (`backend/skills.py:50`). An MCP server's tool descriptions stay out of the prompt until
 activated, and with no server configured even the helper schemas are withdrawn
-(`backend/agent.py:1144-1162`). A server with fifty tools costs nothing until one is used.
+(`backend/agent.py:1152-1182`). A server with fifty tools costs nothing until one is used.
 
 **Long sessions are managed against a fixed reserve.** Compaction fires at the model's window
 minus about 33,000 tokens, because the room the next turn needs is roughly constant
@@ -130,13 +130,13 @@ no exact tokenizer is installed. Every figure counts what the harness sends, not
 |---|---|---|---|---|
 | **Tacit, Minimal** | **1266 chars** | **7** | **2.0 KB** | **~841 tokens** |
 | Pi | 1,352 chars | 7 | 4.5 KB | ~1,600 |
-| **Tacit, default profile** | **1266 chars** | **22** | **7.7 KB** | **~2,304** |
+| **Tacit, default profile** | **1266 chars** | **22** | **8.1 KB** | **~2,391** |
 | little-coder | 7,747 chars | ~29 | 10.4 KB | ~4,600 |
 | DSH | 6,195 chars | 25 | 26.7 KB | ~8,390 |
 | Hermes Agent | 23,370 chars | 32 | 51.3 KB | ~18,970 |
 
 Tacit appears twice because the profile is the variable; the two rows are the same program:
-841 tokens on Minimal and 2,304 on Default. The Minimal row compares the same seven capabilities on both
+841 tokens on Minimal and 2,391 on Default. The Minimal row compares the same seven capabilities on both
 sides: read, write, edit, shell, grep, list and glob.
 
 | Same seven capabilities | Tacit | Pi |
@@ -155,7 +155,7 @@ sides: read, write, edit, shell, grep, list and glob.
 | Profile | Tools | Sandbox | Memory | Learning | Fixed cost |
 |---|---|---|---|---|---|
 | **minimal** | 7 | none | off | off | ~841 tokens |
-| **default** | 22 | none | off | off | ~2,304 tokens |
+| **default** | 22 | none | off | off | ~2,391 tokens |
 | **safe** | 23 | tacit-micro | explicit | off | `default` + the memory tools + budget |
 | **power-isolation** | 23 | tacit-micro | explicit | off | `default` + the memory tools + budget |
 | **power-memory** | 24 | none | full, budgeted | off | `default` + the memory tools + budget |
@@ -237,11 +237,11 @@ That column is what a token table cannot show.
 
 - **The delivery guarantee,** on by default, finishes a write the turn started and missed when it is about
   to end with nothing on disk, gives the salvage phase three rounds rather than one, and spends the last
-  minutes of wall budget landing it (`backend/config.py:681-696`, `backend/agent.py:1057-3023`): on, a failed
+  minutes of wall budget landing it (`backend/config.py:681-696`, `backend/agent.py:1063-3029`): on, a failed
   cell is still a graded artifact, and `TACIT_DELIVER_GUARANTEE=0` is the raw mode for interactive turns;
   autonomous and benchmark policies keep the guarantee on (`backend/policy.py`).
 - **The repeat guard** answers an identical call from cache after three runs and ends a turn after four
-  blocked repeats (`backend/agent.py:1041-1047`), because one cell spent 26 of its 29 shell calls on refused
+  blocked repeats (`backend/agent.py:1047-1053`), because one cell spent 26 of its 29 shell calls on refused
   repeats and ended with nothing written.
 - **The uncapped retry** re-asks a round this harness's own output ceiling destroyed, so thinking is never
   billed as waste, and that one is not part of the delivery switch.

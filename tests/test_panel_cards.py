@@ -74,8 +74,11 @@ PADDINGS = {
 # nearest surviving step is 12px. +2px on eight cards at once, which is the one move here
 # that should be looked at in a browser before it is treated as settled.
 SHELL_RADIUS = "12px"
-# Buttons inside a card that are not the shared `ho-btn` idiom.
-CONTROL_EXCEPTIONS = {"dg-toggle"}
+# Buttons inside a card that are not the shared `ho-btn` idiom. `dg-toggle`
+# is the delegation card's pause control; `tgl` is the shared settings-panel
+# switch dialect (the tool rows in the same panel already answer to it), so
+# the skill card's visibility switch reads as one language with its neighbours.
+CONTROL_EXCEPTIONS = {"dg-toggle", "tgl"}
 
 
 def rules(text):
@@ -279,8 +282,11 @@ class PanelCardLanguage(unittest.TestCase):
                          ".dg-card.done .dg-dot paints a dot, not the card box")
 
         js = (ROOT / "static" / "harness.js").read_text(encoding="utf-8")
-        self.assertIn('class="card skill-card"', js)
-        self.assertNotIn('class="skill-card"', js.replace('class="card skill-card"', ""),
+        # The skill card's class is computed (the hidden mode paints the card),
+        # so the guard pins the prefix it must start with rather than the full
+        # literal; a card that loses the shell still shows under the prefix.
+        self.assertIn('class="card skill-card', js)
+        self.assertNotIn('class="skill-card"', js.replace('class="card skill-card', ""),
                          "a card built without the shell class must be visible to the guard")
 
         # Located by pattern, not by literal text: the token names in this rule are exactly
