@@ -471,15 +471,21 @@ async function renderSkills(container) {
   panel.innerHTML = '<div class="ho-loading">Loading skills…</div>';
   const d = await api('/api/skills');
 
+  // Visibility is a selector, not a switch: the two modes are words long and
+  // stateful, and a knob only says on and off. The options name the person's
+  // decision, not the flag: on demand lists it, hidden keeps it out of every
+  // list the agent sees.
   const skillCard = (s) => `
     <div class="card skill-card" data-name="${esc(s.name)}">
       <div class="card-head skill-head">
         <span class="skill-name">${esc(s.name)}</span>
         <span class="badge">${esc(s.kind || 'skill')}</span>
-        <button class="tgl ${s.hidden ? 'on' : ''}" data-act="skill-hidden" data-name="${esc(s.name)}" role="switch" aria-checked="${!!s.hidden}"
-          title="${s.hidden ? 'Hidden: the agent can call it only by name' : 'Available on demand: listed to the agent'}">
-          <span class="tgl-knob"></span>
-        </button>
+        <select class="ctl-select vis-select" aria-label="Skill visibility">
+          <option value="on-demand" title="Listed by name; the agent reads it with the skill tool"
+            ${s.hidden ? '' : 'selected'}>Available on demand</option>
+          <option value="hidden" title="Never listed; the agent can call it only when you name it"
+            ${s.hidden ? 'selected' : ''}>Hidden (name it to use)</option>
+        </select>
         <button class="ho-btn small danger skill-del" title="Delete">Delete</button>
       </div>
       <div class="skill-desc">${esc(s.description || s.topic || '')}${s.hidden
@@ -535,14 +541,14 @@ async function renderSkills(container) {
     if (r.ok) { setNote(`Skill "${r.name}" created${r.hidden ? ' (hidden)' : ''}`); $('#skForm').hidden = true; renderSkillsAndTools(); }
     else setNote(r.error || 'Create failed', true);
   });
-  panel.querySelectorAll('[data-act="skill-hidden"]').forEach(btn => btn.addEventListener('click', async e => {
+  panel.querySelectorAll('.vis-select').forEach(sel => sel.addEventListener('change', async e => {
     const card = e.target.closest('.skill-card');
     const name = card.dataset.name;
-    const toHidden = !btn.classList.contains('on');
+    const toHidden = e.target.value === 'hidden';
     const r = await post('/api/skills/user/' + encodeURIComponent(name) + '/visibility',
                          { hidden: toHidden });
     if (r.ok) { setNote(`Skill "${name}" ${toHidden ? 'hidden from the agent\'s list' : 'available on demand'}`); renderSkillsAndTools(); }
-    else setNote(r.error || 'Change failed', true);
+    else { setNote(r.error || 'Change failed', true); renderSkillsAndTools(); }
   }));
   panel.querySelectorAll('.skill-del').forEach(btn => btn.addEventListener('click', async e => {
     const name = e.target.closest('.skill-card').dataset.name;

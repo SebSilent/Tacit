@@ -66,7 +66,7 @@ The panel also says where the checkpoints live and what they cost, because a cap
 
 Four tabs are always there: **General**, **Providers**, **Skills & Tools**, **Appearance**. The other five (Capabilities, Learning, MCP, Memory, Plugins) sit behind an `advanced` checkbox so a first run does not have to read about systems it does not use. The choice is yours, not the agent's: the checkbox is remembered in the browser (`static/platform.js:51-72`).
 
-Every skill card in **Skills & Tools** carries the visibility switch (`static/harness.js:474-489`). Available on demand (the default) lists the skill to the agent, which reads it with the `skill` tool when the task fits. Hidden writes the `hidden: true` flag into the skill's own frontmatter, and the agent then sees it in no list: it opens only when you name it. The panel is one of the ways to flip the flag; a text editor and the agent's own install instructions reach the same state, because the file is the config.
+Every skill card in **Skills & Tools** carries the visibility selector (`static/harness.js:478-488`): **Available on demand** (the default) lists the skill to the agent, which reads it with the `skill` tool when the task fits; **Hidden** writes the `hidden: true` flag into the skill's own frontmatter, and the agent then sees it in no list: it opens only when you name it. The panel is one of the ways to flip the flag; a text editor and the agent's own install instructions reach the same state, because the file is the config.
 
 General also holds the profile selector, the permission list, the server section and the updater. [The settings map](settings.md) goes tab by tab.
 

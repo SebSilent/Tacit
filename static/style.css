@@ -2961,6 +2961,17 @@ body.compacting #sendBtn { opacity: .55; cursor: progress; }
   color: var(--muted);
   line-height: 1.5;
 }
+/* The visibility selector rides the head between the kind badge and Delete.
+   Sized by its options, never by the card: a value the name can say is the
+   width the select is allowed to claim, and the head keeps Delete's
+   margin-left:auto for the far end. */
+.vis-select {
+  flex: none;
+  max-width: 15rem;
+  padding-top: var(--sp-3);
+  padding-bottom: var(--sp-3);
+  font-size: var(--fs-2);
+}
 .skill-body summary {
   font-size: var(--fs-2);
   color: var(--accent-2);

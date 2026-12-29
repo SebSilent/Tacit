@@ -75,10 +75,9 @@ PADDINGS = {
 # that should be looked at in a browser before it is treated as settled.
 SHELL_RADIUS = "12px"
 # Buttons inside a card that are not the shared `ho-btn` idiom. `dg-toggle`
-# is the delegation card's pause control; `tgl` is the shared settings-panel
-# switch dialect (the tool rows in the same panel already answer to it), so
-# the skill card's visibility switch reads as one language with its neighbours.
-CONTROL_EXCEPTIONS = {"dg-toggle", "tgl"}
+# is the delegation card's pause control. The skill card's visibility control
+# is a `<select>`, so no exception covers it: a select is not a button idiom.
+CONTROL_EXCEPTIONS = {"dg-toggle"}
 
 
 def rules(text):
