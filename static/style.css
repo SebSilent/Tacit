@@ -3211,11 +3211,28 @@ body.compacting #sendBtn { opacity: .55; cursor: progress; }
 
 /* ════════════════════ TERMINAL ════════════════════ */
 /* In-app confirm. A centered card over the shell, themed like every other overlay,
-   with the action named on the button so the choice is legible without a paragraph. */
+   with the action named on the button so the choice is legible without a paragraph.
+   The overlay is the last word in the stack: the question can arrive from inside any
+   surface (settings at 80, the terminal at 100, the file browser at 200), and a
+   decision that waits under a window is a decision nobody makes. */
+.confirm-overlay {
+  z-index: 300;
+}
 .confirm-shell {
   max-width: 460px;
   width: min(460px, 90vw);
+  /* The settings shell's fixed 700px height applies here through the shared class,
+     which made a one-question dialog a tall wall of empty panel. This dialog is as
+     tall as its words; a genuinely long body scrolls in the inherited .ho-body once
+     the 80vh ceiling is reached. */
+  height: auto;
+  min-height: 0;
+  max-height: 80vh;
 }
+/* One question and two buttons want a body half as padded as a settings page. */
+.confirm-shell .ho-head { padding: var(--sp-6) var(--sp-8); }
+.confirm-shell .ho-body { padding: var(--sp-6) var(--sp-8); }
+.confirm-shell .ho-foot { padding: var(--sp-5) var(--sp-8); }
 .confirm-body {
   margin: 0;
   color: var(--text);
