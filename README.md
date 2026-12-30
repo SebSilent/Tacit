@@ -348,3 +348,9 @@ Brain Surgeon (the wire transcript, visible and editable).
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+---
+
+If this work is useful, you can support it on Ko-fi: https://ko-fi.com/sebsilent
+
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-support-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/sebsilent)
