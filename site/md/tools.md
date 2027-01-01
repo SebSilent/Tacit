@@ -55,7 +55,7 @@ otherwise the model is never told they exist.
 | `lsp_hover` | the documentation and inferred type at a position | `backend/lsp/tools.py:56` |
 
 Two more things happen without a tool call at all. A write that lands is sent to the server that owns
-that file, so a verdict is in flight while the turn carries on (`backend/agent.py:4075-4079`), and
+that file, so a verdict is in flight while the turn carries on (`backend/agent.py:4088-4093`), and
 before a turn that wrote files may call itself finished the pending verdicts settle and ride the
 closing call as a briefing (`backend/lsp/tools.py:135-165`). A server that says nothing is reported as
 silence, which the model reads as a missing verdict rather than as approval.

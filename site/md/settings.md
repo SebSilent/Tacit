@@ -6,7 +6,7 @@ Nine tabs, four of them visible until you ask for the rest. Every one of them wr
 |---|---|---|
 | **General** | Profile selector, project roots, permissions, the fallback model, the Interface section with both sound switches, their audition button and transcript density, server, updater, Restart server | `prefs.json`, `.env`, and this browser's `localStorage` for density (`static/app.js:115-122`) |
 | **Providers** | Endpoints, keys, per-model capabilities | `models.json`, `.env` |
-| **Skills & Tools** | Skills, knowledge, the tool list with a cost figure per tool | `~/.tacit/skills/`, `~/.tacit/knowledge/`, `prefs.json` |
+| **Skills & Tools** | Skills (each with its visibility selector), knowledge, the tool list with a cost figure per tool, shell-overlap mode, and the language servers this machine offers | `~/.tacit/skills/`, `~/.tacit/knowledge/`, `prefs.json`, `~/.tacit/lsp.json` |
 | **Appearance** | Theme, grouped by tone so a light theme can be picked without reading the dark ones; Report mode, with the view control beside it | theme in this browser's `localStorage` (`tacit.theme`), not the server (`static/harness.js:104-111`); Report mode in `prefs.json` (`backend/config.py:624`), because it changes what the agent is told |
 | **Capabilities** | Sandbox backend, container image, PID ceiling, turn timeout | `capabilities.json` |
 | **Learning** | The mode selector, the proposal queue, the analyzer | `learning.json` (`backend/config.py:119`) |

@@ -21,6 +21,13 @@ On top of that sits the tool schemas, then plugin tools, then memory, then any e
 schemas. `cost_of` returns those five numbers separately rather than one total, so a reader can see
 which part of the bill moved (`backend/profiles.py:271-275`).
 
+Two sets of schemas are outside the published figure by construction, because they are appended at
+request time only when the thing they describe exists: the four MCP helper tools once a server is
+configured, and the four `lsp_*` tools once a language server is named
+(`backend/agent.py:1225-1230`, `backend/lsp/tools.py:67-74`). Measured against the default profile,
+the language-server set is the second one: 22 schemas and 8.1 KB becomes 26 and 9.6 KB, about 416
+tokens. An install that has no language server never pays it, and the published row stays true.
+
 The published figures are in the README: 1266 characters of standing instructions, about 841 tokens on
 Minimal and 2,391 on Default (`README.md:19-21`). A test reads the table back out of the README and
 re-measures it against `cost_of`, because 1,889 stayed published for a while after the schemas grew
@@ -126,7 +133,7 @@ machine, not from their documentation.
 | | Tacit | Claude Code | Hermes | little-coder | DSH |
 |---|---|---|---|---|---|
 | Standing prompt | **1266 chars** | large + CLAUDE.md | 23,367 chars | 7,747 chars | 6,195 chars |
-| Tool schemas | **8.1 KB / 22** (four more helpers once an MCP server is configured) | all sent every turn | 52.5 KB / 32 | 10.4 KB / ~29 | 26.7 KB / 25 |
+| Tool schemas | **8.1 KB / 22** (four more helpers once an MCP server is configured, four more again once a language server is named: +1.6 KB, ~416 tokens) | all sent every turn | 52.5 KB / 32 | 10.4 KB / ~29 | 26.7 KB / 25 |
 | External tools | **lazy, 4 helpers** | direct | direct | direct | direct |
 | Compaction trigger | **window âˆ’ 33K reserve** | window âˆ’ ~33K reserve | 50% (75% under 512K) | delegated | delegated |
 | Trigger at a 1M window | **967,000** | ~967,000 | 500,000 | none | none |

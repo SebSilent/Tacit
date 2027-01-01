@@ -127,9 +127,13 @@ Deviations from the plan, both deliberate:
   going to make, instead of buying an extra round. It cannot extend a turn that has
   run out of steps; it can only make its last answer honest.
 
-Remaining polish, not blocking: an LSP section in the settings panel (the config
-file is hand-written today, which is the same shape as `mcp.json` started), and a
-`~/.tacit/lsp.json` example in the install docs.
+All four listed leftovers landed in 2.26.0 and 2.27.0: the per-write card fact
+(`verdict pending` / `no problems reported` / the counts, stored with the call and
+shown on the card), the Settings > Skills & Tools language-server section with its
+three routes, the cost-page note naming the measured +1.6 KB / ~416 tokens, and a
+`~/.tacit/lsp.json` example in configuration.md.
+
+Nothing in Phase 3 remains open.
 
 ### What it does
 

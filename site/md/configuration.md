@@ -118,7 +118,24 @@ reported as **silence**, never as a clean file - the distinction the whole layer
 (`backend/lsp/manager.py:385-430`). A server that dies mid-question is reported as a broken
 capability and left out of the way for thirty seconds rather than respawned per call.
 
-A write that lands tells the owning server immediately (`backend/agent.py:4075-4079`), so its verdict
+The file is one object keyed by a name you choose, and it is plain JSON so an agent can write it when
+you ask it to install a server:
+
+```json
+{
+  "servers": {
+    "python": { "command": ["pyright-langserver", "--stdio"], "extensions": [".py"] },
+    "rust":   { "command": ["rust-analyzer"], "extensions": [".rs"] }
+  }
+}
+```
+
+`command` is argv, never a shell string, and Tacit runs it as it finds it: nothing is downloaded, and
+a command that does not exist on this machine is reported as a failed server rather than retried per
+call. `extensions` decides which files the server owns; `languageId` is optional and defaults to the
+name. The same table is editable in **Settings > Skills & Tools**, which writes this file.
+
+A write that lands tells the owning server immediately (`backend/agent.py:4088-4093`), so its verdict
 is in flight while the turn carries on. Before a turn that wrote files is allowed to call itself
 finished, the pending verdicts settle and ride the closing call as a briefing
 (`backend/agent.py:3371-3377`, `backend/lsp/tools.py:135-165`): up to three files, their error lines
@@ -306,7 +323,7 @@ silent.
 | `~/.tacit/capabilities.json` | `backend/providers.py:195`, `:214` | the sandbox, memory and learning selections |
 | `~/.tacit/profiles.json` | `backend/profiles.py:106-115`, read at `:122-131` | your saved profiles and which is active |
 | `~/.tacit/mcp.json` | `backend/mcp_registry.py:62`, read at `:51` | servers, allow and deny lists, MCP settings |
-| `~/.tacit/lsp.json` | you, by hand; read at `backend/lsp/manager.py:51-75` | the language servers this machine offers, and which extensions each owns. Absent means the `lsp_*` tools do not exist |
+| `~/.tacit/lsp.json` | you by hand, or Settings > Skills & Tools; read at `backend/lsp/manager.py:51-75` | the language servers this machine offers, and which extensions each owns. Absent means the `lsp_*` tools do not exist |
 | `~/.tacit/plugins.json` | `backend/plugin_manager.py:80`, read at `:67` | which plugins are enabled |
 | `~/.tacit/learning.json` | `backend/learning.py:63`, read at `:51`, bounded at 200 rows (`:38`) | proposals as artifacts |
 | `~/.tacit/audit.jsonl` | `backend/audit.py:62-64` | one line per important action |
