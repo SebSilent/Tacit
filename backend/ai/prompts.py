@@ -260,9 +260,9 @@ PERSONA_ADD = ("Persona (how to sound and carry yourself; it does not override t
 
 
 def system_prompt(project: str | None = None, readonly: bool = False,
-                  subagent: bool = False, chat: bool = False,
-                  session: str = "", policy: str | None = None,
-                  autonomy: bool = False, variant: str | None = None) -> str:
+                  subagent: bool = False, chat: bool = False, session: str = "",
+                  policy: str | None = None, autonomy: bool = False,
+                  variant: str | None = None, ref: str | None = None) -> str:
     # The execution policy (backend/policy.py) is resolved once, here, so the
     # prompt and the turn mechanics cannot disagree about which mode this is.
     # Interactive adds nothing: its figures and personality stay what they were.
@@ -326,6 +326,14 @@ def system_prompt(project: str | None = None, readonly: bool = False,
         directive = _policy_mod.directive(mode)
         if directive:
             parts.append(directive)
+        # What this family is known to do badly, on this machine, in this mode.
+        # Gated on the model rather than on a switch, so the standing prompt every
+        # figure in the documentation quotes - measured with no ref at all - never
+        # carries a line bought for a model nobody is talking to. See the blocks
+        # and their selection at the end of this file.
+        guidance = family_guidance(ref, mode)
+        if guidance:
+            parts.append(guidance)
     # Latitude applies to a sub-agent too: it is the one spending calls on a
     # delegated errand, and a parent that asks early wants its errands short.
     if not chat:
@@ -345,4 +353,62 @@ def system_prompt(project: str | None = None, readonly: bool = False,
         parts.append(REPORT)
     if pmode == "add" and ptext:
         parts.append(PERSONA_ADD.format(persona=ptext.strip()))
+    return "\n\n".join(parts)
+
+
+# ── model-family guidance ────────────────────────────────────────────────────
+# Two blocks, and neither is in the standing prompt the published figures quote.
+# `system_prompt` is measured with no ref at all, so a family-gated block cannot
+# enter that number; what it does change is the prompt of the sessions whose model
+# is known to fail in the way the block addresses.
+#
+# The gating lists and the reasoning behind them are ported from Hermes
+# (agent/model_guidance/follow_through.py), whose comments carry the run counts:
+# GPT and Codex find the cause, write "the fix is …" and stop; GPT takes
+# say-little rules as say-nothing-until-the-end and sent 0 progress notes in 52
+# runs before its block, 52 of 52 after. Tacit has not re-measured either claim,
+# which is why `familyGuidance` can be set to "off" or to a list of families a
+# person trusts, and why an unknown model gets nothing at all.
+#
+# They sit at the file's end because every line above is cited by number in the
+# documentation; `system_prompt` resolves them at call time, which is all a
+# constant needs.
+
+FAMILY_FOLLOW_THROUGH = """Following through. The person wants the outcome, not a report about it.
+- Asked why something is broken is asked to fix it: find the cause, fix it, check it, then explain.
+- Never end a turn on a promise, a plan, or a fix you only describe. If your draft reply says "the fix
+  is", "next steps" or "want me to" about work in scope, do that work first.
+- Asked to review, check or report, deliver that and leave what you looked at as it is.
+- Take dates, counts, hashes and versions from a tool rather than from memory."""
+
+# The autonomous policy directive already says finish rather than hand back, and
+# that a claim of done needs evidence you can point at. This adds only what that
+# directive does not cover, because paying twice for one instruction buys a longer
+# prompt rather than a second reading of it.
+FAMILY_FOLLOW_THROUGH_UNATTENDED = """Following through, with nobody watching to correct a shortcut.
+- Do not widen the task: asked to check, review or report, deliver that and leave the rest as it is.
+- When a sub-agent, background job or check reports back, take the next step the task calls for.
+- Take dates, counts, hashes and versions from a tool rather than from memory."""
+
+FAMILY_PROGRESS_NOTES = """Answers and updates. Say in one line what you are going to check before the first
+tool call, and on longer work send a short update when you learn something that matters - roughly once
+a minute, not a play-by-play of each call. The final answer has to stand on its own, because earlier
+updates are collapsed: give the outcome, what changed, and how to check it."""
+
+
+def family_guidance(ref: str | None, mode: str = "") -> str:
+    """The family's blocks for this turn, or '' when there are none.
+
+    `mode` is the resolved execution policy: an unattended turn gets the
+    unattended wording, because "the person wants the outcome" presumes a person
+    who can stop you, and nobody can.
+    """
+    if not ref:
+        return ""
+    parts = []
+    if config.family_gets("follow", ref):
+        parts.append(FAMILY_FOLLOW_THROUGH_UNATTENDED if mode == "autonomous"
+                     else FAMILY_FOLLOW_THROUGH)
+    if config.family_gets("progress", ref):
+        parts.append(FAMILY_PROGRESS_NOTES)
     return "\n\n".join(parts)

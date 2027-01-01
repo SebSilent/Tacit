@@ -1257,7 +1257,11 @@ def start_turn(sid: str, rec: dict, text: str, images=None,
                      "content": prompts.system_prompt(rec.get("project"), False, chat=chat,
                                                       session=rec.get("id") or "",
                                                       policy=turn_policy,
-                                                      variant=profiles.active_variant())}]
+                                                      variant=profiles.active_variant(),
+                                                      # The family blocks are chosen by the model this
+                                                      # session is actually pointed at, so the prompt
+                                                      # and the model it was written for agree.
+                                                      ref=rec.get("model") or None)}]
         if pins.get("standing"):
             messages[0]["content"] = pins["standing"]
         # The project's own instructions go in the standing prefix, before the

@@ -1457,3 +1457,80 @@ def session_search_enabled() -> bool:
     if raw is None:
         return bool(prefs().get("sessionSearch"))
     return raw.strip().lower() in ("1", "true", "yes", "on")
+
+
+# ── model-family guidance ──────────────────────────────────────────────────
+# Some models fail in ways the standing prompt can head off, and the fix is
+# useless or harmful on the ones that do not fail that way. So the blocks are
+# selected by family rather than shipped to everyone: a line bought for one
+# vendor's behaviour is not paid by another's session.
+#
+# `family` in the per-model settings wins; otherwise the name is matched against
+# the table below. The table is ported from Hermes' measured gating
+# (agent/model_guidance/follow_through.py, whose comments carry the run counts),
+# and this harness has NOT re-measured it - which is why the mode is a preference
+# a person can set to a list of their own or to "off", rather than a law here.
+
+_FAMILY_NAMES = ("gpt", "codex", "claude", "gemini", "gemma", "grok", "glm",
+                 "qwen", "deepseek", "kimi", "minimax", "mistral", "llama",
+                 "phi", "command", "devstral", "ernie", "hunyuan", "nova")
+
+# Families that stop after describing the fix. From the same measured list.
+FOLLOW_THROUGH_FAMILIES = ("gpt", "codex", "claude", "gemini", "gemma", "grok",
+                           "glm", "qwen", "deepseek", "kimi", "minimax", "mistral")
+# Families that go silent mid-turn and answer in fragments. Upstream's comment
+# records 0 progress notes in 52 runs before the block, 52 of 52 after.
+PROGRESS_FAMILIES = ("gpt", "codex")
+
+
+def model_family(ref: str | None = None) -> str:
+    """Which family a model belongs to, for prompt selection. '' when unknown."""
+    from . import model_settings
+    chosen = str(ref or "").strip()
+    if not chosen:
+        return ""
+    profile = model_settings.profile_for(chosen) or {}
+    named = str(profile.get("family") or "").strip().lower()
+    if named:
+        return named
+    name = chosen.rsplit("/", 1)[-1].lower()
+    for fam in _FAMILY_NAMES:
+        if fam in name:
+            return fam
+    return ""
+
+
+def family_guidance_mode() -> object:
+    """What the family blocks are allowed to do here.
+
+    "auto" (the default) applies the ported lists; "off" adds nothing to any
+    prompt; a list of names - in `prefs.json` or as a comma-separated
+    environment value - applies only those families.
+    """
+    raw = os.environ.get("TACIT_FAMILY_GUIDANCE")
+    if raw is None:
+        raw = prefs().get("familyGuidance", "auto")
+    if isinstance(raw, bool):
+        return "auto" if raw else "off"
+    if isinstance(raw, (list, tuple)):
+        return [str(x).strip().lower() for x in raw if str(x).strip()]
+    text = str(raw or "auto").strip().lower()
+    if text in ("", "auto", "on", "true", "1", "yes"):
+        return "auto"
+    if text in ("off", "none", "0", "false", "no"):
+        return "off"
+    return [p.strip() for p in text.split(",") if p.strip()]
+
+
+def family_gets(kind: str, ref: str | None = None) -> bool:
+    """Whether this model's family gets one kind of guidance block."""
+    fam = model_family(ref)
+    if not fam:
+        return False
+    mode = family_guidance_mode()
+    if mode == "off":
+        return False
+    if isinstance(mode, list):
+        return fam in mode
+    table = {"follow": FOLLOW_THROUGH_FAMILIES, "progress": PROGRESS_FAMILIES}
+    return fam in table.get(kind, ())

@@ -151,7 +151,8 @@ def run(instruction: str, workdir: str, ref: str, *, max_steps: int | None = Non
     messages = [{"role": "system",
                  "content": prompts.system_prompt(workdir, False, chat=False,
                                                   policy="benchmark",
-                                                  variant=profiles.active_variant())}]
+                                                  variant=profiles.active_variant(),
+                                                  ref=ref or None)}]
     instructions = project_context.block(workdir)
     if instructions.get("text"):
         messages.append({"role": "system", "content": instructions["text"]})

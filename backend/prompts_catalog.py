@@ -273,8 +273,14 @@ def _live(project: str | None, sid: str = "") -> dict:
     out: dict = {"blocks": []}
     try:
         from .ai import prompts
+        from . import store as _store
+        # The inventory shows the prompt this session actually sends, and the
+        # family blocks are chosen by its model - so the model is looked up here
+        # rather than left out, which would show a prompt no session receives.
+        rec = _store.get(sid) if sid else None
+        ref = (rec or {}).get("model") or None
         out["agent"] = prompts.system_prompt(project or None, False, chat=False,
-                                             session=sid or "")
+                                             session=sid or "", ref=ref)
         out["subagent"] = prompts.system_prompt(project or None, False, subagent=True)
         out["readonly"] = prompts.system_prompt(project or None, True, chat=False)
         out["chat"] = prompts.system_prompt(project or None, False, chat=True)
