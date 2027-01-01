@@ -1542,3 +1542,72 @@ def family_gets(kind: str, ref: str | None = None) -> bool:
 # today are destroyed, and it costs the wire nothing - the base64 leaves the
 # request rather than riding in it.
 OFFLOAD_DIR = HOME / "offload"
+
+
+# ── programmatic tool calling ───────────────────────────────────────────────
+# One round trip carrying a small program that calls several tools. Off by
+# default, and the bounds are deliberately tight: the program runs inside the
+# turn's process, so its ceiling is the turn's own budget plus the numbers below.
+PTC_MAX_STEPS = int(os.environ.get("TACIT_PTC_STEPS", "20000"))
+PTC_MAX_CALLS = int(os.environ.get("TACIT_PTC_CALLS", "12"))
+PTC_MAX_ITER = int(os.environ.get("TACIT_PTC_ITER", "2000"))
+
+
+def ptc_enabled() -> bool:
+    """Whether the agent may write programs against its own tools. Off by default.
+
+    A model that cannot compile a program spends a turn learning that, so the
+    capability is offered only when it is asked for - by the environment, the
+    preference, or a list of model families in `ptcModels`.
+    """
+    raw = os.environ.get("TACIT_PTC")
+    if raw is None:
+        raw = prefs().get("ptc", "off")
+    if isinstance(raw, bool):
+        return raw
+    if isinstance(raw, (list, tuple)):
+        return True
+    text = str(raw or "off").strip().lower()
+    if text in ("1", "true", "yes", "on", "auto"):
+        return True
+    if text in ("", "off", "none", "0", "false", "no"):
+        return False
+    return True            # a comma-separated family list is an opt-in too
+
+
+def ptc_families() -> object:
+    """`auto` (any family is fine once enabled), `off`, or a list of families."""
+    raw = os.environ.get("TACIT_PTC_MODELS")
+    if raw is None:
+        raw = prefs().get("ptcModels", "auto")
+    if isinstance(raw, (list, tuple)):
+        return [str(x).strip().lower() for x in raw if str(x).strip()]
+    text = str(raw or "auto").strip().lower()
+    if text in ("", "auto", "on", "true", "1", "any"):
+        return "auto"
+    if text in ("off", "none", "0", "false"):
+        return "off"
+    return [p.strip() for p in text.split(",") if p.strip()]
+
+
+def ptc_max_steps() -> int:
+    return _clamp(os.environ.get("TACIT_PTC_STEPS") or prefs().get("ptcMaxSteps")
+                  or globals()["PTC_MAX_STEPS"], 100, 200000)
+
+
+def ptc_max_calls() -> int:
+    return _clamp(os.environ.get("TACIT_PTC_CALLS") or prefs().get("ptcMaxCalls")
+                  or globals()["PTC_MAX_CALLS"], 1, 64)
+
+
+def ptc_max_iter() -> int:
+    return _clamp(os.environ.get("TACIT_PTC_ITER") or prefs().get("ptcMaxIter")
+                  or globals()["PTC_MAX_ITER"], 1, 100000)
+
+
+def _clamp(raw, lo: int, hi: int) -> int:
+    try:
+        n = int(str(raw).strip())
+    except (TypeError, ValueError):
+        n = lo
+    return max(lo, min(hi, n))

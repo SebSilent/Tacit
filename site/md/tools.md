@@ -10,7 +10,7 @@ normal read ceiling (`backend/agent.py:69-89`). The spool keeps the newest 20 fi
 the older ones.
 
 Nothing else in the product adds a tool to that list silently. Plugin tools and activated MCP schemas
-are appended at the end of the same function (`backend/agent.py:1220-1243`), and both are off until
+are appended at the end of the same function (`backend/agent.py:1220-1246`), and both are off until
 you turn them on.
 
 ## The 23
@@ -56,7 +56,7 @@ otherwise the model is never told they exist.
 | `session_search` | search every session's transcript, ranked, with the matched words marked | `backend/session_search.py:259` |
 
 Two more things happen without a tool call at all. A write that lands is sent to the server that owns
-that file, so a verdict is in flight while the turn carries on (`backend/agent.py:4152-4157`), and
+that file, so a verdict is in flight while the turn carries on (`backend/agent.py:4163-4168`), and
 before a turn that wrote files may call itself finished the pending verdicts settle and ride the
 closing call as a briefing (`backend/lsp/tools.py:135-165`). A server that says nothing is reported as
 silence, which the model reads as a missing verdict rather than as approval.
@@ -80,7 +80,7 @@ but refuses `add`; `browser` keeps `open`, `text` and `links`, but refuses the m
 `type`, `screenshot` and `close` actions (`backend/agent.py:851-877`). Hiding a schema does not stop a
 call, so `readonly_guard` runs again at dispatch (`backend/agent.py:876-907`). Every caller also
 gets an `allowed_tools` set built from the exact schemas offered for that turn, and dispatch refuses
-any other name, including every tool in chat (`backend/agent.py:2872-2898`, `:2364-2366`).
+any other name, including every tool in chat (`backend/agent.py:2883-2909`, `:2367-2369`).
 
 **3. The MCP helpers appear only when a server is configured.** With nothing in `mcp.json` the four
 helpers are four dead ends that cost tokens and invite calls that can only fail
@@ -95,7 +95,7 @@ injects what you approved and retrieves nothing, so the tool could only ever ans
 **5. The archive reader follows its own switch.** `session_archive` is removed when the archive
 switch is off (`backend/agent.py:1179-1183`), and the same gate is enforced again at dispatch, because
 a model that remembers the name from an earlier turn can still emit it and a refusal it can read is
-the honest answer (`backend/agent.py:2365-2368`). The switch lives in Settings > Tools and its
+the honest answer (`backend/agent.py:2368-2371`). The switch lives in Settings > Tools and its
 default is on: a fold the model cannot read back is the loss the person feels, and the reader is
 what makes a fold a reorganisation instead of a deletion (`backend/config.py:638-655`). It shipped
 off and paid nothing for it, which was the problem: the fold still happened. `TACIT_ARCHIVE_TOOL=0`
@@ -186,7 +186,7 @@ naming adopted, orphaned and yet-to-report jobs (`backend/extras.py:1463`).
 
 `MUTATING` is `write_file`, `edit_file` and `run_shell` (`backend/agent.py:1014-1018`). The first use
 of any of them in a turn takes a snapshot of the workspace before it runs, and the result says so
-(`backend/agent.py:1111-1136`, `:2377-2383`). `run_shell` is in that set because a command can rewrite
+(`backend/agent.py:1111-1136`, `:2380-2386`). `run_shell` is in that set because a command can rewrite
 the tree, and the sandbox layer reports every file a command changed regardless of which tool ran it.
 
 Snapshots are not agent tools. The agent cannot save its own work or rewind it; the undo belongs to
@@ -197,7 +197,7 @@ the person using Tacit (`backend/agent.py:811-836`).
 The same call with the same arguments runs three times in a turn, and after that it is answered from
 cache instead (`backend/agent.py:1033-1062`). Four blocked repeats in a row ends the turn early and
 spends the last round on the deliverable rather than counting down to the step cap
-(`backend/agent.py:4020-4030`).
+(`backend/agent.py:4031-4041`).
 
 `write_file` and `edit_file` are exempt from caching, because a repeated write may be a recovery and
 silently skipping a mutation the model asked for would make the harness lie about what it did to the

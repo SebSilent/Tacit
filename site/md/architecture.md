@@ -126,14 +126,14 @@ frontend with no build step (`backend/main.py:215-216`).
 [tools](tools.md). Three things happen around every turn rather than inside the model call:
 
 - **Compaction.** `should_compact` decides whether the transcript is over budget, answering
-  to the larger of the last billed prompt and the stored record itself (`backend/agent.py:1466-1499`,
-  `stored_tokens` at `backend/agent.py:1496`): a mid-turn compaction shrinks the prompt on
+  to the larger of the last billed prompt and the stored record itself (`backend/agent.py:1469-1502`,
+  `stored_tokens` at `backend/agent.py:1499`): a mid-turn compaction shrinks the prompt on
   purpose, so the prompt alone cannot be the measure. `compact_history` writes the summary
-  between turns (`backend/agent.py:1874-1930`) and `compact_messages` does it inside a growing turn
-  (`backend/agent.py:2011-2094`), which is what `TACIT_COMPACT_MID_TURN` controls
+  between turns (`backend/agent.py:1877-1933`) and `compact_messages` does it inside a growing turn
+  (`backend/agent.py:2014-2097`), which is what `TACIT_COMPACT_MID_TURN` controls
   (`backend/config.py:250-253`). A turn runs in its own process while its parent writes the
   transcript, so a note written mid-turn has to cross that boundary or nothing was reclaimed:
-  `apply_stored_summary` folds it into the record when the turn ends (`backend/agent.py:1927-1976`),
+  `apply_stored_summary` folds it into the record when the turn ends (`backend/agent.py:1930-1979`),
   keeping a tail at least as wide as the one the worker kept. `compact_now` owns the
   accounting for both the turn start and the forced command
   (`backend/session_runtime.py:575-624`), because a hand compaction that moves neither the meter
@@ -162,7 +162,7 @@ frontend with no build step (`backend/main.py:215-216`).
   gets its own bounded call count, and bills the caller's pool by reference;
   research shares the clock and can only ever shrink it. A turn whose slice is
   spent refuses the next fan-out with a reason the model can act on
-  (`backend/agent.py:2138-2152`, `:712-732`).
+  (`backend/agent.py:2141-2155`, `:712-732`).
 - **Project context.** `AGENTS.md` and friends are indexed by name and fetched on demand, and
   `backend/project_context.py:50` chooses between `off`, `index` and `inline`, with a 1200-token
   inline budget (`backend/project_context.py:52`).
@@ -191,9 +191,9 @@ check against what the endpoint actually said is a claim, so both travel.
 
 A stream that dies **inside** a round is the one case where resending is safe, and it is the case the
 turn used to lose. If part of the round had arrived but nothing had executed, the round is requested
-again - bounded at two per turn (`backend/agent.py:4604`), and only for a kind a resend can fix
-(`backend/agent.py:3793`). The half-round's words are withdrawn from the card as well as from the
-transcript, through a `text_reset` event (`backend/agent.py:3802`), because two attempts at one step
+again - bounded at two per turn (`backend/agent.py:4618`), and only for a kind a resend can fix
+(`backend/agent.py:3804`). The half-round's words are withdrawn from the card as well as from the
+transcript, through a `text_reset` event (`backend/agent.py:3813`), because two attempts at one step
 spliced into a single bubble is the failure mode this file keeps meeting.
 
 Nothing here invents a diagnosis it does not have: an error that matches no pattern stays `unknown`,
@@ -215,10 +215,10 @@ the session stores are deliberately different. The record keeps the model's own 
 trace is written to the session verbatim (`backend/session_runtime.py:902`), and repetitive planning
 prose is ordinary reasoning, so it is stored and replayed whole. The request carries a bounded copy
 of an intermediate step instead, prose at 1500 characters and reasoning at 2500
-(`backend/agent.py:2769-2770`), and one rewrite earns its place there: a block that disclaims the
+(`backend/agent.py:2780-2781`), and one rewrite earns its place there: a block that disclaims the
 replay ("there is no previous thinking to reproduce") becomes a neutral note, because replayed back
-it is the example the next step imitates (`backend/agent.py:2799`). The same bound and the same note
-are applied when a later turn rebuilds its request from stored rows (`backend/agent.py:2837`), so
+it is the example the next step imitates (`backend/agent.py:2810`). The same bound and the same note
+are applied when a later turn rebuilds its request from stored rows (`backend/agent.py:2848`), so
 storage is never where a transform happens. A final answer is never capped.
 
 Loops are caught where they do damage rather than in prose style. An identical call repeated a third

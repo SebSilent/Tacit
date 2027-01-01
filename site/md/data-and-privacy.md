@@ -34,7 +34,7 @@ directory itself (`backend/config.py:83-84`). The defaults are your home and `~/
 | `checkpoints/` | `backend/config.py:104` | workspace snapshots, one folder per turn that wrote |
 | `jobs/` | `backend/config.py:124` | one JSON registry row and combined output log per background job, including stopped and exited jobs |
 | `queues/` | `backend/config.py:1344` | what you typed while a turn was running, one JSON file per session; an empty queue is no file (`backend/session_queue.py:9-16`) |
-| `offload/` | `backend/config.py:1544` | the images a fold swept out of the wire, one folder per session, each replaced in the transcript by a line naming its path (`backend/agent.py:4510`); newest 40 sessions, contents older than a week dropped (`backend/agent.py:4577`) |
+| `offload/` | `backend/config.py:1613` | the images a fold swept out of the wire, one folder per session, each replaced in the transcript by a line naming its path (`backend/agent.py:4524`); newest 40 sessions, contents older than a week dropped (`backend/agent.py:4591`) |
 | `plans/` | `backend/config.py:103` | plan artifacts |
 | `folders.json` | `backend/config.py:116` | the folder list the workspace picker shows |
 | `benchmarks.json` | `backend/config.py:102` | per-model settings; the name predates its current use (`:98-101`) |

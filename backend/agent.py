@@ -15,8 +15,8 @@ from pathlib import Path
 
 from . import (archive, audit, brain as brain_mod, budget as budget_mod, config, extras, guidance,
                lsp as lsp_mod, mcp_registry, memory_modes, memory_store, metrics, model_settings,
-               plugin_manager, policy as policy_mod, sandbox, schedule_tools, session_memory,
-               session_search, skills, store, sudo, thinking)
+               plugin_manager, policy as policy_mod, ptc, sandbox, schedule_tools,
+               session_memory, session_search, skills, store, sudo, thinking)
 from . import tokens as token_mod
 from .ai import engine, prompts
 
@@ -1156,7 +1156,7 @@ def _auto_snapshot(project: str, tool: str, session: str = "") -> str:
     return f"snapshot taken before the first edit: {str(out)[:120]}"
 
 
-def tools_for(readonly: bool = False, depth: int = 0) -> list[dict]:
+def tools_for(readonly: bool = False, depth: int = 0, ref: str | None = None) -> list[dict]:
     rows = list(TOOLS)
     disabled = set(config.prefs().get("disabledTools") or [])
     if disabled:
@@ -1236,6 +1236,9 @@ def tools_for(readonly: bool = False, depth: int = 0) -> list[dict]:
     # install until someone adds one.
     for appended in (lsp_mod.tools, schedule_tools, session_search):
         rows.extend(appended.extra_schemas(readonly))
+    # The program tool is gated on the model as well as the switch: a family that
+    # cannot compile a program should not pay a schema for one.
+    rows.extend(ptc.extra_schemas(readonly, ref))
     return rows
 
 
@@ -2420,6 +2423,14 @@ def call_tool(name: str, args: dict, ctx: dict, out: dict, call: dict | None = N
         out["result"] = _clip(session_search.run(args or {}, ctx),
                               config.TOOL_OUTPUT_LIMIT, ctx=ctx, label=name)
         return
+    # A program is run here rather than through `EXECS` because it is appended at
+    # request time, and because its inner calls have to reach `call_tool` again -
+    # through the same policy refusals, the same stop check and the same result
+    # shape as if the model had made them one round at a time.
+    if name == ptc.PROGRAM_TOOL:
+        text, _log = ptc.run_program(str((args or {}).get("program") or ""), ctx)
+        out["result"] = _clip(text, config.TOOL_OUTPUT_LIMIT, ctx=ctx, label=name)
+        return
     fn = EXECS.get(name)
     if fn is None and name != "research":
         if ctx.get("readonly"):
@@ -3036,7 +3047,7 @@ def _run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fal
     # cannot be granted more calls than its slice carries.
     steps = min(max_steps or config.max_steps(), work.calls_left) \
         if work.calls_left > 0 else (max_steps or config.max_steps())
-    full_tools = [] if chat else tools_for(readonly, depth)
+    full_tools = [] if chat else tools_for(readonly, depth, ref)
     tools = full_tools
     ctx = {"project": project, "ref": ref, "depth": depth, "readonly": readonly,
            "session": session, "stop": stop, "work": work,
@@ -4429,6 +4440,9 @@ _TOOL_POLICY = {
     "schedule_view": POLICY_READONLY,
     # Reading stored transcripts changes nothing, so it overlaps like any read.
     "session_search": POLICY_READONLY,
+    # A program may only bind tools the table already lets overlap, so the program
+    # call itself is a read. Its inner calls are checked one by one at dispatch.
+    "run_program": POLICY_READONLY,
 }
 
 _EVIDENCE_READ_ACTIONS = ("get", "list")

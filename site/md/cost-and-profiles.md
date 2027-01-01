@@ -174,7 +174,7 @@ None of this was invented here.
 ### What the mechanics do, and why each is there
 
 - **The trigger counts the whole transcript**, tool results and reasoning included, which is where the
-  size actually is (`backend/agent.py:1466-1499`). It reads two measures and answers to the larger: the
+  size actually is (`backend/agent.py:1469-1502`). It reads two measures and answers to the larger: the
   *billed* prompt of the last provider call, at the plain fill target, and the *stored* record, at twice
   the target (`TACIT_STORE_COMPACT_FACTOR`). The store is what elision serves from: a store over the
   target means stubs in the wire, not an over-budget request, and folding it at the plain target
@@ -182,10 +182,10 @@ None of this was invented here.
   fold: every fold is a model call that replaces verbatim rows with a note. The billed measure keeps no
   headroom because it describes the request the provider will actually make.
 - **A cheap pre-pass clears bulky tool output** from the rows about to be folded away, keeping the head
-  of each result plus the fact that there was more (`backend/agent.py:1613-1641`). It shrinks what the
+  of each result plus the fact that there was more (`backend/agent.py:1616-1644`). It shrinks what the
   summariser is sent; it does not replace it, and the summariser is still called.
 - **Images in the folded region are written out before anything is summarised**
-  (`backend/agent.py:4510`): the bytes go to `~/.tacit/offload/<session>/` and the row keeps a line
+  (`backend/agent.py:4524`): the bytes go to `~/.tacit/offload/<session>/` and the row keeps a line
   naming the path, the mime type and the size, so the handover note says where the diagram went
   instead of describing a picture that no longer exists. A pasted screenshot is a megabyte of base64,
   which makes it both the largest thing a fold touches and the only thing a fold used to destroy. A
@@ -196,18 +196,18 @@ None of this was invented here.
   overflows the summariser's input and the second discards recent work that was cheap to keep.
 - **Repeated compaction refines one handover note** instead of stacking summaries, because an earlier
   note falls into the region being summarised rather than being pinned
-  (`backend/agent.py:1952-1959`).
+  (`backend/agent.py:1955-1962`).
 - **A region too wide for one summariser call is summarised in parts**: each part is summarised on its
   own and the part notes are merged into the one note, so the far end of a very long region is not
-  silently absent from it (`backend/agent.py:1771-1823`).
+  silently absent from it (`backend/agent.py:1774-1826`).
 - **A failed summary still leaves a note**: a deterministic digest of the paths touched, the calls that
-  failed and the most recent activity (`backend/agent.py:1652-1666`).
+  failed and the most recent activity (`backend/agent.py:1655-1669`).
 - **The note is framed as a record, not an instruction.** A handover that reads as a task list gets
   acted on, which is how a compacted session restarts work it already finished.
-- **Compaction runs during a turn, not only between them** (`backend/agent.py:2011-2094`). Checking the
+- **Compaction runs during a turn, not only between them** (`backend/agent.py:2014-2097`). Checking the
   size once before a turn begins is what let one investigation reach 1.9M prompt tokens on a
   108,000-token transcript with nothing reclaimed.
-- **The standing prompt and the task are pinned against elision** (`backend/agent.py:1474-1478`). Pinning
+- **The standing prompt and the task are pinned against elision** (`backend/agent.py:1477-1481`). Pinning
   only the first message once lost a sub-agent its instructions: it kept the persona and dropped the
   question.
 

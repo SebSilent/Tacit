@@ -30,7 +30,7 @@ waits in the dock with its own row, and the row carries **next** (move it to the
 the session's next turn when the running one retires, and the transcript draws its user row then,
 like any other prompt. Enter still steers the running turn (`backend/session_runtime.py:1746`);
 Queue is for what should wait rather than interrupt. A steer reaches the model as a user row that
-declares itself as steering (`backend/agent.py:3526-3544`), because a plain user row appearing
+declares itself as steering (`backend/agent.py:3537-3555`), because a plain user row appearing
 mid-turn reads as a new task and the model drops the one it had; the transcript keeps the words
 exactly as typed (`backend/session_runtime.py:805-816`), since the record is the conversation that
 happened and not the harness's commentary on it.
@@ -39,7 +39,7 @@ Under the composer sits the **autonomy dial**, 0 to 10, default 7. It sets how m
 
 One bug fixed alongside it: a step that talked and called no tool was read as planning and answered with "Do it now with your tools", which caught questions shaped like "Let me know if you want me to proceed" and ordered the agent to investigate instead of asking. A question put to the person is an answer now, at every level (`backend/guidance.py:277`).
 
-**Asking is a tool.** `ask` puts a question to you and ends the turn, so a doubt becomes a call the loop can see instead of a thought resolved privately in the reasoning (`backend/agent.py:3847`). The question renders as a card with its options as one-click answers; picking one sends it as your next message and the work continues from what you actually said. The other calls in that step are not run, because doing work and then asking about it is the behaviour this exists to stop. A sub-agent is not offered the tool: its output goes to its parent, so it reports the uncertainty there.
+**Asking is a tool.** `ask` puts a question to you and ends the turn, so a doubt becomes a call the loop can see instead of a thought resolved privately in the reasoning (`backend/agent.py:3858`). The question renders as a card with its options as one-click answers; picking one sends it as your next message and the work continues from what you actually said. The other calls in that step are not run, because doing work and then asking about it is the behaviour this exists to stop. A sub-agent is not offered the tool: its output goes to its parent, so it reports the uncertainty there.
 
 Below the default the dial also carries a lean rule (`backend/ai/prompts.py:230`): create only the deliverable. No watcher, monitoring or verification scripts, and no helper files in the project or in temp, because machinery built to observe work is bloat nobody asked for. The agent assumes you want to act yourself, so it hands you the command in a copy-pasteable block and reports the state in its reply. Leftovers from an earlier attempt become a question through `ask` instead of an investigation into which to keep.
 

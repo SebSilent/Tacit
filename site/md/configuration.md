@@ -139,10 +139,10 @@ a command that does not exist on this machine is reported as a failed server rat
 call. `extensions` decides which files the server owns; `languageId` is optional and defaults to the
 name. The same table is editable in **Settings > Skills & Tools**, which writes this file.
 
-A write that lands tells the owning server immediately (`backend/agent.py:4152-4157`), so its verdict
+A write that lands tells the owning server immediately (`backend/agent.py:4163-4168`), so its verdict
 is in flight while the turn carries on. Before a turn that wrote files is allowed to call itself
 finished, the pending verdicts settle and ride the closing call as a briefing
-(`backend/agent.py:3404-3410`, `backend/lsp/tools.py:135-165`): up to three files, their error lines
+(`backend/agent.py:3415-3421`, `backend/lsp/tools.py:135-165`): up to three files, their error lines
 named, and an explicit note where a server said nothing. The gate buys no extra round and never fails
 a write; it makes the last answer honest.
 
@@ -250,9 +250,9 @@ instead of only testing the happy path (`backend/proctools.py:118-130`).
 | `TACIT_PARALLEL_CALLS` | `4` | `backend/config.py:1336` |
 
 `TACIT_PARALLEL_CALLS` bounds how many tool calls of one round may run at once, 1 through 8.
-It is the concurrency cap of the scheduler (`backend/agent.py:4422-4454`): a model may answer one
+It is the concurrency cap of the scheduler (`backend/agent.py:4433-4468`): a model may answer one
 round with several calls, and the loop classifies every call by a policy table that stays out of
-the model-visible schemas (`backend/agent.py:4356-4419`). Read-only tools and delegations join a
+the model-visible schemas (`backend/agent.py:4367-4430`). Read-only tools and delegations join a
 bounded concurrent group; an unknown tool, a mutating tool or any call the table has not judged
 runs as a barrier, in the model's order, after the group before it has fully landed. The
 `evidence` tool shows how far an argument may reach: `add` (recording a fact) is a barrier while
