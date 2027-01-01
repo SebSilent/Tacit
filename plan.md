@@ -411,7 +411,37 @@ Acceptance:
 Port from: DSH `docs/subsystems/compaction.md` ("Image offload") and
 `packages/compaction/compaction-image-offload/README.md`.
 
-## Phase 9 - Error classification and stream recovery
+## Phase 9 - Error classification and stream recovery - DONE (2.33.0)
+
+Shipped in `93912b9` plus the documentation commit. `backend/ai/errors.py` classifies
+every transport failure into billing / rate_limit / context_length / auth / server /
+network / payload / unknown, each carrying whether a resend can buy anything;
+`EngineError` computes the verdict in its own constructor so no raise site can forget
+it, and `_retryable` asks the verdict before the status set. The error line the
+interface shows leads with the category and keeps the raw response underneath.
+
+Stream recovery: a round whose stream died after partial delivery, having executed
+nothing, is re-requested - bounded at two per turn, only for kinds a resend can fix -
+and its words are withdrawn from the card as well as the transcript through a new
+`text_reset` event, because two attempts at one step spliced into one bubble is a bug
+class this codebase keeps meeting.
+
+Deviations and findings:
+
+- The reasoning floor the plan listed was already implemented (`keep_reason`,
+  `model_reasons`, the replay keeping `reasoning_content`); this phase pinned it with
+  tests instead of rebuilding it, including the bound that the walk never empties the
+  fold side.
+- A status-0 error with no transport phrase is no longer called `network`: that is the
+  harness having no provider configured, and naming it a network failure sends the
+  person to check their cable.
+- `describe()` keeps the raw body for every category, not only the uncertain ones,
+  because a category is an interpretation and an interpretation nobody can check
+  against what the endpoint said is a claim.
+
+25 tests in `tests/test_error_classes.py`.
+
+### Original spec for phase 9 (as planned)
 
 Goal: the engine knows which failure it hit, and recoverable ones recover
 without retrying what a second attempt cannot buy.

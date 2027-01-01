@@ -167,6 +167,38 @@ frontend with no build step (`backend/main.py:215-216`).
   `backend/project_context.py:50` chooses between `off`, `index` and `inline`, with a 1200-token
   inline budget (`backend/project_context.py:52`).
 
+## When the provider fails
+
+A status code is not a diagnosis. `429` covers a rate limit and an empty credit balance, and they want
+opposite answers: one is waited out, the other is a message the person can act on. So every transport
+failure is classified once, at the moment it becomes an error
+(`backend/ai/engine.py:37`, `backend/ai/errors.py:71`), into
+`billing`, `rate_limit`, `context_length`, `auth`, `server`, `network`, `payload` or `unknown`, each
+with whether a resend can buy anything. Text outranks status, because a `429` whose body says
+*spend limit* is a billing problem wearing a rate-limit number, and retrying it burns the backoff to
+arrive at the same refusal.
+
+The retry ladder asks that verdict instead of the number (`backend/ai/engine.py:200`). A rate limit
+keeps the existing backoff; a billing, auth, payload or context-length refusal is sent once and
+reported, because a second identical request is a delay in front of the same answer. A `500` that
+says nothing else is not retried either - the same body fails identically, which is a lesson this
+harness already paid for. A context-length refusal is not a resend problem at all: it is the fold's,
+and the loop's existing input-ceiling path is what acts on it.
+
+The line the interface shows leads with the category and keeps the raw response underneath it
+(`backend/ai/errors.py:106`). The category is an interpretation, and an interpretation nobody can
+check against what the endpoint actually said is a claim, so both travel.
+
+A stream that dies **inside** a round is the one case where resending is safe, and it is the case the
+turn used to lose. If part of the round had arrived but nothing had executed, the round is requested
+again - bounded at two per turn (`backend/agent.py:4604`), and only for a kind a resend can fix
+(`backend/agent.py:3793`). The half-round's words are withdrawn from the card as well as from the
+transcript, through a `text_reset` event (`backend/agent.py:3802`), because two attempts at one step
+spliced into a single bubble is the failure mode this file keeps meeting.
+
+Nothing here invents a diagnosis it does not have: an error that matches no pattern stays `unknown`,
+says so, and keeps the generic wording.
+
 ## Reasoning levels
 
 Levels are passed through under the provider's own names where it has them, and the table that maps
