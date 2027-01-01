@@ -13,8 +13,10 @@ Nine tabs, four of them visible until you ask for the rest. Every one of them wr
 | **MCP** | Servers, allow and deny lists, Direct MCP, the audit log | `~/.tacit/mcp.json`, `mcp_audit.jsonl` |
 | **Memory** | The mode switch, the token budget, every entry with its provenance | `memory.db` (`backend/config.py:120`), budget in `prefs.json` |
 | **Plugins** | Each plugin, what it contributes, what it costs, enabled or not | `plugins.json` |
+| **Prompts** | The standing blocks the harness sends, read back from the constants that send them | nothing; it is a viewer |
+| **Automation** | Scheduled tasks: the switch, whether the agent may create them, and every task with its next firing, last outcome, run-now, pause and delete | `~/.tacit/schedule.json`, `prefs.json` |
 
-The last five are hidden behind the `advanced` checkbox (`static/platform.js:51-72`). Nothing else about them changes: a hidden tab is still the only place to edit the thing it owns.
+The last seven are hidden behind the `advanced` checkbox (`static/platform.js:51-76`). Nothing else about them changes: a hidden tab is still the only place to edit the thing it owns.
 
 ## Where each default lives
 
@@ -60,7 +62,7 @@ model is told the rounds it has left, and when they run out one more round is as
 armed so the answer still arrives (`backend/assistant.py:step_budget`).
 
 **Fallback model** is a provider and a model, or nothing at all, and nothing is the default
-(`static/platform.js:355-389`). It exists because `resolve_model` used to answer a ref this machine
+(`static/platform.js:464-498`). It exists because `resolve_model` used to answer a ref this machine
 no longer has with the first model in the registry: a session pointed at a removed provider ran on
 something else, at that model's cost, quality and context window, and the transcript said nothing
 about it. That substitution is gone. Now a session whose model is missing runs on the model you
@@ -69,7 +71,7 @@ chose here, and with no choice it stops and names what it could not find
 (`backend/routers/api.py:1177-1184`) and read by `backend/config.py:484-497`, where
 `TACIT_FALLBACK_MODEL` outranks it. A ref that is stored but no longer in the registry is still shown,
 labelled `not in the registry`, because a picker that reports only what would resolve keeps the broken
-value invisible (`static/platform.js:361-367`). The compaction summariser is not nominatable and has
+value invisible (`static/platform.js:470-476`). The compaction summariser is not nominatable and has
 no hidden backup either: it writes the summary on the session's own model.
 
 Permissions lists what the agent may do without asking, including the version control switch and, on

@@ -81,6 +81,8 @@ point.
 | `TACIT_TERM_POOL` | `8` | `backend/config.py:254` |
 | `TACIT_ARCHIVE_TOOL` | on, pins the archive reader | `backend/config.py:579` |
 | `TACIT_QUEUE_BUSY` | off | `backend/config.py:1356` |
+| `TACIT_SCHEDULE` | off | `backend/config.py:1431` |
+| `TACIT_SCHEDULE_TICK` | `20` | `backend/config.py:1426` |
 | `TACIT_LSP` | off | `backend/config.py:1396` |
 | `TACIT_LSP_TIMEOUT` | `20` | `backend/config.py:1385` |
 | `TACIT_LSP_WAIT` | `3` | `backend/config.py:1386` |
@@ -102,7 +104,7 @@ guard itself is untouched (`backend/session_runtime.py:1138-1150`): queueing nev
 turn, and a message whose start was refused goes back to the head of the line rather than being
 lost. Twenty messages is the bound; past it the queue refuses and says so. Deleting a session drops
 its waiting prompts (`backend/routers/api.py:941`) without touching the running turn, and a restart
-changes nothing, because the line was never in memory.
+changes nothing, because the line lives in a file rather than in the process.
 
 `TACIT_LSP=1` lets the agent ask a language server about the code it writes. The second condition is
 yours as well: Tacit ships no language servers and installs none, so the switch does nothing until
@@ -141,6 +143,37 @@ finished, the pending verdicts settle and ride the closing call as a briefing
 (`backend/agent.py:3379-3385`, `backend/lsp/tools.py:135-165`): up to three files, their error lines
 named, and an explicit note where a server said nothing. The gate buys no extra round and never fails
 a write; it makes the last answer honest.
+
+### Scheduled tasks
+
+`TACIT_SCHEDULE=1` (or the `schedule` pref) lets an instruction be delivered at a time rather than
+when someone types it. Tacit ships no cron and wants none of its sharp edges: the store is one plain
+file (`~/.tacit/schedule.json`), the thread looks every `TACIT_SCHEDULE_TICK` seconds, and the
+recurrence language is a deliberate subset of RFC 5545 - `DTSTART` plus `RRULE` with `FREQ`,
+`INTERVAL`, `BYDAY`, `COUNT` and `UNTIL` (`backend/scheduler.py:133`). Anything outside that subset is
+refused when the task is created rather than discovered when it is due, and a `FREQ=WEEKLY` with no
+`BYDAY` is refused outright, because which weekday it meant would be a guess the person only discovers
+on the day nothing arrived.
+
+Occurrences are computed, not stepped through (`backend/scheduler.py:185`): `MONTHLY` on the 31st
+clamps to February's last day and comes back for the months that have one, `COUNT` ends the task and
+marks it finished rather than leaving it scheduled forever, and `UNTIL` bounds it. A machine that was
+off for a week owes one message, not forty: catch-up delivers the latest missed occurrence and resumes
+from now (`backend/scheduler.py:446`).
+
+Delivery goes through the session's own front door (`backend/scheduler.py:354`). A busy session takes
+the instruction into the prompt queue with origin `schedule`; an idle one starts a turn with origin
+`autonomous`. One session still runs one turn. A task aimed at a session id that no longer exists is
+reported as gone instead of being handed to a fresh session, because delivering an instruction
+somewhere nobody is looking is worse than not delivering it.
+
+The agent's four tools (`schedule_create`, `schedule_list`, `schedule_view`, `schedule_edit`) appear
+only while the switch is on (`backend/agent.py:1231`), and a read-only caller - a sub-agent, a research
+aspect - gets none of them: creating a task is a way to make the harness run work later, which is not
+what read-only means. The first create or edit from an agent answers with `CONSENT NEEDED` and points
+at `ask()` instead of writing the file (`backend/schedule_tools.py:83`); the grant is one pref, visible
+and revocable in **Settings > Automation**. A task the person creates in that panel needs no such
+question, because the click is the consent.
 
 `TACIT_WORKER_MAX_S` is the worker's own hard ceiling, the backstop for a turn that has lost its
 parent entirely; a watchdog reports and exits the worker when it is reached
@@ -302,6 +335,9 @@ Plain JSON at `~/.tacit/prefs.json` (`backend/config.py:88`), written through
 | `archiveTool` | `backend/config.py:576` | the archive reader's switch; absent means on |
 | `queueWhileBusy` | `backend/config.py:1347` | a prompt typed during a running turn waits instead of being refused; absent means refused |
 | `lsp` | `backend/config.py:1398` | the language-server tools; absent means off, and a named server is still required |
+| `schedule` | `backend/config.py:1433` | scheduled tasks; absent means off, which means no thread, no tools and no file |
+| `scheduleTick` | `backend/config.py:1441` | seconds between looks, 5 to 3600; overridden by `TACIT_SCHEDULE_TICK` |
+| `scheduleConsent` | `backend/schedule_tools.py:85` | whether the agent may create or change tasks; the panel's Allow/Revoke button writes it |
 | `projectRoots` | `backend/config.py:1077` | folders the workspace picker offers |
 | `noContextFiles` | `backend/routers/api.py:1084-1090` | stop reading `AGENTS.md` and friends |
 | `memoryBudget` | `backend/memory_store.py:142` | startup memory ceiling in tokens |
@@ -324,6 +360,8 @@ silent.
 | `~/.tacit/profiles.json` | `backend/profiles.py:106-115`, read at `:122-131` | your saved profiles and which is active |
 | `~/.tacit/mcp.json` | `backend/mcp_registry.py:62`, read at `:51` | servers, allow and deny lists, MCP settings |
 | `~/.tacit/lsp.json` | you by hand, or Settings > Skills & Tools; read at `backend/lsp/manager.py:51-75` | the language servers this machine offers, and which extensions each owns. Absent means the `lsp_*` tools do not exist |
+| `~/.tacit/schedule.json` | you by hand, or Settings > Automation; read at `backend/scheduler.py:57` | the scheduled tasks, their rules and their next firings. Absent means nothing is scheduled |
+| `~/.tacit/queues/` | the prompt queue, one file per session; read at `backend/session_queue.py:39` | what a person typed while a turn was running. An empty queue is no file |
 | `~/.tacit/plugins.json` | `backend/plugin_manager.py:80`, read at `:67` | which plugins are enabled |
 | `~/.tacit/learning.json` | `backend/learning.py:63`, read at `:51`, bounded at 200 rows (`:38`) | proposals as artifacts |
 | `~/.tacit/audit.jsonl` | `backend/audit.py:62-64` | one line per important action |

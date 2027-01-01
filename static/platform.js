@@ -55,6 +55,10 @@
     { id: 'memory', label: 'Memory', advanced: true },
     { id: 'plugins', label: 'Plugins', advanced: true },
     { id: 'prompts', label: 'Prompts', advanced: true },
+    // Automation is advanced because a scheduled task is work the harness runs
+    // later with nobody watching, which is exactly the kind of thing a first run
+    // should not have to discover.
+    { id: 'automation', label: 'Automation', advanced: true },
   ];
 
   // Tabs index.html owns the button for, whose panel this file still fills.
@@ -147,6 +151,111 @@
     else if (tab === 'memory') renderMemory();
     else if (tab === 'plugins') renderPlugins();
     else if (tab === 'prompts') renderPrompts();
+    else if (tab === 'automation') renderAutomation();
+  }
+
+  // ── Automation ───────────────────────────────────────────────────────
+  // Scheduled tasks, in the person's own words: what fires, when, into which
+  // session, and what happened last time it did. The store is one JSON file and
+  // this panel edits that file, so a task added by the agent and a task added
+  // here are the same object with the same controls.
+  async function renderAutomation() {
+    const panel = $('#panel-automation');
+    if (!panel) return;
+    panel.innerHTML = '<div class="ho-loading">Loading tasks…</div>';
+    const d = await api('/api/schedule');
+    const rows = d.tasks || [];
+    const row = (t) => `
+      <div class="tool-row ${t.active ? '' : 'off'} sched-row" data-id="${esc(t.id)}">
+        <span class="tool-name">${esc(t.title)}</span>
+        <span class="tool-desc">${esc(t.prompt)}
+          <br><span class="ho-sub sm">${esc(t.next ? 'next ' + t.next : 'finished')}
+            · ${esc(t.runs || 0)} run(s)${t.last_status ? ' · last ' + esc(t.last_status) : ''}
+            · target ${esc(t.target === 'new' ? 'a new session' : (t.target === 'this' ? 'this session' : t.target))}</span></span>
+        <span class="badge">${t.active ? 'active' : 'paused'}</span>
+        <button class="ho-btn small" data-act="sched-run">Run now</button>
+        <button class="ho-btn small" data-act="sched-pause">${t.active ? 'Pause' : 'Resume'}</button>
+        <button class="ho-btn small danger" data-act="sched-del">Delete</button>
+      </div>`;
+    panel.innerHTML = `
+      <div class="ho-toolbar">
+        <span class="ho-sub">Instructions the harness delivers at a time you set.
+          Off by default; nothing runs and nothing is offered until it is on.</span>
+        ${d.pinned
+          ? `<span class="badge">pinned ${d.enabled ? 'on' : 'off'} by TACIT_SCHEDULE</span>`
+          : `<button class="tgl ${d.enabled ? 'on' : ''}" id="schedToggle" role="switch" aria-checked="${!!d.enabled}"
+               title="${d.enabled ? 'Turn scheduled tasks off' : 'Turn scheduled tasks on'}"><span class="tgl-knob"></span></button>
+             <span class="ho-sub sm">${d.enabled ? 'running' : 'off'}</span>`}
+        <span class="badge ${d.consent ? 'on' : ''}">agent may schedule: ${d.consent ? 'yes' : 'no'}</span>
+        <button class="ho-btn small" id="schedConsentBtn">${d.consent ? 'Revoke' : 'Allow'} the agent</button>
+      </div>
+      <div class="ho-sub sm">The agent asks once before its first task; ${esc(d.path || '')} is the file either way.</div>
+      <div class="mcp-add">
+        <input class="mcp-in" id="schedTitle" placeholder="Standup note" spellcheck="false">
+        <input class="mcp-in" id="schedPrompt" placeholder="what to deliver" spellcheck="false">
+        <input class="mcp-in" id="schedStart" placeholder="2026-01-05T09:00" spellcheck="false">
+        <input class="mcp-in" id="schedRule" placeholder="RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR" spellcheck="false">
+        <select class="git-select" id="schedTarget" style="max-width:12rem">
+          <option value="new">a new session</option>
+          <option value="this">this session</option>
+        </select>
+        <button class="ho-btn small primary" id="schedAdd">Add task</button>
+      </div>
+      ${rows.length ? `<div class="tool-list">${rows.map(row).join('')}</div>`
+        : '<div class="ho-sub sm">No tasks yet.</div>'}`;
+
+    const toggle = $('#schedToggle');
+    if (toggle) toggle.addEventListener('click', async () => {
+      const on = !toggle.classList.contains('on');
+      const r = await post('/api/schedule/enabled', { enabled: on });
+      if (!r.ok) { note(r.error || 'could not change the setting', true); renderAutomation(); return; }
+      note(`scheduled tasks ${on ? 'on' : 'off'}`);
+      renderAutomation();
+    });
+    const consent = $('#schedConsentBtn');
+    if (consent) consent.addEventListener('click', async () => {
+      const r = await post('/api/schedule/consent', { granted: !d.consent });
+      if (!r.ok) { note(r.error || 'could not change consent', true); return; }
+      note(r.consent ? 'the agent may create scheduled tasks' : 'consent revoked');
+      renderAutomation();
+    });
+    const add = $('#schedAdd');
+    if (add) add.addEventListener('click', async () => {
+      const body = { title: $('#schedTitle').value.trim(), prompt: $('#schedPrompt').value.trim(),
+                     dtstart: $('#schedStart').value.trim(), rrule: $('#schedRule').value.trim(),
+                     target: $('#schedTarget').value };
+      if (!body.title || !body.prompt || !body.dtstart) {
+        note('a title, an instruction and a start time are all needed', true); return;
+      }
+      const r = await post('/api/schedule/create', body);
+      if (!r.ok) { note(r.error || 'could not create the task', true); return; }
+      note(`scheduled ${r.task.id}: next ${r.task.next}`);
+      renderAutomation();
+    });
+    panel.querySelectorAll('[data-act]').forEach((btn) => btn.addEventListener('click', async (e) => {
+      const id = e.target.closest('.sched-row').dataset.id;
+      const act = btn.dataset.act;
+      if (act === 'sched-del') {
+        const ok = await window.Tacit.confirm({
+          title: 'Delete this scheduled task?',
+          body: 'It stops delivering. Nothing already sent is undone.',
+          okLabel: 'Delete', danger: true });
+        if (!ok) return;
+        const r = await post('/api/schedule/remove', { id });
+        if (!r.ok) { note(r.error || 'could not delete', true); return; }
+        note('task deleted'); renderAutomation(); return;
+      }
+      if (act === 'sched-run') {
+        const r = await post('/api/schedule/run', { id });
+        note(r.ok ? 'delivered now' : (r.error || r.reason || 'could not deliver'), !r.ok);
+        renderAutomation(); return;
+      }
+      const row = e.target.closest('.sched-row');
+      const paused = row.querySelector('.badge').textContent === 'paused';
+      const r = await post('/api/schedule/edit', { id, active: paused });
+      if (!r.ok) { note(r.error || 'could not change the task', true); return; }
+      note(paused ? 'resumed' : 'paused'); renderAutomation();
+    }));
   }
 
   // ── Prompts ──────────────────────────────────────────────────────────

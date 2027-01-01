@@ -175,6 +175,21 @@ Acceptance:
 Port from: Hermes `agent/lsp/` (client, manager, deferred, sync_diagnostics)
 and `agent/turn_stop_gates.py::_late_lsp_verdicts`.
 
+## Phase 4 - Scheduled tasks - DONE (2.28.0)
+
+Shipped in three commits: `65f59aa` the store, rule subset and clock (24 tests),
+`66a9616` the four tools with consent and the lifespan hooks (34), and this one
+the Automation panel, its routes, and the documentation (42 tests total, 255ms,
+no sleeps anywhere).
+
+Deviations from the plan, both deliberate:
+
+- Delivery reuses Phase 1's prompt queue for a busy session rather than a private
+  inbox, so "one session, one running turn" is enforced in one place.
+- The plan said "the mode is on unless a task exists"; the shipped rule is
+  simpler and cheaper: off by default, and the four schemas appear only while the
+  switch is on, so the published per-profile figures stay true.
+
 ## Phase 4 - Scheduled tasks
 
 Goal: instructions delivered at a time or on a repeating rule, to an existing

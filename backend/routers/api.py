@@ -1590,3 +1590,84 @@ async def set_lsp_enabled(request: Request):
         return _fail("TACIT_LSP pins this setting; unset the variable to change it here")
     config.save_prefs({"lsp": bool(body.get("enabled"))})
     return {"ok": True, "enabled": config.lsp_enabled()}
+
+
+# ── scheduled tasks ─────────────────────────────────────────────────────────
+# The Automation panel. The store is one plain JSON file and these routes edit
+# that file, so the person who prefers an editor and the person who prefers the
+# panel are looking at the same thing. Plain `def` handlers: each one touches the
+# disk, so Starlette runs it on the threadpool rather than the event loop (the
+# rule at `backend/routers/api.py:753-755`).
+
+@router.get("/api/schedule")
+def get_schedule():
+    """Every task, the switch, and the consent state."""
+    from .. import scheduler
+    return {"ok": True, "enabled": config.schedule_enabled(),
+            "pinned": "TACIT_SCHEDULE" in os.environ,
+            "consent": bool(config.prefs().get("scheduleConsent")),
+            "path": str(config.SCHEDULE_FILE),
+            "tasks": scheduler.tasks(), "status": scheduler.status()}
+
+
+@router.post("/api/schedule/create")
+async def schedule_create(request: Request):
+    """Create a task from the panel. No consent question here: the person is the
+    one clicking, which is what the agent needs permission to do on their behalf."""
+    from .. import scheduler
+    body = await request.json()
+    res = scheduler.create(body.get("title"), body.get("prompt"),
+                           body.get("dtstart"), body.get("rrule") or "",
+                           body.get("target") or "new",
+                           session=body.get("session") or "")
+    return res if res.get("ok") else _fail(res.get("error") or "could not create the task")
+
+
+@router.post("/api/schedule/edit")
+async def schedule_edit(request: Request):
+    from .. import scheduler
+    body = await request.json()
+    res = scheduler.edit(body.get("id"), {k: v for k, v in body.items()
+                                          if k != "id"} or {})
+    return res if res.get("ok") else _fail(res.get("error") or "could not change the task")
+
+
+@router.post("/api/schedule/run")
+async def schedule_run(request: Request):
+    """Deliver one task now, leaving its schedule where it stands."""
+    from .. import scheduler
+    body = await request.json()
+    res = scheduler.run_now(body.get("id"))
+    return res if res.get("ok") else _fail(res.get("error") or res.get("reason")
+                                           or "could not run the task")
+
+
+@router.post("/api/schedule/remove")
+async def schedule_remove(request: Request):
+    from .. import scheduler
+    body = await request.json()
+    if scheduler.remove(body.get("id")):
+        return _ok(removed=body.get("id"))
+    return _fail("no task with that id")
+
+
+@router.post("/api/schedule/enabled")
+async def schedule_enabled_set(request: Request):
+    from .. import scheduler
+    body = await request.json()
+    if "TACIT_SCHEDULE" in os.environ:
+        return _fail("TACIT_SCHEDULE pins this setting; unset the variable to change it here")
+    config.save_prefs({"schedule": bool(body.get("enabled"))})
+    if body.get("enabled"):
+        scheduler.start()          # the panel can turn the thread on without a restart
+    else:
+        scheduler.stop()
+    return _ok(enabled=config.schedule_enabled())
+
+
+@router.post("/api/schedule/consent")
+async def schedule_consent(request: Request):
+    """Allow or revoke the agent's right to schedule work. Revoking is a click."""
+    body = await request.json()
+    config.save_prefs({"scheduleConsent": bool(body.get("granted"))})
+    return _ok(consent=bool(config.prefs().get("scheduleConsent")))

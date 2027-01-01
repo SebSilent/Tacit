@@ -312,6 +312,97 @@ class TestSwitch(Isolated):
         self.assertEqual(st["tasks"], 0)
 
 
+class TestRoutes(Isolated):
+    """The Automation panel edits the same file a text editor writes."""
+
+    def setUp(self):
+        super().setUp()
+        import asyncio
+        from backend.routers import api
+        self.asyncio = asyncio
+        self.api = api
+        self.stub_sessions()
+        self.addCleanup(scheduler.stop)
+
+    class Req:
+        def __init__(self, body):
+            self._body = body
+
+        async def json(self):
+            return self._body
+
+    def _req(self, body):
+        return self.Req(body)
+
+    def _p(self, r):
+        return r if isinstance(r, dict) else json.loads(r.body)
+
+    def test_get_reports_the_switch_consent_and_the_tasks(self):
+        d = self.api.get_schedule()
+        self.assertTrue(d["ok"])
+        self.assertTrue(d["enabled"])
+        self.assertFalse(d["consent"])
+        self.assertEqual(d["path"], str(config.SCHEDULE_FILE))
+        self.assertEqual(d["tasks"], [])
+
+    def test_create_from_the_panel_needs_no_consent(self):
+        # The consent question exists because an agent may not decide this alone.
+        # A click in the panel IS the decision.
+        r = self._p(self.asyncio.run(self.api.schedule_create(self._req({
+            "title": "Standup", "prompt": "note", "dtstart": "2026-01-05T09:00",
+            "rrule": "RRULE:FREQ=DAILY"}))))
+        self.assertTrue(r["ok"], r)
+        self.assertEqual(len(scheduler.tasks()), 1)
+
+    def test_a_bad_rule_is_refused_with_its_reason(self):
+        r = self._p(self.asyncio.run(self.api.schedule_create(self._req({
+            "title": "t", "prompt": "p", "dtstart": "2026-01-05T09:00",
+            "rrule": "RRULE:FREQ=FORTNIGHTLY"}))))
+        self.assertFalse(r["ok"])
+        self.assertIn("outside what Tacit computes", r["error"])
+
+    def test_pause_resume_and_delete(self):
+        made = scheduler.create("t", "p", "2026-01-05T09:00", "RRULE:FREQ=DAILY", now=T0)["task"]
+        r = self._p(self.asyncio.run(self.api.schedule_edit(
+            self._req({"id": made["id"], "active": False}))))
+        self.assertTrue(r["ok"])
+        self.assertFalse(scheduler.get(made["id"])["active"])
+        r = self._p(self.asyncio.run(self.api.schedule_remove(
+            self._req({"id": made["id"]}))))
+        self.assertTrue(r["ok"])
+        self.assertEqual(scheduler.tasks(), [])
+        r = self._p(self.asyncio.run(self.api.schedule_remove(self._req({"id": "t_nope"}))))
+        self.assertFalse(r["ok"])
+
+    def test_run_now_delivers_without_moving_the_schedule(self):
+        made = scheduler.create("t", "note now", "2026-01-05T09:00",
+                                "RRULE:FREQ=DAILY", now=T0)["task"]
+        r = self._p(self.asyncio.run(self.api.schedule_run(self._req({"id": made["id"]}))))
+        self.assertTrue(r["ok"], r)
+        self.assertEqual(len(self.delivered), 1)
+        self.assertEqual(scheduler.get(made["id"])["next"], made["next"])
+
+    def test_the_switch_refuses_when_the_environment_pins_it(self):
+        r = self._p(self.asyncio.run(self.api.schedule_enabled_set(
+            self._req({"enabled": False}))))
+        self.assertFalse(r["ok"])
+        self.assertIn("TACIT_SCHEDULE", r["error"])
+
+    def test_the_switch_writes_the_pref_when_it_is_free(self):
+        os.environ.pop("TACIT_SCHEDULE", None)
+        r = self._p(self.asyncio.run(self.api.schedule_enabled_set(
+            self._req({"enabled": True}))))
+        self.assertTrue(r["ok"])
+        self.assertTrue(config.schedule_enabled())
+        self.assertTrue(scheduler.status()["running"], "the panel turns the thread on")
+
+    def test_consent_is_granted_and_revoked(self):
+        r = self._p(self.asyncio.run(self.api.schedule_consent(self._req({"granted": True}))))
+        self.assertTrue(r["consent"])
+        r = self._p(self.asyncio.run(self.api.schedule_consent(self._req({"granted": False}))))
+        self.assertFalse(r["consent"])
+
+
 class TestAgentSurface(Isolated):
     """The tools as the model meets them: gated schemas, consent before a write."""
 
