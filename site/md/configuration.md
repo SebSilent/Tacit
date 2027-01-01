@@ -121,7 +121,7 @@ capability and left out of the way for thirty seconds rather than respawned per 
 A write that lands tells the owning server immediately (`backend/agent.py:4075-4079`), so its verdict
 is in flight while the turn carries on. Before a turn that wrote files is allowed to call itself
 finished, the pending verdicts settle and ride the closing call as a briefing
-(`backend/agent.py:3371-3377`, `backend/lsp/tools.py:103-133`): up to three files, their error lines
+(`backend/agent.py:3371-3377`, `backend/lsp/tools.py:135-165`): up to three files, their error lines
 named, and an explicit note where a server said nothing. The gate buys no extra round and never fails
 a write; it makes the last answer honest.
 

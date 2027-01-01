@@ -382,6 +382,35 @@ def note_write(path: str, root: str | None = None) -> None:
         return
 
 
+def peek(path: str) -> dict | None:
+    """What the server last said about a file, without waiting for anything.
+
+    Returns None when no server owns the file - the ordinary case, and it costs
+    the caller nothing. Otherwise `state` is `pending` (the file was written and
+    the verdict has not arrived yet), `clean`, `errors`, `warnings`, or
+    `unasked` (nothing has been sent about it yet). `pending` is the honest
+    answer immediately after a write, and it is worded that way so a card cannot
+    be read as a pass the server has not given yet.
+    """
+    lang = language_for(path)
+    if not lang:
+        return None
+    uri = _uris.get(str(path))
+    if uri is None:
+        return {"state": "unasked", "path": str(path)}
+    with _LOCK:
+        if uri in _dirty:
+            return {"state": "pending", "path": str(path)}
+        items = _latest.get(uri)
+    if items is None:
+        return {"state": "unasked", "path": str(path)}
+    errs = [d for d in items if d["severity"] == "error"]
+    warns = [d for d in items if d["severity"] == "warning"]
+    return {"state": "errors" if errs else "warnings" if warns else "clean",
+            "path": str(path), "errors": len(errs), "warnings": len(warns),
+            "first": (errs or warns or items or [{}])[0]}
+
+
 def settle(paths, wait: float | None = None, root: str | None = None) -> list[dict]:
     """Collect the verdicts owed for these files, waiting only while they are owed.
 

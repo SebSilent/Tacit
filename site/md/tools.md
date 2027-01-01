@@ -57,7 +57,7 @@ otherwise the model is never told they exist.
 Two more things happen without a tool call at all. A write that lands is sent to the server that owns
 that file, so a verdict is in flight while the turn carries on (`backend/agent.py:4075-4079`), and
 before a turn that wrote files may call itself finished the pending verdicts settle and ride the
-closing call as a briefing (`backend/lsp/tools.py:103-133`). A server that says nothing is reported as
+closing call as a briefing (`backend/lsp/tools.py:135-165`). A server that says nothing is reported as
 silence, which the model reads as a missing verdict rather than as approval.
 
 Two different numbers describe how many tools you are paying for, and the difference is the gating

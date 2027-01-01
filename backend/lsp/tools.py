@@ -91,13 +91,45 @@ GATE_FILES = 3
 GATE_LINES = 6
 
 
-def note_write(path: str, root: str | None = None) -> bool:
-    """Tell the owning server about a write. False when no server owns the file,
-    which is the common case and costs nothing."""
+def note_write(path: str, root: str | None = None) -> dict | None:
+    """Tell the owning server about a write, and return the card's fact.
+
+    None when no server owns the file, which is the common case and costs
+    nothing. Otherwise the verdict the server has already sent, or `pending`:
+    the write happened a moment ago and the answer is on its way. The card says
+    which of the two it is, because "the server has not answered yet" and "the
+    server found nothing wrong" must never share a line.
+    """
     if not available() or not manager.language_for(path):
-        return False
+        return None
     manager.note_write(path, root)
-    return True
+    return manager.peek(path)
+
+
+def fact_line(fact: dict | None) -> str:
+    """One short line for the tool card, or '' when there is nothing to say.
+
+    `pending` and `unasked` are the two states a card must be able to show: a
+    write that landed a moment ago has no verdict yet, and a card that says
+    nothing about it reads as a clean bill from a server that never gave one.
+    """
+    if not fact:
+        return ""
+    state = fact.get("state")
+    if state == "pending":
+        return "language server: verdict pending"
+    if state == "unasked":
+        return "language server: not asked yet"
+    if state == "clean":
+        return "language server: no problems reported"
+    bits = []
+    if fact.get("errors"):
+        bits.append(f"{fact['errors']} error" + ("s" if fact["errors"] > 1 else ""))
+    if fact.get("warnings"):
+        bits.append(f"{fact['warnings']} warning" + ("s" if fact["warnings"] > 1 else ""))
+    first = fact.get("first") or {}
+    where = f" at line {first['line']}" if first.get("line") else ""
+    return "language server: " + (", ".join(bits) or "report") + where
 
 
 def gate(paths, root: str | None = None) -> str:

@@ -2453,6 +2453,10 @@ function toolCardMeta(m) {
   if (dur) bits.push(dur);
   if (m.backend) bits.push('sandbox: ' + m.backend);
   if (m.changed) bits.push(m.changed + (m.changed === 1 ? ' file changed' : ' files changed'));
+  // The language server's own line, worded by the server's state: "verdict
+  // pending" and "no problems reported" are different claims and the card says
+  // which one it is making.
+  if (m.lsp) bits.push(m.lsp);
   return bits.join(' · ');
 }
 

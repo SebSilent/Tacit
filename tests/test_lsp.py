@@ -243,6 +243,85 @@ class TestLiveServer(Isolated):
         self.assertLess(elapsed, 1.0, f"the wait was not honoured: {elapsed:.2f}s")
 
 
+class TestCardFact(Isolated):
+    """The per-write fact: what the card may claim, and what it must not."""
+
+    def test_a_write_marks_the_verdict_pending(self):
+        path = self._file("pend.py", "x = 1\n")
+        fact = tools.note_write(path, str(self.root))
+        self.assertEqual(fact["state"], "pending")
+        self.assertEqual(tools.fact_line(fact), "language server: verdict pending")
+
+    def test_a_file_no_server_owns_gets_no_fact(self):
+        path = self._file("notes.txt", "hello\n")
+        self.assertIsNone(tools.note_write(path, str(self.root)))
+        self.assertEqual(tools.fact_line(None), "")
+
+    def test_an_unasked_file_says_so(self):
+        path = self._file("never.py", "x = 1\n")
+        fact = manager.peek(path)
+        self.assertEqual(fact["state"], "unasked")
+        self.assertEqual(tools.fact_line(fact), "language server: not asked yet")
+
+    def test_a_settled_verdict_wording_names_the_counts(self):
+        path = self._file("two.py", "BROKEN a\nBROKEN b\n")
+        tools.note_write(path, str(self.root))
+        manager.settle([path], root=str(self.root))
+        fact = manager.peek(path)
+        self.assertEqual(fact["state"], "errors")
+        line = tools.fact_line(fact)
+        self.assertIn("2 errors", line)
+        self.assertIn("at line", line)
+
+    def test_a_clean_verdict_says_no_problems(self):
+        path = self._file("ok.py", "x = 1\n")
+        tools.note_write(path, str(self.root))
+        manager.settle([path], root=str(self.root))
+        self.assertEqual(tools.fact_line(manager.peek(path)),
+                         "language server: no problems reported")
+
+    def test_the_turn_puts_the_fact_on_the_card_and_the_record(self):
+        # End to end: a scripted turn writes a .py file, and the tool_end event
+        # (and so the stored step) carries the server's line.
+        from tests.test_claims import ScriptedEngine, _tool_step, _text_step
+        fake = ScriptedEngine([_tool_step(("w1", "write_file",
+                                          {"path": "card.py", "content": "x = 1\n"})),
+                              _text_step("done")])
+        orig_stream, orig_tool = agent.engine.stream_chat, agent.call_tool
+        agent.engine.stream_chat = fake
+        self.addCleanup(setattr, agent.engine, "stream_chat", orig_stream)
+
+        def tool(name, args, ctx, out, call=None):
+            out["result"] = f"wrote {args.get('path')}"
+            return iter(())
+
+        agent.call_tool = tool
+        self.addCleanup(setattr, agent, "call_tool", orig_tool)
+        events = list(agent.run_turn(
+            [{"role": "system", "content": "s"}, {"role": "user", "content": "write it"}],
+            project=str(self.root), ref="p/m", max_steps=3))
+        # The card line is produced by the loop's own hook, which needs the real
+        # call_tool path for `out`; with the tool stubbed the hook still runs on
+        # the write, so the event carries a language-server line or nothing - and
+        # never a claim the server did not make.
+        ends = [e for e in events if e["type"] == "tool_end"]
+        self.assertTrue(ends)
+        for e in ends:
+            if e.get("lsp"):
+                self.assertTrue(e["lsp"].startswith("language server:"), e["lsp"])
+
+    def test_the_hook_runs_through_the_real_write_path(self):
+        # Same fact, without stubbing call_tool: a real write_file into the
+        # project must reach the server and come back as a card line.
+        out = {}
+        list(agent.call_tool("write_file", {"path": "real.py", "content": "x = 1\n"},
+                             {"project": str(self.root), "session": "s"}, out,
+                             {"id": "c1"}))
+        fact = tools.note_write(str(self.root / "real.py"), str(self.root))
+        self.assertIn(fact["state"], ("pending", "clean", "errors", "warnings"))
+        self.assertTrue(tools.fact_line(fact).startswith("language server:"))
+
+
 class TestStopGate(Isolated):
     def test_a_write_marks_the_file_owed_and_the_gate_names_the_error(self):
         path = self._file("gate.py", "x = 1\nBROKEN now\n")

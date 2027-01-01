@@ -2601,7 +2601,7 @@ def _tool_meta(name: str, out: dict, result: str) -> dict:
         # concurrent worker stamps it on the same dict, and counting it as a
         # declared fact swallowed a failed call's ERROR text forever.
         lifted = {k: v for k, v in out.items()
-                  if k not in ("result", "mutation", "meta", "elapsed_ms")}
+                  if k not in ("result", "mutation", "meta", "elapsed_ms", "lsp")}
         m = lifted if lifted else {"is_error": str(result).startswith("ERROR:")}
         out["meta"] = m
     return m
@@ -3307,12 +3307,21 @@ def _run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fal
                     evidence["last_write_seq"] = seq[0]
                     evidence["last_write"] = time.time()
                     _reverify()
+                    # The salvage path writes real files too, so it tells the
+                    # server and gets the same card fact as the main loop.
+                    lsp_fact = lsp_mod.tools.note_write(path, project)
+                    if lsp_fact:
+                        out["lsp"] = lsp_fact
+                        if path not in lsp_written:
+                            lsp_written.append(path)
             _ms = int(round((time.monotonic() - _t0) * 1000))
             # `backend`/`changed` ride the same path as `elapsed_ms`: onto the stored
             # record (so a reload keeps them) and onto the live event.
             _card = _shell_card_fields(c["name"], result, meta=meta)
             if out.get("mutation"):
                 _card["mutation"] = out["mutation"]
+            if out.get("lsp"):
+                _card["lsp"] = lsp_mod.tools.fact_line(out["lsp"])
             step_tools.append({"id": c["id"], "name": c["name"], "args": args,
                                "result": result, "is_error": failed,
                                "elapsed_ms": _ms, **_card})
@@ -4073,8 +4082,13 @@ def _run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fal
                     _reverify()
                     # Tell the language server now, so its verdict is in flight
                     # by the time the turn tries to end. It never waits here and
-                    # it never fails a write that already landed.
-                    if c["name"] in WRITE_TOOLS and lsp_mod.tools.note_write(here, project):
+                    # it never fails a write that already landed. What comes back
+                    # is the card's own fact: usually `pending`, which the card
+                    # says as plainly as it would say `clean`.
+                    lsp_fact = (lsp_mod.tools.note_write(here, project)
+                                if c["name"] in WRITE_TOOLS else None)
+                    if lsp_fact:
+                        out["lsp"] = lsp_fact
                         if here not in lsp_written:
                             lsp_written.append(here)
             messages.append({"role": "tool", "tool_call_id": c["id"], "content": result})
@@ -4124,6 +4138,10 @@ def _run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fal
             _card = _shell_card_fields(c["name"], result, meta=meta)
             if out.get("mutation"):
                 _card["mutation"] = out["mutation"]
+            # The language server's line, same path: stored with the call so a
+            # reload shows what the card showed live.
+            if out.get("lsp"):
+                _card["lsp"] = lsp_mod.tools.fact_line(out["lsp"])
             step_tools.append({"id": c["id"], "name": c["name"], "args": args,
                                "result": result, "is_error": failed,
                                "elapsed_ms": _ms, **_card})
