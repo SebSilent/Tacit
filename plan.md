@@ -313,7 +313,28 @@ Port from: Hermes `tools/process_registry*` (handoff/awaiting/wait-policy)
 and commit "a notify=true background job keeps its completion across a
 restart" (Nov 2026).
 
-## Phase 7 - Model-family prompt guidance
+## Phase 7 - Model-family prompt guidance - DONE (2.31.0)
+
+Shipped in `a281f2b` plus the documentation commit. Two blocks (`Following through`
+with an unattended variant, `Answers and updates`), selected by
+`config.model_family(ref)` - per-model `family` setting first, then the model's name -
+with `TACIT_FAMILY_GUIDANCE` / `familyGuidance` taking `auto`, `off` or a list of
+families. 18 tests in `tests/test_family_guidance.py`.
+
+Two deviations, both deliberate:
+
+- The plan's third block (the steer-channel note) was not added. Phase 2 shipped a
+  marker that declares its own provenance at delivery, so a standing-prompt briefing
+  about it would be paid every turn to explain a line that already explains itself -
+  which is where upstream ended up too, after dieting its own note.
+- The plan said "gated by policy (`interactive` only)". What shipped uses the policy
+  to choose the *wording* rather than to exclude unattended turns: an unattended run
+  is exactly where stopping at a described fix goes unnoticed.
+
+The published figures did not move, and that is the design: the fixed cost is measured
+with no ref at all.
+
+### Original spec for phase 7 (as planned)
 
 Goal: the standing prompt gains the blocks only some models need, gated by
 family, platform and mode - never priced into the shared figure.

@@ -16,6 +16,7 @@ The standing prompt is assembled in one function (`backend/ai/prompts.py:263`-32
 | Scratch-workspace notice | `backend/ai/prompts.py:62`-44`, added at `:169-174` | when there is no usable project and a session id, so the model is told where it is working |
 | Read-only or chat notice | `backend/ai/prompts.py:69`-50`, added at `:179-182` | per mode |
 | Skill index | added at `backend/ai/prompts.py:310`-195` | only when skills exist; bodies are fetched on demand by the `skill` tool |
+| Model-family guidance | added at `backend/ai/prompts.py:329-336`, blocks at `:377-396`, selection at `backend/config.py:1525` | only when the session's model belongs to a family with a measured failure to address. Never in the quoted figure, which is measured with no model at all |
 
 On top of that sits the tool schemas, then plugin tools, then memory, then any eagerly injected MCP
 schemas. `cost_of` returns those five numbers separately rather than one total, so a reader can see

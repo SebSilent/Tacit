@@ -148,7 +148,7 @@ Interactive recording is opt-in with `TACIT_MANIFEST=on` (`backend/config.py:583
 driver feeds the same event stream it already consumes, in both worker modes
 (`backend/session_runtime.py:754-764`). A headless benchmark run always records, whatever the
 interactive setting says, because a comparison without manifests is exactly the unverifiable claim
-the manifest exists to prevent (`backend/headless.py:170-184`).
+the manifest exists to prevent (`backend/headless.py:172-185`).
 
 ### The scripted provider
 
@@ -241,9 +241,9 @@ is bounded, because an unbounded "one more chance" is how a turn becomes two tur
 (`backend/agent.py:1070-3061`).
 
 **The repeat guard** runs an identical call three times and answers from cache afterwards, and four
-blocked repeats in a row ends the turn early (`backend/agent.py:1039-1048`, `:3854-3905`). It exists
+blocked repeats in a row ends the turn early (`backend/agent.py:1039-1048`, `:3857-3909`). It exists
 because one cell spent 26 of its 29 shell calls on refused repeats and ended with nothing written
-(`backend/agent.py:1026-1057`, `:1033-1051`).
+(`backend/agent.py:1026-1057`, `:1035-1053`).
 
 **Identity, invalidation, and evidence tighten the same guard.** A call's identity is a full
 canonical argument hash covering every character, so two long calls that differ only in their tail stay

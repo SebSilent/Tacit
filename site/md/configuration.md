@@ -83,6 +83,7 @@ point.
 | `TACIT_QUEUE_BUSY` | off | `backend/config.py:1356` |
 | `TACIT_SCHEDULE` | off | `backend/config.py:1431` |
 | `TACIT_SESSION_SEARCH` | off | `backend/config.py:1456` |
+| `TACIT_FAMILY_GUIDANCE` | `auto` | `backend/config.py:1510` |
 | `TACIT_SCHEDULE_TICK` | `20` | `backend/config.py:1426` |
 | `TACIT_LSP` | off | `backend/config.py:1396` |
 | `TACIT_LSP_TIMEOUT` | `20` | `backend/config.py:1385` |
@@ -176,7 +177,36 @@ at `ask()` instead of writing the file (`backend/schedule_tools.py:83`); the gra
 and revocable in **Settings > Automation**. A task the person creates in that panel needs no such
 question, because the click is the consent.
 
+### Model-family guidance
+
+Some models fail in ways the standing prompt can head off, and the same words are dead weight or harm
+on the models that do not fail that way. So the extra blocks are selected by the model a session is
+pointed at rather than shipped to everyone
+(`backend/ai/prompts.py:334`, `backend/config.py:1525`):
+
+| Block | What it stops | Which families |
+|---|---|---|
+| Following through | ending a turn on a described fix instead of the fix | gpt, codex, claude, gemini, gemma, grok, glm, qwen, deepseek, kimi, minimax, mistral |
+| Answers and updates | going silent mid-turn and answering in fragments | gpt, codex |
+
+The family comes from the model's name, or from a `family` entry in its per-model settings when the
+name is not enough (`backend/config.py:1486`). An unknown model has no family and gets nothing added.
+
+Two things make this safe to turn on by default. The published fixed cost is measured with no model at
+all, so a family-gated block cannot move the figure the README quotes - the standing prompt every
+profile pays for is byte for byte what it was. And the lists are ported rather than invented: they come
+from Hermes' measured gating, whose comments carry the run counts behind them (0 progress notes in 52
+runs before the block, 52 of 52 after). This harness has not re-measured that, which is why
+`TACIT_FAMILY_GUIDANCE=off` exists, and why the same preference accepts a list of families you trust
+instead of a global switch.
+
+An unattended turn gets different wording, because "the person wants the outcome" presumes someone who
+can stop you; it does not restate what the autonomous policy directive already says
+(`backend/ai/prompts.py:388`). Chat turns and sub-agents get neither block: chat has no tools to fail
+with, and a sub-agent's brief is its parent's instruction, not this machine's model history.
+
 ### Cross-session search
+
 
 Searching every session's transcript reads the session files directly: there is no index to build and
 no index to fall out of date, which is the same reason Tacit has no database
@@ -358,6 +388,7 @@ Plain JSON at `~/.tacit/prefs.json` (`backend/config.py:88`), written through
 | `scheduleTick` | `backend/config.py:1441` | seconds between looks, 5 to 3600; overridden by `TACIT_SCHEDULE_TICK` |
 | `scheduleConsent` | `backend/schedule_tools.py:85` | whether the agent may create or change tasks; the panel's Allow/Revoke button writes it |
 | `sessionSearch` | `backend/config.py:1458` | the agent's `session_search` tool; absent means off, and it changes nothing about your own search box |
+| `familyGuidance` | `backend/config.py:1512` | `auto` (default), `off`, or a list of model families; selects which sessions get the family prompt blocks |
 | `projectRoots` | `backend/config.py:1077` | folders the workspace picker offers |
 | `noContextFiles` | `backend/routers/api.py:1084-1090` | stop reading `AGENTS.md` and friends |
 | `memoryBudget` | `backend/memory_store.py:142` | startup memory ceiling in tokens |
