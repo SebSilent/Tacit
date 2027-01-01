@@ -169,10 +169,18 @@ GZIP_BASELINE = 115_372
 # from beside the input, between messages, instead of three clicks into Settings.
 # The Brain Surgeon rework is a net simplification - the mode switch, the wait, the
 # review gate and the identity map that only existed to label a snapshot are gone.
-RAW_BUDGET = 644_000
-GZIP_BUDGET = 179_000
-SHIPPED_RAW_BUDGET = 675_000
-SHIPPED_GZIP_BUDGET = 187_000
+# Re-measured after Phase 5 put transcript search under the sidebar's filter box:
+# 645,418 raw / 180,025 gzip for the page, 676,585 / 187,365 for the union. What
+# the bytes bought: one keystroke answers both "which session is called X" and
+# "which session said Y", with the matched words marked from the server's exact
+# offsets, a debounced fetch whose sequence guard discards a stale response
+# instead of drawing it, and a click that lands on the message that matched
+# rather than on the top of that transcript. The headroom is the same ~4% every
+# figure above was set with; the previous line had been spent to 1.4 KB.
+RAW_BUDGET = 672_000
+GZIP_BUDGET = 188_000
+SHIPPED_RAW_BUDGET = 704_000
+SHIPPED_GZIP_BUDGET = 195_000
 
 # What one delegated handler on the transcript surface is allowed to route.
 # `.msg-snap` joined this set with PLAN item 4: the undo-point control on a message.

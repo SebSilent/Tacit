@@ -220,6 +220,21 @@ Port from: DSH `packages/schedule/schedule` (Host service) and
 `tool-schedule` (the four tools); Hermes `tools/cronjob_consent.py` for the
 consent shape.
 
+## Phase 5 - Cross-session search - DONE (2.29.0)
+
+Shipped in three commits: `b1dec4d` the engine, `167a80c` the agent tool and the
+sidebar box, and the documentation commit with version 2.29.0. 36 tests in
+`tests/test_session_search.py`, 0.3s, no sleeps.
+
+Deviation from the plan, and it matters: the plan said SQLite FTS5. What shipped
+scans the session files directly, because Tacit publishes "plain files under
+`~/.tacit`, no database" and an index sidecar would have traded that property for
+speed nobody asked for - 35 sessions search in single-digit milliseconds. Three
+things come free with the choice: a deleted session cannot reappear in results, a
+search can never report a state the transcript does not have, and there is one
+fewer file to fall out of date. The scan is bounded by sessions read, characters
+per row and a wall clock, and an answer that hit a bound names which one.
+
 ## Phase 5 - Cross-session search
 
 Goal: full-text search across every session's transcript, ranked, with exact

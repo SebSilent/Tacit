@@ -14,7 +14,7 @@ Three regions, and each one has a different relationship to the agent.
 └──────────────┴─────────────────────────────────┴──────────────────┘
 ```
 
-**Sessions** (left). One session per project folder, and one running turn per session. The state dot tells you which are working; stopping one leaves the others running. Each session has its own WebSocket (`backend/routers/chat.py:200`), so a turn is never cut off because you opened another session. A socket that arrives with an id the store does not know is closed with code 4404 rather than served an empty session: only the New session action may create one, and it says so with `?create=1`.
+**Sessions** (left). One session per project folder, and one running turn per session. The state dot tells you which are working; stopping one leaves the others running. Each session has its own WebSocket (`backend/routers/chat.py:200`), so a turn is never cut off because you opened another session. A socket that arrives with an id the store does not know is closed with code 4404 rather than served an empty session: only the New session action may create one, and it says so with `?create=1`. The filter box under the list answers two questions at once: which session is called X, and which session said Y. Transcript hits appear under it with the matched words marked from the server's exact offsets, and a click lands on the message that matched rather than at the top of that transcript (`static/app.js:3868`, `backend/routers/api.py:1682`).
 
 The list is an explorer. Drag a session to reorder it, or onto a folder to file it; the folder button beside the Sessions label makes a new one, double-click renames, and removing a folder moves its contents back out and keeps every session. Folders nest, and a folder and a session share one order inside the same parent, so a session can sit above a folder. The arrangement is stored beside the sessions it organises (`backend/store.py:469-483`) and works as an overlay: a session with no entry still appears at the top level, newest first, so one started in another window stays visible. A document that cannot be honoured is cleaned before it is kept: a cycle breaks, an orphan returns to the top level, a chain past six levels flattens, and the client redraws from what the server kept.
 
@@ -30,7 +30,7 @@ waits in the dock with its own row, and the row carries **next** (move it to the
 the session's next turn when the running one retires, and the transcript draws its user row then,
 like any other prompt. Enter still steers the running turn (`backend/session_runtime.py:1746`);
 Queue is for what should wait rather than interrupt. A steer reaches the model as a user row that
-declares itself as steering (`backend/agent.py:3501-3519`), because a plain user row appearing
+declares itself as steering (`backend/agent.py:3507-3525`), because a plain user row appearing
 mid-turn reads as a new task and the model drops the one it had; the transcript keeps the words
 exactly as typed (`backend/session_runtime.py:805-816`), since the record is the conversation that
 happened and not the harness's commentary on it.
@@ -39,7 +39,7 @@ Under the composer sits the **autonomy dial**, 0 to 10, default 7. It sets how m
 
 One bug fixed alongside it: a step that talked and called no tool was read as planning and answered with "Do it now with your tools", which caught questions shaped like "Let me know if you want me to proceed" and ordered the agent to investigate instead of asking. A question put to the person is an answer now, at every level (`backend/guidance.py:277`).
 
-**Asking is a tool.** `ask` puts a question to you and ends the turn, so a doubt becomes a call the loop can see instead of a thought resolved privately in the reasoning (`backend/agent.py:3791`). The question renders as a card with its options as one-click answers; picking one sends it as your next message and the work continues from what you actually said. The other calls in that step are not run, because doing work and then asking about it is the behaviour this exists to stop. A sub-agent is not offered the tool: its output goes to its parent, so it reports the uncertainty there.
+**Asking is a tool.** `ask` puts a question to you and ends the turn, so a doubt becomes a call the loop can see instead of a thought resolved privately in the reasoning (`backend/agent.py:3797`). The question renders as a card with its options as one-click answers; picking one sends it as your next message and the work continues from what you actually said. The other calls in that step are not run, because doing work and then asking about it is the behaviour this exists to stop. A sub-agent is not offered the tool: its output goes to its parent, so it reports the uncertainty there.
 
 Below the default the dial also carries a lean rule (`backend/ai/prompts.py:230`): create only the deliverable. No watcher, monitoring or verification scripts, and no helper files in the project or in temp, because machinery built to observe work is bloat nobody asked for. The agent assumes you want to act yourself, so it hands you the command in a copy-pasteable block and reports the state in its reply. Leftovers from an earlier attempt become a question through `ask` instead of an investigation into which to keep.
 

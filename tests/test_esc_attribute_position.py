@@ -70,7 +70,12 @@ ATTR_SITES = ('data-path="${esc(String(p.path))}"',
 # backend minted (`q_` plus hex), and it goes through the shared esc() that
 # EveryEscaperEscapesTheQuote proves escapes `"`, so the attribute cannot be
 # ended from inside.
-ATTR_SITE_COUNT = 8
+# Ninth and tenth are the transcript-search rows (`data-sid`, `data-mid` in
+# renderXSearch): a session id and a message id, both read back from files this
+# server wrote, both through the same esc(). They carry the click target rather
+# than any text the search matched, which is rendered through markSpans() and
+# escaped there.
+ATTR_SITE_COUNT = 10
 
 # Only `esc` is lifted out; app.js as a whole touches `document` at load and would throw
 # under node. Sliced from the anchor to the end of its line, then checked.

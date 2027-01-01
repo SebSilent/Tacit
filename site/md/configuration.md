@@ -82,6 +82,7 @@ point.
 | `TACIT_ARCHIVE_TOOL` | on, pins the archive reader | `backend/config.py:579` |
 | `TACIT_QUEUE_BUSY` | off | `backend/config.py:1356` |
 | `TACIT_SCHEDULE` | off | `backend/config.py:1431` |
+| `TACIT_SESSION_SEARCH` | off | `backend/config.py:1456` |
 | `TACIT_SCHEDULE_TICK` | `20` | `backend/config.py:1426` |
 | `TACIT_LSP` | off | `backend/config.py:1396` |
 | `TACIT_LSP_TIMEOUT` | `20` | `backend/config.py:1385` |
@@ -137,10 +138,10 @@ a command that does not exist on this machine is reported as a failed server rat
 call. `extensions` decides which files the server owns; `languageId` is optional and defaults to the
 name. The same table is editable in **Settings > Skills & Tools**, which writes this file.
 
-A write that lands tells the owning server immediately (`backend/agent.py:4096-4101`), so its verdict
+A write that lands tells the owning server immediately (`backend/agent.py:4102-4107`), so its verdict
 is in flight while the turn carries on. Before a turn that wrote files is allowed to call itself
 finished, the pending verdicts settle and ride the closing call as a briefing
-(`backend/agent.py:3379-3385`, `backend/lsp/tools.py:135-165`): up to three files, their error lines
+(`backend/agent.py:3385-3391`, `backend/lsp/tools.py:135-165`): up to three files, their error lines
 named, and an explicit note where a server said nothing. The gate buys no extra round and never fails
 a write; it makes the last answer honest.
 
@@ -175,6 +176,24 @@ at `ask()` instead of writing the file (`backend/schedule_tools.py:83`); the gra
 and revocable in **Settings > Automation**. A task the person creates in that panel needs no such
 question, because the click is the consent.
 
+### Cross-session search
+
+Searching every session's transcript reads the session files directly: there is no index to build and
+no index to fall out of date, which is the same reason Tacit has no database
+(`backend/session_search.py:167`). A deleted session therefore cannot reappear in a result, and an
+edited one is found by its new words on the next keystroke. A quoted phrase must appear verbatim; bare
+words are all required, and words that sit near each other rank above words scattered across a
+document. Titles outrank what the agent said, and what you typed outranks both, because that is the
+order a person actually remembers things in.
+
+`TACIT_SESSION_SEARCH=1` (or the `sessionSearch` pref) gives the agent the same reach as a tool
+(`backend/session_search.py:291`), appended to the request only while it is on
+(`backend/agent.py:1231`) and refused at the call when it is not. Your own box needs no such switch:
+it is the same machine's files, shown to the person who wrote them
+(`backend/routers/api.py:1682`). The scan is bounded by sessions read, characters per row and a wall
+clock, and an answer that hit a bound names which one, rather than returning a short list that reads
+like a complete one (`backend/session_search.py:217`).
+
 `TACIT_WORKER_MAX_S` is the worker's own hard ceiling, the backstop for a turn that has lost its
 parent entirely; a watchdog reports and exits the worker when it is reached
 (`backend/turn_worker.py:438-465`). `TACIT_DISABLE_JOB_OBJECTS=1` forces Windows job-object
@@ -201,9 +220,9 @@ instead of only testing the happy path (`backend/proctools.py:118-130`).
 | `TACIT_PARALLEL_CALLS` | `4` | `backend/config.py:1336` |
 
 `TACIT_PARALLEL_CALLS` bounds how many tool calls of one round may run at once, 1 through 8.
-It is the concurrency cap of the scheduler (`backend/agent.py:4350-4380`): a model may answer one
+It is the concurrency cap of the scheduler (`backend/agent.py:4356-4388`): a model may answer one
 round with several calls, and the loop classifies every call by a policy table that stays out of
-the model-visible schemas (`backend/agent.py:4284-4347`). Read-only tools and delegations join a
+the model-visible schemas (`backend/agent.py:4290-4353`). Read-only tools and delegations join a
 bounded concurrent group; an unknown tool, a mutating tool or any call the table has not judged
 runs as a barrier, in the model's order, after the group before it has fully landed. The
 `evidence` tool shows how far an argument may reach: `add` (recording a fact) is a barrier while
@@ -338,6 +357,7 @@ Plain JSON at `~/.tacit/prefs.json` (`backend/config.py:88`), written through
 | `schedule` | `backend/config.py:1433` | scheduled tasks; absent means off, which means no thread, no tools and no file |
 | `scheduleTick` | `backend/config.py:1441` | seconds between looks, 5 to 3600; overridden by `TACIT_SCHEDULE_TICK` |
 | `scheduleConsent` | `backend/schedule_tools.py:85` | whether the agent may create or change tasks; the panel's Allow/Revoke button writes it |
+| `sessionSearch` | `backend/config.py:1458` | the agent's `session_search` tool; absent means off, and it changes nothing about your own search box |
 | `projectRoots` | `backend/config.py:1077` | folders the workspace picker offers |
 | `noContextFiles` | `backend/routers/api.py:1084-1090` | stop reading `AGENTS.md` and friends |
 | `memoryBudget` | `backend/memory_store.py:142` | startup memory ceiling in tokens |

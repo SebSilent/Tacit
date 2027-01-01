@@ -238,21 +238,21 @@ order, and only the sentence says which; a turn that wrote nothing and attempted
 nudge and the closing summary, and the nudge names no file. The salvage phase gets three rounds rather than
 one, because writing the file is step one and the model then needs to run it and fix what the run shows; it
 is bounded, because an unbounded "one more chance" is how a turn becomes two turns
-(`backend/agent.py:1064-3049`).
+(`backend/agent.py:1064-3055`).
 
 **The repeat guard** runs an identical call three times and answers from cache afterwards, and four
-blocked repeats in a row ends the turn early (`backend/agent.py:1033-1042`, `:3842-3893`). It exists
+blocked repeats in a row ends the turn early (`backend/agent.py:1033-1042`, `:3848-3899`). It exists
 because one cell spent 26 of its 29 shell calls on refused repeats and ended with nothing written
 (`backend/agent.py:1020-1051`, `:1027-1045`).
 
 **Identity, invalidation, and evidence tighten the same guard.** A call's identity is a full
 canonical argument hash covering every character, so two long calls that differ only in their tail stay
-distinct (`backend/agent.py:1365-1374`). A mutation clears the repeat cache while keeping the
+distinct (`backend/agent.py:1367-1376`). A mutation clears the repeat cache while keeping the
 mutating call's own entry, so an identical read after a write executes again instead of quoting the
-bytes it replaced (`backend/agent.py:3736-3791`). What counts as verification is structural: a run
+bytes it replaced (`backend/agent.py:3742-3797`). What counts as verification is structural: a run
 verifies only when it followed this turn's most recent successful write,
 its exit comes from the structured result rather than the text, and it did not fail
-(`backend/agent.py:2942-2989`), and the run and write are ordered by a logical sequence because a
+(`backend/agent.py:2948-2995`), and the run and write are ordered by a logical sequence because a
 fast turn's write and run can land on the same clock tick. A failing check earns the bounded verify
 rounds; a pass ends the phase the moment it lands.
 
@@ -260,8 +260,8 @@ rounds; a pass ends the phase the moment it lands.
 deadline's last minute (`backend/agent.py:1054-1070`, the severed-call check in the main loop), and a
 wall of consecutive failures warns once after six and stops the turn past twelve
 (`backend/agent.py:1055-1060`). Salvage extraction refuses to pair fenced blocks with files when the
-counts disagree (`backend/agent.py:1364-1368`), and an extracted write is recorded as a synthetic
-tool call so the replayed history stays provider-valid (`backend/agent.py:3187-3224`): a bare tool
+counts disagree (`backend/agent.py:1366-1370`), and an extracted write is recorded as a synthetic
+tool call so the replayed history stays provider-valid (`backend/agent.py:3193-3230`): a bare tool
 message after a plain assistant used to be rejected by the provider's own shape check.
 
 **The uncapped retry** re-asks a round that our own output ceiling destroyed, so the model's thinking is
