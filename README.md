@@ -352,6 +352,10 @@ MIT. See [LICENSE](LICENSE).
 
 ---
 
+**English** | [简体中文](README.zh-CN.md)
+
+---
+
 If this work is useful, you can support it on Ko-fi: https://ko-fi.com/sebsilent
 
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/M8R529O1PE)
