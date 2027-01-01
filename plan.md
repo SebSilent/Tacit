@@ -470,7 +470,38 @@ Acceptance:
 Port from: Hermes `agent/api_error_summary.py` and the `auxiliary_*`
 family (error policy, stream recovery, reasoning floor).
 
-## Phase 10 - Programmatic tool calling (PTC)
+## Phase 10 - Programmatic tool calling (PTC) - DONE (2.34.0)
+
+Shipped in `fbab345` plus the documentation commit. `backend/ptc.py` is an AST walk
+over a small expression language - literals, names, assignment, calls, comprehensions,
+f-strings, slicing, lambdas, pure builtins - bound to the tools this session was
+offered. No imports, no definitions, no attribute reach into the harness, no eval, no
+file or network of its own; the only effects a program can have are the tool calls it
+names, and each one goes back through `call_tool`, so it gets the same ids, result
+shape, `is_error`, stop check and policy refusals as a direct call.
+
+Acceptance held: three reads in one round trip with their ids logged; a mutating tool
+refused with the policy named in the sentence; a runaway program stopped by a bound
+that names itself (steps, calls, iteration, the turn's wall deadline) while returning
+the log of the calls that ran; no new dependencies.
+
+Decisions worth remembering:
+
+- An interpreter rather than a subprocess: a spawned Python hands the model the
+  standard library and the filesystem, which is a different capability.
+- `**` is absent from the grammar instead of bounded at run time - the one operator
+  that turns a constant into a denial of service.
+- Off by default, appended at request time like the other gated sets, so the registry
+  stays at 24 schemas and the published figures stay true; `ptcModels` narrows the
+  offer to families you trust to compile a program.
+
+29 tests in `tests/test_ptc.py`.
+
+## Plan complete
+
+All ten phases have landed, 2.23.0 through 2.34.0. Nothing in this file remains open.
+
+### Original spec for phase 10 (as planned)
 
 Goal: for models that can write code, one round trip can carry a small
 program that calls several tools in order, executed locally against the tool

@@ -54,6 +54,7 @@ otherwise the model is never told they exist.
 | `lsp_references` | every place a symbol is used | `backend/lsp/tools.py:51` |
 | `lsp_hover` | the documentation and inferred type at a position | `backend/lsp/tools.py:56` |
 | `session_search` | search every session's transcript, ranked, with the matched words marked | `backend/session_search.py:259` |
+| `run_program` | run a short program against the session's own read-only tools, in one round trip | `backend/ptc.py:40` |
 
 Two more things happen without a tool call at all. A write that lands is sent to the server that owns
 that file, so a verdict is in flight while the turn carries on (`backend/agent.py:4163-4168`), and

@@ -83,6 +83,11 @@ point.
 | `TACIT_QUEUE_BUSY` | off | `backend/config.py:1356` |
 | `TACIT_SCHEDULE` | off | `backend/config.py:1431` |
 | `TACIT_SESSION_SEARCH` | off | `backend/config.py:1456` |
+| `TACIT_PTC` | off | `backend/config.py:1563` |
+| `TACIT_PTC_MODELS` | `auto` | `backend/config.py:1580` |
+| `TACIT_PTC_STEPS` | `20000` | `backend/config.py:1594` |
+| `TACIT_PTC_CALLS` | `12` | `backend/config.py:1599` |
+| `TACIT_PTC_ITER` | `2000` | `backend/config.py:1604` |
 | `TACIT_FAMILY_GUIDANCE` | `auto` | `backend/config.py:1510` |
 | `TACIT_SCHEDULE_TICK` | `20` | `backend/config.py:1426` |
 | `TACIT_LSP` | off | `backend/config.py:1396` |
@@ -176,6 +181,41 @@ what read-only means. The first create or edit from an agent answers with `CONSE
 at `ask()` instead of writing the file (`backend/schedule_tools.py:83`); the grant is one pref, visible
 and revocable in **Settings > Automation**. A task the person creates in that panel needs no such
 question, because the click is the consent.
+
+### Programmatic tool calling
+
+`TACIT_PTC=1` (or the `ptc` preference) offers the agent one more tool: `run_program`,
+which runs a short program against the tools that session already has
+(`backend/ptc.py:496`). Three files to read and one line distilled from each is one round
+trip instead of three, and every round trip a model does not make is the whole
+conversation it does not resend.
+
+It is an AST walk over a small expression language (`backend/ptc.py:90`) rather than
+Python: literals, names, assignment, calls, comprehensions, f-strings,
+slicing, lambdas and the pure builtins. No imports, no definitions, no attribute reach
+into the harness, no `eval`, no file or network of its own. The only effects a program
+can have are the tool calls it names, and each one goes back through the same dispatch a
+direct call uses - same ids, same result shape, same `is_error`, same stop check, same
+policy table. A program that names `write_file` is refused with the policy in the
+sentence, because the table that decides what may overlap also decides what may run
+inside a loop.
+
+Why an interpreter rather than a subprocess: a spawned Python hands the model the
+standard library and the filesystem, which is a different capability and a much bigger
+conversation. Stdlib only, so nothing new is installed.
+
+Three bounds stop a runaway program, each naming itself in the answer rather than
+returning a truncated nothing - steps (`TACIT_PTC_STEPS`), tool calls
+(`TACIT_PTC_CALLS`), and comprehension size (`TACIT_PTC_ITER`) - plus the turn's own
+wall deadline from the shared work budget. A program that hits one returns the log of
+the calls that did run. Exponentiation is left out of the grammar entirely rather than
+bounded at run time: it is the one operator that turns a constant into a denial of
+service, and no digest of three files needs it.
+
+The schema is appended at request time like the other gated sets
+(`backend/agent.py:1241`), so an install with the switch off publishes the same figures.
+`ptcModels` narrows the offer to families you trust to compile a program; a model that
+cannot will spend a turn learning it, which is the reason this is not on by default.
 
 ### Model-family guidance
 
@@ -388,6 +428,9 @@ Plain JSON at `~/.tacit/prefs.json` (`backend/config.py:88`), written through
 | `scheduleTick` | `backend/config.py:1441` | seconds between looks, 5 to 3600; overridden by `TACIT_SCHEDULE_TICK` |
 | `scheduleConsent` | `backend/schedule_tools.py:85` | whether the agent may create or change tasks; the panel's Allow/Revoke button writes it |
 | `sessionSearch` | `backend/config.py:1458` | the agent's `session_search` tool; absent means off, and it changes nothing about your own search box |
+| `ptc` | `backend/config.py:1565` | `run_program`, the agent writing a small program against its own tools; absent means off |
+| `ptcModels` | `backend/config.py:1582` | `auto`, `off`, or a list of model families the program tool is offered to |
+| `ptcMaxSteps` / `ptcMaxCalls` / `ptcMaxIter` | `backend/config.py:1594` | the three bounds a program runs inside, each named in the answer when it fires |
 | `familyGuidance` | `backend/config.py:1512` | `auto` (default), `off`, or a list of model families; selects which sessions get the family prompt blocks |
 | `projectRoots` | `backend/config.py:1077` | folders the workspace picker offers |
 | `noContextFiles` | `backend/routers/api.py:1084-1090` | stop reading `AGENTS.md` and friends |

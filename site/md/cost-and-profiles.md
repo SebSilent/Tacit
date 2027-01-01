@@ -148,6 +148,7 @@ machine, not from their documentation.
 | Project instructions | **indexed, not inlined** | inlined always | a prompt section | guidance hint | a prompt section |
 | Task state outside the window | **plugin, off by default** | todo list | state store | none | none |
 | Concurrent sub-agents | **yes** | yes | yes | up to 4 | none |
+| Tools called from a program (one round trip) | **off by default** | none | none | none | yes (PTC runtime) |
 | Prompt-cache breakpoints | **sent on Anthropic** | yes | none | none | none |
 | Cost reported while running | **yes** | percentage only | none | none | none |
 
@@ -170,6 +171,16 @@ None of this was invented here.
   the window cap silently elided it.
 - **The per-turn guidance pattern is little-coder's**, with credit: the cleanest version of the idea,
   fitted here to this architecture.
+- **The round-trip savings are DSH's, in two places.** Its `ptc-runtime` lets a model write a program
+  against the host's tools instead of calling them one turn at a time; Tacit ports that as an AST walk
+  over a small expression language (`backend/ptc.py:1-27`), because a spawned interpreter would hand the
+  model the standard library. Its compaction offloads images from the folded region into durable files
+  and leaves a reference behind; Tacit does the same (`backend/agent.py:4524`) so a fold reclaims the
+  largest thing it touches without destroying the only copy.
+- **The batching steer and the receiver-side scheduler are a pair, and neither half works alone.** The
+  prompt line that tells a model to send independent calls together is Hermes' shape; the decision about
+  which calls may actually overlap is made here, by a policy table the model cannot talk past
+  (`backend/agent.py:4417`).
 
 ### What the mechanics do, and why each is there
 
