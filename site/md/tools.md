@@ -10,7 +10,7 @@ normal read ceiling (`backend/agent.py:68-88`). The spool keeps the newest 20 fi
 the older ones.
 
 Nothing else in the product adds a tool to that list silently. Plugin tools and activated MCP schemas
-are appended at the end of the same function (`backend/agent.py:1213-1229`), and both are off until
+are appended at the end of the same function (`backend/agent.py:1213-1234`), and both are off until
 you turn them on.
 
 ## The 23
@@ -60,7 +60,7 @@ but refuses `add`; `browser` keeps `open`, `text` and `links`, but refuses the m
 `type`, `screenshot` and `close` actions (`backend/agent.py:849-875`). Hiding a schema does not stop a
 call, so `readonly_guard` runs again at dispatch (`backend/agent.py:874-905`). Every caller also
 gets an `allowed_tools` set built from the exact schemas offered for that turn, and dispatch refuses
-any other name, including every tool in chat (`backend/agent.py:2827-2853`, `:2342-2344`).
+any other name, including every tool in chat (`backend/agent.py:2839-2865`, `:2342-2344`).
 
 **3. The MCP helpers appear only when a server is configured.** With nothing in `mcp.json` the four
 helpers are four dead ends that cost tokens and invite calls that can only fail
@@ -75,7 +75,7 @@ injects what you approved and retrieves nothing, so the tool could only ever ans
 **5. The archive reader follows its own switch.** `session_archive` is removed when the archive
 switch is off (`backend/agent.py:1172-1176`), and the same gate is enforced again at dispatch, because
 a model that remembers the name from an earlier turn can still emit it and a refusal it can read is
-the honest answer (`backend/agent.py:2338-2341`). The switch lives in Settings > Tools and its
+the honest answer (`backend/agent.py:2343-2346`). The switch lives in Settings > Tools and its
 default is on: a fold the model cannot read back is the loss the person feels, and the reader is
 what makes a fold a reorganisation instead of a deletion (`backend/config.py:638-655`). It shipped
 off and paid nothing for it, which was the problem: the fold still happened. `TACIT_ARCHIVE_TOOL=0`
@@ -163,7 +163,7 @@ the person using Tacit (`backend/agent.py:809-834`).
 The same call with the same arguments runs three times in a turn, and after that it is answered from
 cache instead (`backend/agent.py:1026-1055`). Four blocked repeats in a row ends the turn early and
 spends the last round on the deliverable rather than counting down to the step cap
-(`backend/agent.py:3944-3954`).
+(`backend/agent.py:3956-3966`).
 
 `write_file` and `edit_file` are exempt from caching, because a repeated write may be a recovery and
 silently skipping a mutation the model asked for would make the harness lie about what it did to the

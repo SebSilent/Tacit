@@ -127,9 +127,9 @@ instead of only testing the happy path (`backend/proctools.py:118-130`).
 | `TACIT_PARALLEL_CALLS` | `4` | `backend/config.py:1336` |
 
 `TACIT_PARALLEL_CALLS` bounds how many tool calls of one round may run at once, 1 through 8.
-It is the concurrency cap of the scheduler (`backend/agent.py:4300-4325`): a model may answer one
+It is the concurrency cap of the scheduler (`backend/agent.py:4319-4344`): a model may answer one
 round with several calls, and the loop classifies every call by a policy table that stays out of
-the model-visible schemas (`backend/agent.py:4240-4297`). Read-only tools and delegations join a
+the model-visible schemas (`backend/agent.py:4253-4316`). Read-only tools and delegations join a
 bounded concurrent group; an unknown tool, a mutating tool or any call the table has not judged
 runs as a barrier, in the model's order, after the group before it has fully landed. The
 `evidence` tool shows how far an argument may reach: `add` (recording a fact) is a barrier while

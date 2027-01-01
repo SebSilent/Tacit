@@ -13,9 +13,9 @@ import time
 import threading
 from pathlib import Path
 
-from . import (archive, audit, brain as brain_mod, budget as budget_mod, config, extras, guidance, mcp_registry, memory_modes,
-               memory_store, metrics, model_settings, plugin_manager, policy as policy_mod, sandbox,
-               session_memory, skills, store, sudo, thinking)
+from . import (archive, audit, brain as brain_mod, budget as budget_mod, config, extras, guidance,
+               lsp as lsp_mod, mcp_registry, memory_modes, memory_store, metrics, model_settings,
+               plugin_manager, policy as policy_mod, sandbox, session_memory, skills, store, sudo, thinking)
 from . import tokens as token_mod
 from .ai import engine, prompts
 
@@ -1222,7 +1222,12 @@ def tools_for(readonly: bool = False, depth: int = 0) -> list[dict]:
             rows.extend(mcp_registry.schemas_for_prompt())
         except Exception:  # noqa: BLE001
             pass
-    return rows
+    # Language-server schemas ride the same rule as the MCP ones: appended, never
+    # baked in, and absent entirely unless the switch is on and a server is named
+    # (`backend/lsp/tools.py`). That is what keeps the published per-profile
+    # figures true for the install that has no language server, which is every
+    # install until someone adds one.
+    return rows + lsp_mod.tools.extra_schemas(readonly)
 
 
 def _size(msg: dict) -> int:
@@ -2373,6 +2378,14 @@ def call_tool(name: str, args: dict, ctx: dict, out: dict, call: dict | None = N
             return
         res = mcp_registry.call(entry["server_id"], entry["name"], args or {})
         out["result"] = res.get("result") if res.get("ok") else f"ERROR: {res.get('error')}"
+        return
+    # The language-server tools are dispatched here rather than through `EXECS`
+    # because their schemas are appended at request time and are absent from the
+    # registry: a name the model was never shown can still be emitted from memory,
+    # and the honest answer is the refusal `tools.run` returns, not "unknown tool".
+    if name in lsp_mod.tools.LSP_TOOL_NAMES:
+        out["result"] = _clip(lsp_mod.tools.run(name, args or {}, ctx),
+                              config.TOOL_OUTPUT_LIMIT, ctx=ctx, label=name)
         return
     fn = EXECS.get(name)
     if fn is None and name != "research":
@@ -4282,6 +4295,12 @@ _TOOL_POLICY = {
     "session_archive": POLICY_READONLY,
     "mcp_list_servers": POLICY_READONLY,
     "mcp_search_tools": POLICY_READONLY,
+    # The language-server tools read a file and ask a server about it; they never
+    # write, so they overlap with each other the way two reads do.
+    "lsp_diagnostics": POLICY_READONLY,
+    "lsp_definition": POLICY_READONLY,
+    "lsp_references": POLICY_READONLY,
+    "lsp_hover": POLICY_READONLY,
 }
 
 _EVIDENCE_READ_ACTIONS = ("get", "list")

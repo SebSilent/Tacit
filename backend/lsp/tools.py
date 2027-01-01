@@ -1,0 +1,129 @@
+"""The four language-server tools, and the gate that decides they exist.
+
+These schemas are **appended at request time**, never added to
+``agent.TOOLS``: a capability whose absence is free has to cost nothing when it
+is absent, and the published per-profile figures are measured from the registry.
+The same rule already governs the MCP helper tools and the activated MCP schemas
+(`backend/agent.py:1205-1223`). So with `lsp` off, or with `~/.tacit/lsp.json`
+absent, none of this reaches the model and the cost table stays true.
+
+Lines are 1-based here, because that is what `read_file` shows the model and the
+protocol is 0-based underneath; the conversion happens once, in this file.
+"""
+
+from __future__ import annotations
+
+from .. import config
+from . import manager
+
+# One place says whether the surface is open at all. Both halves must hold: the
+# person switched it on, and a server is actually named.
+LSP_TOOL_NAMES = ("lsp_diagnostics", "lsp_definition", "lsp_references", "lsp_hover")
+
+
+def available() -> bool:
+    try:
+        return bool(config.lsp_enabled() and manager.configured())
+    except Exception:  # noqa: BLE001 - a broken config file is no config
+        return False
+
+
+def _fn(name: str, description: str, props: dict, required: list[str]) -> dict:
+    return {"type": "function", "function": {
+        "name": name, "description": description,
+        "parameters": {"type": "object", "properties": props, "required": required}}}
+
+
+_S = {"type": "string"}
+_I = {"type": "integer"}
+
+SCHEMAS = [
+    _fn("lsp_diagnostics",
+        "Ask the configured language server what it thinks of one file right now: "
+        "syntax and type errors with their line numbers, or a plain statement that "
+        "the server said nothing. Stronger than running the file, and cheaper than "
+        "a test suite, when the question is 'is this even valid'.",
+        {"path": _S}, ["path"]),
+    _fn("lsp_definition",
+        "Where the symbol at a position is defined. path plus 1-based line and the "
+        "character within that line (the numbers read_file shows).",
+        {"path": _S, "line": _I, "character": _I}, ["path", "line", "character"]),
+    _fn("lsp_references",
+        "Every place a symbol is used, according to the language server. Same "
+        "position shape as lsp_definition; more honest than a text grep, because it "
+        "knows which matches are the identifier.",
+        {"path": _S, "line": _I, "character": _I}, ["path", "line", "character"]),
+    _fn("lsp_hover",
+        "The documentation and inferred type the server reports for a position. "
+        "Use it instead of guessing a signature.",
+        {"path": _S, "line": _I, "character": _I}, ["path", "line", "character"]),
+]
+
+
+def schemas() -> list[dict]:
+    return [dict(s) for s in SCHEMAS]
+
+
+def extra_schemas(readonly: bool = False) -> list[dict]:
+    """The schemas to append to a request, or none.
+
+    `readonly` does not remove them: all four are pure reads of a file the agent
+    can already read, which is exactly what a read-only caller is limited to.
+    Anything that ever mutates stays out of this list.
+    """
+    return schemas() if available() else []
+
+
+def _pos(args: dict) -> tuple[int, int]:
+    line = int(args.get("line") or 1)
+    char = int(args.get("character") or 0)
+    return max(1, line) - 1, max(0, char)
+
+
+def _root(ctx: dict | None) -> str | None:
+    return (ctx or {}).get("project") or None
+
+
+def run(name: str, args: dict, ctx: dict | None = None) -> str:
+    """One tool call, as a string the model reads. Errors say ERROR: so the
+    loop's own text rule marks the card failed."""
+    if not available():
+        return ("ERROR: language servers are not available here; the switch is off "
+                "or ~/.tacit/lsp.json names no server")
+    path = str((args or {}).get("path") or "").strip()
+    if not path:
+        return "ERROR: path required"
+    root = _root(ctx)
+    if name == "lsp_diagnostics":
+        res = manager.diagnostics(path, root=root)
+        if not res.get("ok"):
+            return f"ERROR: {res.get('error') or 'no verdict'}"
+        items = res.get("items") or []
+        if res.get("state") == "silent":
+            # Silence is not a pass, and the model must not read it as one.
+            return (f"the language server returned no verdict for {path} within "
+                    f"{config.lsp_wait()}s; that is not evidence the file is clean")
+        if not items:
+            return f"{path}: the language server reports no problems"
+        lines = [f"{path}: {len(items)} diagnostic(s)"]
+        lines += [f"  L{d['line']} {d['severity']}: {d['message']}"
+                  + (f" [{d['source']}]" if d.get("source") else "") for d in items]
+        return "\n".join(lines)
+    line, char = _pos(args)
+    if name == "lsp_definition":
+        res = manager.definition(path, line, char, root=root)
+    elif name == "lsp_references":
+        res = manager.references(path, line, char, root=root)
+    elif name == "lsp_hover":
+        res = manager.hover(path, line, char, root=root)
+    else:
+        return f"ERROR: unknown language-server tool '{name}'"
+    if not res.get("ok"):
+        return f"ERROR: {res.get('error') or 'the server refused'}"
+    if name == "lsp_hover":
+        body = (res.get("contents") or "").strip()
+        return body or f"the server reported nothing at {path}:{line + 1}:{char}"
+    targets = res.get("targets") or []
+    if not targets:
+        return f"the server found no {name.split('_', 1)[1]} for {path}:{line + 1}:{char}"
+    return "\n".join(f"{t['path']}:{t['line']}:{t['character']}" for t in targets)

@@ -16,8 +16,11 @@ configured in `~/.tacit/lsp.json`, and `lsp` is switched on:
 Tacit ships no servers. Nothing here runs unless a deployment supplies one.
 """
 
+from . import tools
 from .manager import (configured, definition, diagnostics, hover, language_for,
-                      references, shutdown_all, status, to_uri, touch, from_uri)
+                      references, shutdown_all, status, to_uri, touch, from_uri,
+                      path_to_uri)
 
-__all__ = ["configured", "status", "diagnostics", "definition", "references",
-           "hover", "touch", "language_for", "to_uri", "from_uri", "shutdown_all"]
+__all__ = ["tools", "configured", "status", "diagnostics", "definition", "references",
+           "hover", "touch", "language_for", "to_uri", "path_to_uri", "from_uri",
+           "shutdown_all"]

@@ -126,14 +126,14 @@ frontend with no build step (`backend/main.py:186-187`).
 [tools](tools.md). Three things happen around every turn rather than inside the model call:
 
 - **Compaction.** `should_compact` decides whether the transcript is over budget, answering
-  to the larger of the last billed prompt and the stored record itself (`backend/agent.py:1452-1485`,
-  `stored_tokens` at `backend/agent.py:1482`): a mid-turn compaction shrinks the prompt on
+  to the larger of the last billed prompt and the stored record itself (`backend/agent.py:1457-1490`,
+  `stored_tokens` at `backend/agent.py:1487`): a mid-turn compaction shrinks the prompt on
   purpose, so the prompt alone cannot be the measure. `compact_history` writes the summary
-  between turns (`backend/agent.py:1860-1916`) and `compact_messages` does it inside a growing turn
-  (`backend/agent.py:1997-2075`), which is what `TACIT_COMPACT_MID_TURN` controls
+  between turns (`backend/agent.py:1865-1921`) and `compact_messages` does it inside a growing turn
+  (`backend/agent.py:2002-2080`), which is what `TACIT_COMPACT_MID_TURN` controls
   (`backend/config.py:250-253`). A turn runs in its own process while its parent writes the
   transcript, so a note written mid-turn has to cross that boundary or nothing was reclaimed:
-  `apply_stored_summary` folds it into the record when the turn ends (`backend/agent.py:1913-1962`),
+  `apply_stored_summary` folds it into the record when the turn ends (`backend/agent.py:1918-1967`),
   keeping a tail at least as wide as the one the worker kept. `compact_now` owns the
   accounting for both the turn start and the forced command
   (`backend/session_runtime.py:575-624`), because a hand compaction that moves neither the meter
@@ -162,7 +162,7 @@ frontend with no build step (`backend/main.py:186-187`).
   gets its own bounded call count, and bills the caller's pool by reference;
   research shares the clock and can only ever shrink it. A turn whose slice is
   spent refuses the next fan-out with a reason the model can act on
-  (`backend/agent.py:2111-2125`, `:696-716`).
+  (`backend/agent.py:2116-2130`, `:696-716`).
 - **Project context.** `AGENTS.md` and friends are indexed by name and fetched on demand, and
   `backend/project_context.py:50` chooses between `off`, `index` and `inline`, with a 1200-token
   inline budget (`backend/project_context.py:52`).
@@ -183,10 +183,10 @@ the session stores are deliberately different. The record keeps the model's own 
 trace is written to the session verbatim (`backend/session_runtime.py:902`), and repetitive planning
 prose is ordinary reasoning, so it is stored and replayed whole. The request carries a bounded copy
 of an intermediate step instead, prose at 1500 characters and reasoning at 2500
-(`backend/agent.py:2724-2725`), and one rewrite earns its place there: a block that disclaims the
+(`backend/agent.py:2736-2737`), and one rewrite earns its place there: a block that disclaims the
 replay ("there is no previous thinking to reproduce") becomes a neutral note, because replayed back
-it is the example the next step imitates (`backend/agent.py:2754`). The same bound and the same note
-are applied when a later turn rebuilds its request from stored rows (`backend/agent.py:2792`), so
+it is the example the next step imitates (`backend/agent.py:2766`). The same bound and the same note
+are applied when a later turn rebuilds its request from stored rows (`backend/agent.py:2804`), so
 storage is never where a transform happens. A final answer is never capped.
 
 Loops are caught where they do damage rather than in prose style. An identical call repeated a third
