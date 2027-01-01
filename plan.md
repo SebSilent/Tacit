@@ -190,7 +190,7 @@ Deviations from the plan, both deliberate:
   simpler and cheaper: off by default, and the four schemas appear only while the
   switch is on, so the published per-profile figures stay true.
 
-## Phase 4 - Scheduled tasks
+### Original spec for phase 4 (as planned)
 
 Goal: instructions delivered at a time or on a repeating rule, to an existing
 session or a scratch one. The agent can create them; the person edits them in
@@ -235,7 +235,7 @@ search can never report a state the transcript does not have, and there is one
 fewer file to fall out of date. The scan is bounded by sessions read, characters
 per row and a wall clock, and an answer that hit a bound names which one.
 
-## Phase 5 - Cross-session search
+### Original spec for phase 5 (as planned)
 
 Goal: full-text search across every session's transcript, ranked, with exact
 highlight spans, as one agent tool and one interface box.
