@@ -264,7 +264,26 @@ Acceptance:
 Port from: DSH `packages/session-search/` (service shape + ranking intent)
 and Hermes `tools/session_search_tool.py` (tool shape).
 
-## Phase 6 - Background jobs that survive a restart
+## Phase 6 - Background jobs that survive a restart - DONE (2.30.0)
+
+Shipped in `ea1f497` plus this docs commit. The record and the log were already
+durable, so the work was the knowledge of the ending: `reap()` stamps a finished job
+once and delivers one line to the session that started it, `reclaim()` stops and drops
+what nobody owns any more, and `reattach()` takes back what is still running at boot.
+All three are idempotent through the record's own `finished`/`notified`/`adopted`
+stamps, so two boots or two servers deliver nothing twice. `bg_start` gained
+`notify=`; `bg_output` with an empty id lists what the machine knows, marking adopted,
+orphaned and yet-to-report jobs. The lifespan starts and stops the reaper.
+
+Deviation from the plan: the registry stayed where it already was (`backend/extras.py`,
+`~/.tacit/jobs`) rather than moving, and the completion notice for an idle session is a
+turn with origin `job` while a busy session's notice goes into Phase 1's queue - one
+session, one running turn, enforced in the place that already enforces it.
+
+22 tests in `tests/test_job_survival.py`, against real short-lived children, 0.6s,
+clean under `-W error::ResourceWarning`.
+
+### Original spec for phase 6 (as planned)
 
 Goal: a background job (`bg_start`) is a record, not a handle that dies with
 the server. It is reattached on boot, its completion is reported into the

@@ -168,6 +168,20 @@ and logs remain available for later `bg_output` calls; stopping a job which has 
 not claim to have killed it. Finished records and logs are kept for a week and capped at 200, pruned
 on the next start; running jobs are never pruned (`backend/extras.py:309-348`).
 
+**A restart does not lose the ending.** The record and the log already survived a server dying; what
+did not survive was knowing how the job ended. At boot the harness takes back the jobs this machine is
+still running, notices the ones that finished while nobody was watching, and tells the sessions that
+started them (`backend/extras.py:1404`). A job started with `notify=true` posts one line into its
+session: the id, how it ended, its command and the last line of its log, with a pointer back to
+`bg_output` for the rest (`backend/extras.py:1320`). An idle session gets that as a turn; a busy one
+gets it into the prompt queue rather than as a second turn; a session that no longer exists gets
+nothing, and the log stays on disk for whoever goes looking. A reaper thread checks every 20 seconds
+(`backend/extras.py:1350`), and everything is idempotent through the record's own stamps, so two boots
+or two servers deliver nothing twice. A job whose session was deleted is stopped and its record
+dropped rather than left running for nobody (`backend/extras.py:1376`). `bg_output` with an empty id
+answers the question a restarted server actually faces - what is running here that I did not start -
+naming adopted, orphaned and yet-to-report jobs (`backend/extras.py:1463`).
+
 ## Which tools can change your files
 
 `MUTATING` is `write_file`, `edit_file` and `run_shell` (`backend/agent.py:1014-1018`). The first use

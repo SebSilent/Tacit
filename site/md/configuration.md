@@ -382,6 +382,7 @@ silent.
 | `~/.tacit/lsp.json` | you by hand, or Settings > Skills & Tools; read at `backend/lsp/manager.py:51-75` | the language servers this machine offers, and which extensions each owns. Absent means the `lsp_*` tools do not exist |
 | `~/.tacit/schedule.json` | you by hand, or Settings > Automation; read at `backend/scheduler.py:57` | the scheduled tasks, their rules and their next firings. Absent means nothing is scheduled |
 | `~/.tacit/queues/` | the prompt queue, one file per session; read at `backend/session_queue.py:39` | what a person typed while a turn was running. An empty queue is no file |
+| `~/.tacit/jobs/` | `bg_start`, one JSON row plus one log per job; read at `backend/extras.py:55` | background commands and how they ended. A row outlives the server that wrote it, and the reaper notices what finished while nobody was watching |
 | `~/.tacit/plugins.json` | `backend/plugin_manager.py:80`, read at `:67` | which plugins are enabled |
 | `~/.tacit/learning.json` | `backend/learning.py:63`, read at `:51`, bounded at 200 rows (`:38`) | proposals as artifacts |
 | `~/.tacit/audit.jsonl` | `backend/audit.py:62-64` | one line per important action |
