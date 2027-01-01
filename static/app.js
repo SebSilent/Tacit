@@ -1250,6 +1250,78 @@ function resumeLiveStream() {
   setBusy(true);
 }
 
+// ── the busy-session queue ────────────────────────────────────────────
+// What waits for this session, painted from the server's `queue` events and
+// from GET /api/sessions/{id}/queue on first paint. The dock is the message's
+// home while it waits: it is NOT echoed into the transcript, because a queued
+// prompt has not been said yet - the turn that runs it draws its own row, the
+// same row any prompt draws. One delegated listener for the whole dock,
+// because the list grows with typing and a listener per row is the mistake
+// this file's own weight rule exists to prevent.
+const queueDock = $('#queueDock'), qdList = $('#qdList'), qdCount = $('#qdCount');
+const queueBtn = $('#queueBtn');
+let queueItems = [];        // what waits, oldest first
+let queueEnabled = false;   // the server's switch, read from its own reply
+
+function renderQueueDock(items) {
+  if (Array.isArray(items)) queueItems = items;
+  if (qdCount) {
+    qdCount.textContent = queueItems.length
+      ? `${queueItems.length} waiting` : '';
+  }
+  if (queueDock) queueDock.hidden = !queueItems.length;
+  if (queueBtn) queueBtn.hidden = !(busy && queueEnabled);
+  if (!qdList) return;
+  qdList.innerHTML = queueItems.map((q, i) => `
+    <li class="qd-row" data-qid="${esc(q.id)}">
+      <span class="qd-text">${esc(q.text)}</span>
+      <button class="qd-act" data-q="front" ${i ? '' : 'disabled'}
+        title="Run this one next">next</button>
+      <button class="qd-act" data-q="send"
+        title="Run this now, or next if a turn is running">send now</button>
+      <button class="qd-act qd-x" data-q="cancel" title="Drop this message">drop</button>
+    </li>`).join('');
+}
+
+function queueAction(action, id) {
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'queue_' + action, id }));
+  else toast('Not connected', true);
+}
+
+// First paint of the dock, and the switch's truth: the server answers whether
+// queueing is on, so the composer never offers a button that would be refused.
+function fetchQueue() {
+  const s = cur();
+  if (!s) { renderQueueDock([]); return; }
+  fetch(`/api/sessions/${encodeURIComponent(s.id)}/queue`)
+    .then(r => r.json())
+    .then(d => {
+      queueEnabled = !!(d && d.enabled);
+      renderQueueDock((d && d.items) || []);
+    })
+    .catch(() => {});
+}
+
+if (qdList) qdList.addEventListener('click', (e) => {
+  const btn = e.target.closest('.qd-act');
+  if (!btn || btn.disabled) return;
+  const row = btn.closest('.qd-row');
+  if (row) queueAction(btn.dataset.q, row.dataset.qid);
+});
+
+if (queueBtn) queueBtn.addEventListener('click', () => {
+  const text = (inputEl.value || '').trim();
+  if (!text) return;
+  const imgs = drainAttachments();
+  if (!ws || ws.readyState !== 1) { toast('Not connected', true); return; }
+  // A prompt, not a new kind of message: the server is the one that knows the
+  // session is busy, and its queue is the answer it gives when it is.
+  ws.send(JSON.stringify({ type: 'prompt', message: text,
+                           images: imgs.length ? imgs : undefined }));
+  inputEl.value = ''; inputEl.style.height = 'auto';
+  toast('Queued for after this turn');
+});
+
 // A user row ends the previous turn's claim on the view. `armed` is the card
 // that was open when the row arrived: if it sits before this row in the
 // transcript it belongs to the turn this prompt follows, so it stops receiving
@@ -1326,6 +1398,11 @@ function handle(m) {
         }
       }
       if (m.busy && !m.starting && !streaming) resumeLiveStream();
+      // The dock reads its own route rather than riding the hello: a window that
+      // reconnects mid-turn, or opens a session that already has messages
+      // waiting, must paint the line from the server's answer, not from a copy
+      // this window kept from before the socket died.
+      fetchQueue();
       if (m.assistantBusy != null && window.TacitAssistant && window.TacitAssistant.setExternalBusy) {
         window.TacitAssistant.setExternalBusy(m.assistantBusy);
       }
@@ -1410,6 +1487,14 @@ function handle(m) {
       // pulses and the composer shuts while it is true.
       if (!m.sid || m.sid === activeId) setCompacting(m.on);
       break;
+    case 'queue':
+      // The dock's whole state in one event, so a replay lands on the truth
+      // rather than on a delta that arrived while this window was closed.
+      if (m.enabled != null) queueEnabled = !!m.enabled;
+      renderQueueDock(m.items || []);
+      if (m.ok === false && m.action) toast(`could not ${m.action} the queued message`, true);
+      break;
+
     case 'state_delta':
       {
         const s = cur();
@@ -1716,6 +1801,9 @@ function setBusy(b) {
   document.body.classList.toggle('busy', b);
   refreshPlaceholder();
   updateSteerHint();
+  // The Queue button belongs to a running turn and to a session whose queueing
+  // is switched on; both facts are re-read here rather than assumed at load.
+  renderQueueDock();
 }
 
 function refreshPlaceholder() {
@@ -1741,7 +1829,15 @@ function setCompacting(on) {
 
 function updateSteerHint() {
   const h = $('#steerHint');
-  if (h) h.hidden = !(busy && !planLive);
+  if (!h) return;
+  h.hidden = !(busy && !planLive);
+  // Said only while it is true: Enter steers, and the Queue button is the way
+  // to ask for the message to wait instead.
+  if (!h.hidden) {
+    h.textContent = queueEnabled
+      ? ' · typing now steers the running turn · Queue holds a message for after it'
+      : ' · typing now steers the running turn';
+  }
 }
 
 // Make sure an assistant bubble exists even if reason/text arrives before send().
@@ -2860,6 +2956,10 @@ function switchSession(id) {
   renderModelChip();
   renderTokMeter();
   attachCurrent();
+  // A queue is per session, so the line this window was showing is not the one
+  // it is about to draw; clear it, then read the server's answer for this id.
+  renderQueueDock([]);
+  fetchQueue();
   // A registry row is a preview tail. Draw it now so the click feels instant,
   // then redraw once the whole transcript lands. Order matters: attachCurrent
   // runs first because ensureFull refuses to replace a transcript whose session

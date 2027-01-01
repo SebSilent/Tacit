@@ -136,7 +136,7 @@ frontend with no build step (`backend/main.py:186-187`).
   `apply_stored_summary` folds it into the record when the turn ends (`backend/agent.py:1913-1962`),
   keeping a tail at least as wide as the one the worker kept. `compact_now` owns the
   accounting for both the turn start and the forced command
-  (`backend/session_runtime.py:574-623`), because a hand compaction that moves neither the meter
+  (`backend/session_runtime.py:575-624`), because a hand compaction that moves neither the meter
   nor the ledger leaves the bar disagreeing with the record it describes.
 - **The repeat guard and the delivery guarantee**, described in [tools](tools.md) and
   [testing and benchmarks](testing-and-benchmarks.md).

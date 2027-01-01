@@ -2303,6 +2303,65 @@ body.compacting #sendBtn { opacity: .55; cursor: progress; }
   font-size: var(--fs-2);
   color: var(--fadetext);
 }
+
+/* The busy-session queue. A waiting message is neither sent nor lost, so it
+   lives outside the transcript, in a dock under the composer: the transcript is
+   what the agent has seen, and a queued prompt has not been said yet. */
+.queue-btn svg { color: var(--muted); }
+.queue-btn:hover svg { color: var(--accent); }
+.queue-dock {
+  max-width: var(--content-w);
+  margin: var(--sp-4) auto 0;
+  border: 1px solid var(--line-2);
+  border-radius: var(--rd-4);
+  background: var(--bg-2);
+  padding: var(--sp-4) var(--sp-5);
+}
+.qd-head {
+  display: flex;
+  gap: var(--sp-4);
+  align-items: baseline;
+  font-size: var(--fs-2);
+  color: var(--muted);
+}
+.qd-count { font-weight: 700; color: var(--text); }
+.qd-note { color: var(--fadetext); }
+.qd-list {
+  list-style: none;
+  margin: var(--sp-3) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.qd-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  font-size: var(--fs-3);
+}
+.qd-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+.qd-act {
+  flex: none;
+  border: 1px solid var(--line-2);
+  background: transparent;
+  color: var(--muted);
+  border-radius: var(--rd-3);
+  font: inherit;
+  font-size: var(--fs-2);
+  padding: var(--sp-2) var(--sp-4);
+  cursor: pointer;
+}
+.qd-act:hover:not(:disabled) { color: var(--text); border-color: var(--accent); }
+.qd-act:disabled { opacity: .45; cursor: default; }
+.qd-x:hover:not(:disabled) { color: var(--err); border-color: var(--err); }
 .composer-hint.booting {
   color: var(--muted);
 }

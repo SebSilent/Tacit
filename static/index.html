@@ -12,7 +12,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 
 <title>Tacit</title>
-<link rel="stylesheet" href="/static/style.css?v=56">
+<link rel="stylesheet" href="/static/style.css?v=57">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='%237c6cf0' d='M8 4 2 12l6 8 1.6-1.2L4.8 12l4.8-6.8zm8 0-1.6 1.2 4.8 6.8-4.8 6.8L16 20l6-8z'/></svg>">
 </head>
 <body>
@@ -167,6 +167,18 @@
         <button class="send-btn stop" id="stopBtn" title="Stop" hidden>
           <svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></svg>
         </button>
+        <!-- Queue: hold the message for after the running turn instead of
+             steering into it. It appears only while a turn runs and the session
+             has queueing switched on, because a control that does nothing is a
+             lie the composer should not tell. -->
+        <button class="send-btn queue-btn" id="queueBtn" title="Queue this for after the running turn" hidden>
+          <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg>
+        </button>
+      </div>
+      <div class="queue-dock" id="queueDock" hidden>
+        <div class="qd-head"><span class="qd-count" id="qdCount"></span>
+          <span class="qd-note">waits for this turn to end</span></div>
+        <ul class="qd-list" id="qdList"></ul>
       </div>
       <div class="composer-dial" title="Who is driving. Low: you are the operator and the agent is the instrument - it does what was asked, hands you commands, and stops to ask at the first obstacle. 7 is the behaviour Tacit shipped with. High: the agent carries the outcome, decides, verifies and looks after you.">
         <label class="cd-label" for="autoLevel">autonomy</label>
@@ -454,7 +466,7 @@
 </div>
 <script src="/static/transport.js?v=48"></script>
   <script src="/static/markdown.js?v=2"></script>
-  <script src="/static/app.js?v=60"></script>
+  <script src="/static/app.js?v=61"></script>
 <script src="/static/git.js?v=16"></script>
 <script src="/static/harness.js?v=28"></script>
 <script src="/static/platform.js?v=30"></script>

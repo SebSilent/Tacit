@@ -65,7 +65,12 @@ ATTR_SITES = ('data-path="${esc(String(p.path))}"',
 # in timeHtml): reviewed, and it is the safe shape -- esc() is the shared one from
 # static/markdown.js, which this file already proves escapes `"` and coerces with
 # String(), and the value is a Date method's own output.
-ATTR_SITE_COUNT = 7
+# Eighth site added with the session queue dock (`data-qid="${esc(q.id)}"` in
+# renderQueueDock): same review, same verdict. The value is a queue id this
+# backend minted (`q_` plus hex), and it goes through the shared esc() that
+# EveryEscaperEscapesTheQuote proves escapes `"`, so the attribute cannot be
+# ended from inside.
+ATTR_SITE_COUNT = 8
 
 # Only `esc` is lifted out; app.js as a whole touches `document` at load and would throw
 # under node. Sliced from the anchor to the end of its line, then checked.

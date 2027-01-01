@@ -80,6 +80,7 @@ point.
 | `TACIT_TURN_POOL` | `12` | `backend/config.py:253` |
 | `TACIT_TERM_POOL` | `8` | `backend/config.py:254` |
 | `TACIT_ARCHIVE_TOOL` | on, pins the archive reader | `backend/config.py:579` |
+| `TACIT_QUEUE_BUSY` | off | `backend/config.py:1356` |
 
 A turn's start, a compaction's summariser call, and terminal commands run on two dedicated pools
 rather than the default executor, which `asyncio.to_thread` shares with git operations and the
@@ -88,6 +89,17 @@ queue the next turn start behind them, and every session's prompt hung with noth
 split keeps the two long-latency kinds apart: a terminal cannot starve a turn start, and a
 compaction cannot starve a terminal. `TACIT_TURN_POOL` sizes the turn pool, `TACIT_TERM_POOL` the
 terminal one.
+
+`TACIT_QUEUE_BUSY=1` (or `queueWhileBusy` in prefs) changes what a prompt typed during a running
+turn does. Off, it is refused: one session, one running turn, and the person hears "a turn is
+already running". On, the message waits in a file of its own
+(`backend/session_queue.py:76-93`, one JSON list per session under `~/.tacit/queues`) and starts as
+the session's next turn when the running one retires (`backend/session_runtime.py:1833-1862`). The
+guard itself is untouched (`backend/session_runtime.py:1138-1150`): queueing never starts a second
+turn, and a message whose start was refused goes back to the head of the line rather than being
+lost. Twenty messages is the bound; past it the queue refuses and says so. Deleting a session drops
+its waiting prompts (`backend/routers/api.py:941`) without touching the running turn, and a restart
+changes nothing, because the line was never in memory.
 
 `TACIT_WORKER_MAX_S` is the worker's own hard ceiling, the backstop for a turn that has lost its
 parent entirely; a watchdog reports and exits the worker when it is reached
@@ -247,8 +259,9 @@ Plain JSON at `~/.tacit/prefs.json` (`backend/config.py:88`), written through
 | `sudoEnabled` | `backend/sudo.py:341` | absent means no elevation; honoured only where `sudo` exists |
 | `disabledTools` | `backend/agent.py:1134-1144`, `backend/profiles.py:361` | tool names removed from the registry |
 | `archiveTool` | `backend/config.py:576` | the archive reader's switch; absent means on |
+| `queueWhileBusy` | `backend/config.py:1347` | a prompt typed during a running turn waits instead of being refused; absent means refused |
 | `projectRoots` | `backend/config.py:1077` | folders the workspace picker offers |
-| `noContextFiles` | `backend/routers/api.py:1112`, `:897` | stop reading `AGENTS.md` and friends |
+| `noContextFiles` | `backend/routers/api.py:1084-1090` | stop reading `AGENTS.md` and friends |
 | `memoryBudget` | `backend/memory_store.py:142` | startup memory ceiling in tokens |
 | `memoryBudgetOverride` | `backend/memory_store.py:147` | lifts the 500 ceiling to 100,000 |
 | `parallelCalls` | `backend/config.py:1340` | 1 through 8, default 4; overridden by `TACIT_PARALLEL_CALLS` |
