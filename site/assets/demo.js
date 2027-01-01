@@ -1436,9 +1436,15 @@
       });
     });
   }
-  const INK = { nocturne: '#14171d', graphite: '#1b1c1e', kinpaku: '#f6f1e6',
-    'kinpaku-dark': '#121016', vellum: '#f7f4ec', contrast: '#000000', 'contrast-light': '#ffffff',
-    verdigris: '#141b1a', mono: '#131313' };
+  // Ground per surviving theme, read from the stylesheet rather than remembered:
+  const INK = {
+    graphite: '#1a1712',
+    nocturne: '#14171d',
+    'kinpaku-dark': '#100e0a',
+    contrast: '#000000',
+    kinpaku: '#f6f2e7',
+    'contrast-light': '#ffffff'
+  };
 
   const PROMPTS = window.TACIT_PROMPTS || [];
   function renderPrompts() {

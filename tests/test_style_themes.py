@@ -45,14 +45,16 @@ MIN_AAA = 7.0
 # rather than a literal so the next world change moves one line, not six.
 DEFAULT_THEME = "graphite"
 
-# How many worlds ship. Pinned as a number rather than "at least eight" because
-# the swatch-literal guard in test_color_tokens has to know it too: a swatch is two
-# stops, so ten themes is twenty literals and not one more. The count moved 8 -> 10
-# when amethyst and celadon were added -- the purple and the cyan the palette had
-# been steering around, composed rather than avoided -- and 20 -> 22 when kinpaku and
-# kinpaku-dark were added, the gold-leaf pair: paper ground with the metal dark enough
-# to read as text, lacquer ground with the metal bright enough to need black on it.
-THEME_COUNT = 22
+# How many worlds ship. Pinned as a number rather than "at least a few" because the
+# swatch-literal guard in test_color_tokens has to know it too: a swatch is two stops,
+# so six themes is twelve literals and not one more.
+# The count moved 8 -> 10 (amethyst, celadon), 10 -> 20, then 20 -> 22 with the
+# gold-leaf pair. The visual overhaul cut it back to 6: the three worlds worth keeping
+# (graphite, nocturne, kinpaku and its lacquer twin) plus the AAA pair, which is an
+# accessibility setting rather than a look and so was not swept up with the decorative
+# set. The sixteen removed ids are carried to a survivor in app.js rather than dropped,
+# and the phases that follow author the replacement sets.
+THEME_COUNT = 6
 
 
 def themes():
@@ -314,17 +316,17 @@ class TestThemeSets(unittest.TestCase):
     def test_the_guards_can_fail(self):
         """Prove the three interesting guards react, on mutated COPY only."""
         # a theme that forgets --text
-        missing = CSS.replace('  --text: #eee6e3;\n', '', 1)
+        missing = CSS.replace('  --text: #e5e8ed;\n', '', 1)
         t = {i: {n for n, _ in DECL.findall(b)} for i, b in THEME.findall(missing)}
-        self.assertIn("oxide", t)
-        self.assertNotEqual(t["oxide"], t[DEFAULT_THEME],
+        self.assertIn("nocturne", t)
+        self.assertNotEqual(t["nocturne"], t[DEFAULT_THEME],
                             "a theme missing --text looked complete")
 
         # a theme that re-spaces instead of re-colouring
-        spaced = CSS + '\n[data-theme="mono"] {\n  --sp-9: 3px;\n}\n'
+        spaced = CSS + '\n[data-theme="kinpaku-dark"] {\n  --sp-9: 3px;\n}\n'
         moved = [i for i, b in THEME.findall(spaced)
                  if any(SCALE_NAME.match(n) for n, _ in DECL.findall(b))]
-        self.assertIn("mono", moved, "a theme redefining --sp-9 went unnoticed")
+        self.assertIn("kinpaku-dark", moved, "a theme redefining --sp-9 went unnoticed")
 
         # a registry entry with no block behind it
         ids = set(themes())
@@ -461,7 +463,7 @@ class TestOnAccentContrast(unittest.TestCase):
 
 
 class TestThemeGrouping(unittest.TestCase):
-    """The Appearance panel groups its twenty-two cards by tone. That only works while
+    """The Appearance panel groups its cards by tone. That only works while
     `tone` is a fact about the theme rather than an opinion about it, so it is read
     back out of the theme block's own `color-scheme` -- the property the browser uses
     to pick form-control and scrollbar colours. A hand-written label that drifts from
@@ -496,6 +498,36 @@ class TestThemeGrouping(unittest.TestCase):
         exclusive) and entirely relevant to a reader comparing the two files."""
         self.assertEqual(list(themes()), [i for i, _ in self.registry()],
                          "style.css and app.js list the themes in different orders")
+
+    CARRIED = re.compile(r"const THEME_CARRIED = \{(.*?)\n\};", re.S)
+
+    def test_every_retired_id_is_carried_to_a_survivor(self):
+        """A stored preference for a world that no longer exists is not an invalid
+        value. Falling through to the default would move someone who picked a light
+        theme onto a dark one, so every retired id names a survivor, and the survivor
+        is in the same tone group."""
+        block = self.CARRIED.search(APP).group(1)
+        carried = dict(re.findall(r"([\w-]+):\s*'([\w-]+)'", block))
+        live = {i for i, _ in self.registry()}
+        self.assertTrue(carried, "the carried map vanished")
+        for old, new in carried.items():
+            self.assertNotIn(old, live, f"{old} is both live and retired")
+            self.assertIn(new, live, f"{old} is carried to {new}, which does not exist")
+        # The sixteen ids this cut deleted are named, not implied: a future reader
+        # cannot tell which worlds went away without them.
+        retired = {"verdigris", "mono", "amethyst", "lagoon", "rosewood", "absinthe",
+                   "iris", "slate", "oxide", "vellum", "signal", "celadon", "frost",
+                   "monotype", "foxglove", "sorrel"}
+        self.assertEqual(retired - set(carried), set(),
+                         "a deleted theme left its users with no mapping")
+
+    def test_a_carried_id_lands_on_the_same_tone(self):
+        tones = dict(self.registry())
+        block = self.CARRIED.search(APP).group(1)
+        for old, new in re.findall(r"([\w-]+):\s*'([\w-]+)'", block):
+            if old in tones:
+                self.assertEqual(tones[old], tones[new],
+                                 f"{old} ({tones[old]}) carried across tones to {new}")
 
     def test_the_panel_renders_a_group_per_tone(self):
         HARNESS = (ROOT / "static" / "harness.js").read_text(encoding="utf-8")

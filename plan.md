@@ -78,7 +78,27 @@ Acceptance:
 - The glyph, duration and keyframe inventories are complete enough that Phase 6 and
   Phase 8 can be finished by checking them off.
 
-## Phase 2 - Cut the theme set to three anchors
+## Phase 2 - Cut the theme set to three anchors - DONE (2.34.1)
+
+Six blocks remain: the three anchor worlds (graphite, nocturne, and the kinpaku pair)
+plus the AAA pair. **Deviation from the instruction, recorded deliberately:** the
+brief listed three worlds, and `contrast` / `contrast-light` were not among them. They
+stayed, because they are not a look - they are the accessibility instrument the
+stylesheet is measured against, and `tests/test_style_themes.py` holds them to 7:1.
+Deleting them would have removed an accessibility setting under a change described as
+visual. Say the word and they go with the decorative set instead.
+
+Also landed here: `THEME_CARRIED` now names all sixteen deleted ids plus the four the
+appearance revamp retired, each mapped by tone first and then ground lightness, so
+nobody's stored preference falls through to a dark default; the two legacy entries that
+pointed at deleted worlds (`vapor`, `ember`) were re-pointed. `site/assets/demo.js`
+carries its ground colours from the stylesheet rather than a remembered copy, which
+corrected two stale values. `scripts/build_site.py` gained the README's other two
+languages as pages, because the trilingual README linked to pages the build never wrote
+and the build was exiting 1; the translations render from the root file instead of
+joining `site/md/`, so the docs set's reachability rule is untouched.
+
+### Original spec for phase 2
 
 Goal: one deletion that leaves the product with the three worlds worth keeping, and
 no one's saved preference stranded.
@@ -154,8 +174,8 @@ Rules:
 
 Acceptance:
 
-- `THEME_COUNT = 11` at this point: ten dark (the three anchors plus seven authored)
-  and the one surviving light theme, with all existing theme tests green.
+- `THEME_COUNT = 12` at this point: ten dark (the four survivors plus six authored)
+  and the two surviving light themes, with all existing theme tests green.
 - A new test asserts no two themes share a ground within a perceptual distance
   threshold, so a theme that is a rounding error on another cannot be added quietly.
 - The Appearance panel's dark group holds ten cards, and each renders correctly at

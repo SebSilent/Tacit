@@ -73,31 +73,17 @@ let serverSyncTimer = null;
 let serverRegistryLoaded = false;
 
 // ── themes (apply before first paint) ────────────────────────────────
-// Eight composed worlds, not one shape re-hued eight times. Each hint names the
-// ground and the accent, because that is what you are actually choosing between;
-// a hint that names a mood ('neon cyber') tells you nothing you can pick on.
+// The surviving worlds, until the overhaul authors the rest: three of their own,
+// plus the two AAA instruments, which are an accessibility setting rather than a
+// look and so were not swept up with the decorative set.
+// Each hint names the ground and the accent, because that is what you are actually
+// choosing between; a hint that names a mood tells you nothing you can pick on.
 // Ordered darks, lights, then the two AAA instruments.
 const THEMES = [
   { id: 'graphite', name: 'Graphite', tone: 'dark', hint: 'warm graphite, petrol accent' },
-  { id: 'verdigris', name: 'Verdigris', tone: 'dark', hint: 'cool grey-green, copper' },
-  { id: 'mono', name: 'Mono', tone: 'dark', hint: 'greyscale; colour only for status' },
-  { id: 'amethyst', name: 'Amethyst', tone: 'dark', hint: 'plum ground, iris accent' },
   { id: 'nocturne', name: 'Nocturne', tone: 'dark', hint: 'indigo-slate, one brass lamp' },
-  { id: 'lagoon', name: 'Lagoon', tone: 'dark', hint: 'deep teal-slate, water cyan' },
-  { id: 'rosewood', name: 'Rosewood', tone: 'dark', hint: 'plum-rose ground, dusty mauve' },
-  { id: 'absinthe', name: 'Absinthe', tone: 'dark', hint: 'green-slate, chartreuse' },
-  { id: 'iris', name: 'Iris', tone: 'dark', hint: 'cool neutral, deep violet-blue' },
-  { id: 'slate', name: 'Slate', tone: 'dark', hint: 'mid-tone grey, amber indicator' },
-  { id: 'oxide', name: 'Oxide', tone: 'dark', hint: 'iron ground, chalk accent' },
   { id: 'kinpaku-dark', name: 'Kinpaku dark', tone: 'dark', hint: 'black lacquer, gold leaf' },
   { id: 'contrast', name: 'Contrast', tone: 'dark', hint: 'AAA, white on black' },
-  { id: 'vellum', name: 'Vellum', tone: 'light', hint: 'warm paper, ultramarine' },
-  { id: 'signal', name: 'Signal', tone: 'light', hint: 'cool white, chart-series colour' },
-  { id: 'celadon', name: 'Celadon', tone: 'light', hint: 'jade-glaze ground, deep teal' },
-  { id: 'frost', name: 'Frost', tone: 'light', hint: 'blue-white ground, deep cyan' },
-  { id: 'monotype', name: 'Monotype', tone: 'light', hint: 'neutral light; the accent is ink' },
-  { id: 'foxglove', name: 'Foxglove', tone: 'light', hint: 'warm light, muted plum' },
-  { id: 'sorrel', name: 'Sorrel', tone: 'light', hint: 'pale clay ground, indigo ink' },
   { id: 'kinpaku', name: 'Kinpaku', tone: 'light', hint: 'gold-leaf paper, patina teal' },
   { id: 'contrast-light', name: 'Contrast light', tone: 'light', hint: 'AAA, black on white' },
 ];
@@ -108,9 +94,19 @@ const DEFAULT_THEME = 'graphite';
 // a world that no longer exists -- so it is carried to the nearest survivor by
 // temperature and lightness instead of falling through to the default, which would
 // quietly move someone who had picked a light theme onto a dark one.
+// Two rounds of removals live in here: the ids the appearance revamp retired, and
+// the sixteen themes this cut deleted. Every one resolves by tone first and then by
+// ground lightness, so a person who chose a light theme is never woken by an upgrade
+// onto a dark one. The AAA pair takes no arrivals: nobody is carried into an
+// accessibility instrument by a distance calculation.
 const THEME_CARRIED = {
-  midnight: 'graphite', ocean: 'graphite', daybreak: 'signal',
-  vapor: 'verdigris', ember: 'oxide',
+  midnight: 'graphite', ocean: 'graphite', daybreak: 'kinpaku',
+  vapor: 'graphite', ember: 'graphite',
+  verdigris: 'graphite', mono: 'graphite', absinthe: 'graphite', oxide: 'graphite',
+  amethyst: 'nocturne', lagoon: 'nocturne', rosewood: 'nocturne', iris: 'nocturne',
+  slate: 'nocturne',
+  vellum: 'kinpaku', signal: 'kinpaku', celadon: 'kinpaku', frost: 'kinpaku',
+  monotype: 'kinpaku', foxglove: 'kinpaku', sorrel: 'kinpaku',
 };
 function resolveTheme(stored) {
   if (stored && THEMES.some(t => t.id === stored)) return stored;

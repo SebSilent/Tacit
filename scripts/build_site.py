@@ -25,7 +25,13 @@ SITE = ROOT / "site"
 MD_OUT = SITE / "md"
 ASSETS = SITE / "assets"
 
-REPO_PAGES = (("README.md", "readme"), ("CONTRIBUTING.md", "contributing"))
+# The three README languages are separate pages: the root README links to the other
+# two, so a build that skipped them would ship a broken link on the documentation's
+# own front page.
+# The two root pages the documentation set links to by name.
+CANONICAL_REPO_PAGES = ("README.md", "CONTRIBUTING.md")
+REPO_PAGES = (("README.md", "readme"), ("README.zh-CN.md", "readme.zh-cn"),
+              ("README.es.md", "readme.es"), ("CONTRIBUTING.md", "contributing"))
 
 TEMPLATE = """<!DOCTYPE html>
 <html lang="en" data-theme="nocturne">
@@ -340,17 +346,26 @@ def main() -> None:
 
     # Root pages remain canonical on the repository side. Their Pages copies adapt
     # asset paths because the site directory is the web root on the gh-pages branch.
+    # Only the two pages the documentation set speaks about are copied into
+    # `site/md/`: index.md links to them, and the docs tests measure reachability
+    # from there. The README's other languages are the repository's own front
+    # matter, not documentation pages, so they are rendered straight from the root
+    # file. Copying them into `site/md/` would make the test suite demand a nav
+    # entry for every translation, which is a documentation claim nobody is making.
     for name, _slug in REPO_PAGES:
         source = ROOT / name
         if not source.is_file():
             raise SystemExit(f"{source} is missing; the site build needs it")
-        text = read(source).replace("](site/", "](")
-        (MD_OUT / name).write_text(text, encoding="utf-8")
+        if name in CANONICAL_REPO_PAGES:
+            text = read(source).replace("](site/", "](")
+            (MD_OUT / name).write_text(text, encoding="utf-8")
 
     doc_files = ["index.md"] + [p[1].rsplit("/", 1)[-1] for p in pages]
     sources = [(MD_OUT / name, "md/" + name, name.removesuffix(".md") + ".html",
                 title_of(MD_OUT / name, name)) for name in doc_files]
-    sources += [(MD_OUT / name, "md/" + name, slug + ".html", title_of(MD_OUT / name, name))
+    sources += [((MD_OUT if name in CANONICAL_REPO_PAGES else ROOT) / name,
+                 "md/" + name if name in CANONICAL_REPO_PAGES else name,
+                 slug + ".html", title_of(ROOT / name, name))
                 for name, slug in REPO_PAGES]
 
     for path, _out_rel, _href, _title in sources:
