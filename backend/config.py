@@ -1415,3 +1415,34 @@ def _bounded(value, lo: int, hi: int) -> int:
     except (TypeError, ValueError):
         n = lo
     return max(lo, min(hi, n))
+
+
+# ── scheduled tasks ────────────────────────────────────────────────────────
+# One JSON file of tasks, one daemon thread that looks every tick, and a consent
+# pref that the first creation asks for. Off by default: a thread that runs work
+# nobody asked for is the exact thing this project's defaults exist to prevent,
+# so with the switch off there is no thread, no schemas and no file.
+SCHEDULE_FILE = HOME / "schedule.json"
+SCHEDULE_TICK = int(os.environ.get("TACIT_SCHEDULE_TICK", "20"))
+
+
+def schedule_enabled() -> bool:
+    """Whether scheduled tasks exist at all. Environment, then preference."""
+    raw = os.environ.get("TACIT_SCHEDULE")
+    if raw is None:
+        return bool(prefs().get("schedule"))
+    return raw.strip().lower() in ("1", "true", "yes", "on")
+
+
+def schedule_tick() -> int:
+    """Seconds between looks. Bounded: below 5 the thread is a busy loop."""
+    raw = os.environ.get("TACIT_SCHEDULE_TICK")
+    if raw is None:
+        raw = prefs().get("scheduleTick")
+    if raw is None:
+        raw = globals()["SCHEDULE_TICK"]
+    try:
+        n = int(str(raw).strip())
+    except (TypeError, ValueError):
+        n = int(globals()["SCHEDULE_TICK"])
+    return max(5, min(3600, n))
