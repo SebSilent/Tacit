@@ -110,10 +110,20 @@ class SteerTest(TurnWorkerTest):
             errs = [e.get("message") for e in events if e.get("type") == "error"]
             self.fail(f"no text event; errors: {errs}")
         text = "".join(e.get("delta") or "" for e in events if e.get("type") == "text")
-        self.assertIn("steer seen: the magic word", text,
+        # The provider echoes the last user row, so the echo proves both halves
+        # of the contract: the steer reached the engine's steer list, and it
+        # arrived marked as steering with the person's words intact at the end.
+        self.assertIn("steer seen: [steering", text,
                       f"the steer must reach run_turn's steer list; got {text!r}")
-        self.assertEqual(seen.get("last_user", ""), "the magic word",
-                         "step 2's request must contain the steer as a user message")
+        self.assertTrue(text.endswith("the magic word"),
+                        f"the words must survive the marker; got {text!r}")
+        # The wire row declares what it is, and carries the person's words
+        # unedited inside it: the marker is the model's cue that this is not a
+        # new task, not a rewrite of what was said.
+        self.assertIn("the magic word", seen.get("last_user", ""))
+        self.assertIn("[steering", seen.get("last_user", ""))
+        self.assertTrue((seen.get("last_user") or "").endswith("the magic word"),
+                        "the person's words stay verbatim at the end of the row")
         w.proc.wait(timeout=10)
         self.assertFalse(w.alive())
 
@@ -203,6 +213,18 @@ class SteerContract(unittest.TestCase):
                   if e.get("type") == "steer_state"]
         self.assertEqual(states, ["queued", "delivered"],
                           "queued is acknowledged before applied, separately")
+
+    def test_the_record_keeps_the_words_without_the_wire_marker(self):
+        # The marker the model reads is not what the session stores: the record
+        # is the conversation that happened, and the person's message was
+        # "use the short version", not a harness sentence about it.
+        sid = "sc-verbatim"
+        run = self._bare_run(sid)
+        self.rt.steer(sid, "use the short version")
+        entry = run["steers"][run["steer_order"][0]]
+        self.assertEqual(entry["text"], "use the short version")
+        self.assertNotIn("[steering", entry["text"],
+                         "the marker belongs to the wire row, never the record")
 
     def test_a_steer_with_no_running_turn_is_refused(self):
         self.assertFalse(self.rt.steer("sc-none", "nothing is running"))

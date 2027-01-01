@@ -29,7 +29,11 @@ waits in the dock with its own row, and the row carries **next** (move it to the
 (run it as soon as the session is idle, or next if it is not) and **drop**. The message starts as
 the session's next turn when the running one retires, and the transcript draws its user row then,
 like any other prompt. Enter still steers the running turn (`backend/session_runtime.py:1746`);
-Queue is for what should wait rather than interrupt.
+Queue is for what should wait rather than interrupt. A steer reaches the model as a user row that
+declares itself as steering (`backend/agent.py:3481-3499`), because a plain user row appearing
+mid-turn reads as a new task and the model drops the one it had; the transcript keeps the words
+exactly as typed (`backend/session_runtime.py:805-816`), since the record is the conversation that
+happened and not the harness's commentary on it.
 
 Under the composer sits the **autonomy dial**, 0 to 10, default 7. It sets how much deciding the agent does without asking: 0 does exactly what was asked and stops at the first obstacle to ask you, 7 is the behaviour Tacit shipped with, and 10 investigates obstacles and decides on its own. It lives beside the input because it is the control you reach for between messages, and Settings is three clicks away. Seven adds no prompt text at all, so the default prompt is byte for byte what it was (`backend/ai/prompts.py:314`). Below seven the standing prompt says that uncertainty about what you meant is a question for you, and asks you instead of reasoning through to a private conclusion; stopping on the first step to ask is the correct outcome. The setting is a server pref (`backend/config.py:920`), so every window and every sub-agent inherits it. This is distinct from the autonomous policy, which is about whether anyone is watching the turn at all.
 

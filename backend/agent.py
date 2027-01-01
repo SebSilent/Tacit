@@ -3484,7 +3484,18 @@ def _run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fal
                 text = item.get("text") if isinstance(item, dict) else item
                 steer_id = item.get("id") if isinstance(item, dict) else None
                 if (text or "").strip():
-                    messages.append({"role": "user", "content": text})
+                    # The row says what it is. A plain user row appearing mid-turn
+                    # is indistinguishable from a new task, and a model that reads
+                    # it as one abandons the work it was doing - which is the
+                    # failure steering exists to avoid. The declaration rides the
+                    # WIRE copy only: the stored transcript keeps the person's
+                    # words exactly as typed (session_runtime writes the record
+                    # from the entry, not from this row), and the standing prompt
+                    # pays nothing for a note that only matters when someone
+                    # steers.
+                    messages.append({"role": "user", "content":
+                        "[steering - sent while you were working, not a new task. "
+                        "Fold it into what you are doing now.]\n" + text})
                     yield {"type": "notify", "message": "steering applied",
                            "level": "info", "steer_id": steer_id}
         calls = []
