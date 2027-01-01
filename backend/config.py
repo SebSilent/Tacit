@@ -1534,3 +1534,11 @@ def family_gets(kind: str, ref: str | None = None) -> bool:
         return fam in mode
     table = {"follow": FOLLOW_THROUGH_FAMILIES, "progress": PROGRESS_FAMILIES}
     return fam in table.get(kind, ())
+
+
+# Where a fold puts the images it would otherwise summarise away: one folder per
+# session under ~/.tacit/offload, written by `agent.offload_images` when the
+# folded region contains a pasted picture. No switch: this preserves bytes that
+# today are destroyed, and it costs the wire nothing - the base64 leaves the
+# request rather than riding in it.
+OFFLOAD_DIR = HOME / "offload"

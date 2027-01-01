@@ -2023,9 +2023,13 @@ def _digest_wire(m: dict) -> str:
     those as bare content would throw away the only record of what was done.
     """
     role = m.get("role", "user")
-    body = (m.get("content") or "").strip()
+    body = m.get("content") or ""
     if isinstance(body, list):          # multimodal content parts
+        # Checked before anything calls .strip() on it: a multimodal row reaching
+        # the summariser used to raise here, which turned a fold into an error.
         body = " ".join(p.get("text") or "" for p in body if isinstance(p, dict)).strip()
+    else:
+        body = str(body).strip()
     lines = [f"{role}: {body[:1500]}"] if body else []
     for call in m.get("tool_calls") or []:
         fn = (call or {}).get("function") or {}
@@ -2072,7 +2076,8 @@ def wire_chars(messages: list[dict]) -> int:
 
 
 def compact_messages(messages: list[dict], ref: str | None = None,
-                     budget_chars: int | None = None) -> dict | None:
+                     budget_chars: int | None = None,
+                     session: str = "") -> dict | None:
     """Compact a live transcript in place, keeping the pinned prefix and the tail.
 
     :func:`compact_history` does this between turns, on the stored record. Nothing
@@ -2093,17 +2098,24 @@ def compact_messages(messages: list[dict], ref: str | None = None,
         return None
     before = wire_chars(messages)
     reclaimed = _prune_old_output(old)
+    # Images go first, before anything is summarised: a pasted picture is the
+    # largest thing the folded region holds and the only thing it would destroy.
+    # Writing it out reclaims the bytes AND leaves a named path in the row, so the
+    # handover note says where the diagram went instead of describing a ghost.
+    offloaded, offload_paths, offload_error = offload_images(old, session)
     # The prune is often the whole job here too: if clearing the bodies of old
     # tool results brings the wire back under budget, no model call is needed.
     # The pruned rows are wire-only — the stored record keeps the full bodies
     # and the parent rebuilds the transcript from it — so nothing is lost that
     # the next turn would not have elided anyway.
     pruned = pin + old + tail
-    if reclaimed and budget_chars and wire_chars(pruned) <= int(budget_chars):
+    if (reclaimed or offloaded) and budget_chars and wire_chars(pruned) <= int(budget_chars):
         messages[:] = pruned
         return {"compacted": 0, "kept": len(tail), "chars_before": before,
                 "chars_after": wire_chars(pruned), "pruned_chars": reclaimed,
-                "pruned_only": True, "error": ""}
+                "pruned_only": True, "offloaded": offloaded,
+                "offload_paths": offload_paths, "offload_error": offload_error,
+                "error": ""}
     summary, err = _summarise_region("\n\n".join(_digest_wire(m) for m in old), ref)
     messages[:] = (pin
                    + [{"role": "system",
@@ -2118,7 +2130,8 @@ def compact_messages(messages: list[dict], ref: str | None = None,
             # prompt that this very compaction had shrunk. The parent keeps a
             # stored tail at least as wide as `kept_tokens`, never narrower.
             "summary": summary, "kept_tokens": sum(_msg_tokens(m) for m in tail),
-            "error": err}
+            "offloaded": offloaded, "offload_paths": offload_paths,
+            "offload_error": offload_error, "error": err}
 
 
 def _clip_report(text: str, limit: int) -> str:
@@ -3778,7 +3791,7 @@ def _run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fal
                         # Nine tenths of the stated ceiling: the fold is measured
                         # with the same heuristic that missed it the first time.
                         budget = min(budget, int(cap * 0.9) * token_mod.CHARS_PER_TOKEN)
-                        folded = compact_messages(messages, ref, budget_chars=budget)
+                        folded = compact_messages(messages, ref, budget_chars=budget, session=session)
                         if folded:
                             ctx_msgs = windowed(messages, budget)
                             yield {"type": "notify", "level": "warn",
@@ -4259,7 +4272,7 @@ def _run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fal
             # compaction is a model call that can take seconds, and "compacting"
             # is only worth showing while it is still true.
             yield {"type": "compaction_start"}
-            info = compact_messages(messages, ref=ref, budget_chars=budget)
+            info = compact_messages(messages, ref=ref, budget_chars=budget, session=session)
             if info and info.get("compacted"):
                 # Only a real attempt counts against the cap. Early in a turn
                 # there is not yet a tail worth keeping, and charging those
@@ -4269,17 +4282,33 @@ def _run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fal
                             - token_mod.estimate_tokens("x" * info["chars_after"]))
                 yield {"type": "compaction", "saved": saved, **{
                     k: info[k] for k in ("compacted", "kept", "chars_before", "chars_after",
-                                         "summary", "kept_tokens")}}
+                                         "summary", "kept_tokens", "offloaded")}}
                 yield {"type": "notify", "level": "info",
                        "message": (f"compacted {info['compacted']} earlier steps mid-turn "
-                                   f"({info['chars_before']} → {info['chars_after']} chars)")}
+                                   f"({info['chars_before']} → {info['chars_after']} chars)"
+                                   + (f"; {len(info.get('offload_paths') or [])} image(s)"
+                                      f" written to disk ({info['offloaded']} picture part(s)"
+                                      " replaced)"
+                                      if info.get("offloaded") else ""))}
+                # An image that could not be written is one the fold still
+                # destroys. Said here, where it is true, rather than left for the
+                # person to discover as a missing picture.
+                if info.get("offload_error"):
+                    yield {"type": "notify", "level": "warn",
+                           "message": f"image offload: {info['offload_error']}"}
             elif info and info.get("pruned_only"):
                 # A prune that sufficed on its own: no model call was made, so
                 # it does not count against the cap, but the wire did shrink
                 # and the person watching should see why the pause was short.
                 yield {"type": "notify", "level": "info",
                        "message": (f"pruned {info['pruned_chars']} characters of old "
-                                   "tool output mid-turn; no summary needed")}
+                                   "tool output mid-turn; no summary needed"
+                                   + (f", {len(info.get('offload_paths') or [])} image(s)"
+                                      f" written to disk"
+                                      if info.get("offloaded") else ""))}
+                if info.get("offload_error"):
+                    yield {"type": "notify", "level": "warn",
+                           "message": f"image offload: {info['offload_error']}"}
             elif info and info.get("error"):
                 # A summariser that failed once will fail again next step; count
                 # it so the turn is not billed three more attempts.
@@ -4410,3 +4439,129 @@ def _round_rung(specs: list[tuple]) -> list[tuple]:
         if len(rung) >= cap:
             break
     return rung if len(rung) > 1 else []
+
+
+# ── image offload during a fold ────────────────────────────────────────────
+# An image in the folded region is the largest thing the fold touches and the
+# only one it destroys. A pasted screenshot is a megabyte of base64, which is a
+# third of a small window, and when the summariser swept it the picture was gone:
+# the note said "the user showed a diagram", and nothing on disk said where the
+# diagram had been.
+#
+# So the fold writes the bytes out first and leaves a reference in their place, in
+# the row's own position. The reference is what the summariser reads, so the
+# handover note names a path instead of describing a ghost, and the person can
+# re-attach the file from where it went. Only the folded region is touched: a
+# tail image stays exactly where it is, because the model is still looking at it.
+#
+# Appended at the file's end because every line above is cited by number in the
+# documentation; `compact_messages` resolves the name at call time.
+
+# A decoded image bigger than this is not written: the offload exists to keep
+# history recoverable, not to let one paste fill the disk.
+OFFLOAD_MAX_BYTES = 20 * 1024 * 1024
+# How many offload folders are kept, and how long their contents live. The fold
+# is the only writer, so this is the same bounded-retention rule the spool uses.
+OFFLOAD_KEEP_DIRS = 40
+OFFLOAD_KEEP_S = 7 * 24 * 3600.0
+
+_DATA_URL = re.compile(r"^data:([^;,]+)(?:;base64)?,(.*)$", re.S)
+_EXT = {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp",
+        "image/gif": ".gif", "image/svg+xml": ".svg", "image/bmp": ".bmp"}
+
+
+def _offload_dir(session: str) -> Path:
+    """One session's offload folder, resolved per call like every state path."""
+    safe = re.sub(r"[^0-9A-Za-z_-]", "_", str(session or ""))[:64] or "none"
+    return config.OFFLOAD_DIR / safe
+
+
+def offload_images(rows: list[dict], session: str) -> tuple[int, list[str], str]:
+    """Move the images in `rows` to disk, leaving a reference in each one's place.
+
+    Returns (count written, paths, error). A row whose bytes cannot be decoded or
+    written keeps its image part exactly as it was: the fold proceeds as it did
+    before this existed, and the failure is reported rather than hidden. The
+    caller turns that into a notify; it must never turn into a lost compaction.
+    """
+    import base64
+    written: list[str] = []
+    error = ""
+    target_dir = None
+    for ri, msg in enumerate(rows or []):
+        parts = msg.get("content")
+        if not isinstance(parts, list):
+            continue
+        changed = False
+        for pi, part in enumerate(parts):
+            if not isinstance(part, dict) or part.get("type") != "image_url":
+                continue
+            url = str(((part.get("image_url") or {}).get("url")) or part.get("url") or "")
+            m = _DATA_URL.match(url)
+            if not m:
+                continue                      # a remote URL costs nothing to keep
+            mime, payload = m.group(1), m.group(2)
+            try:
+                raw = base64.b64decode(payload, validate=False)
+            except Exception:  # noqa: BLE001 - not base64: leave the part alone
+                error = error or "an image was not base64 and stayed in the fold"
+                continue
+            if not raw:
+                # Nothing to keep, and nothing to write: the reference still has
+                # to say what stood there, or the note describes a picture that
+                # left no trace at all.
+                parts[pi] = {"type": "text", "text": "[image removed: it was empty]"}
+                changed = True
+                written.append("")
+                continue
+            if len(raw) > OFFLOAD_MAX_BYTES:
+                error = error or (f"an image of {len(raw)} bytes is past the offload "
+                                  "ceiling and stayed in the fold")
+                continue
+            try:
+                if target_dir is None:
+                    target_dir = _offload_dir(session)
+                    target_dir.mkdir(parents=True, exist_ok=True)
+                name = f"r{ri}-{pi}{_EXT.get(mime.lower(), '.bin')}"
+                path = target_dir / name
+                path.write_bytes(raw)
+                rel = _rel(path, None, session or "")
+                parts[pi] = {"type": "text",
+                             "text": (f"[image offloaded to {rel} ({mime}, "
+                                      f"{len(raw)} bytes) - re-attach it from there if "
+                                      "it is needed again]")}
+                changed = True
+                written.append(rel)
+            except OSError as e:
+                error = error or f"could not write an offload: {e}"
+        if changed:
+            msg["content"] = parts
+    if written:
+        _prune_offloads()
+    # `written` counts the image parts that no longer carry base64, which includes
+    # an empty one that had nowhere to go; only the real files are named.
+    return len(written), [p for p in written if p], error
+
+
+def _prune_offloads() -> None:
+    """Keep the offload store bounded: newest folders only, newest contents only."""
+    try:
+        dirs = [d for d in config.OFFLOAD_DIR.iterdir() if d.is_dir()]
+    except OSError:
+        return
+    dirs.sort(key=lambda d: d.stat().st_mtime if d.exists() else 0, reverse=True)
+    for old in dirs[OFFLOAD_KEEP_DIRS:]:
+        try:
+            for f in old.iterdir():
+                f.unlink(missing_ok=True)
+            old.rmdir()
+        except OSError:
+            continue
+    now = time.time()
+    for d in dirs[:OFFLOAD_KEEP_DIRS]:
+        try:
+            for f in d.iterdir():
+                if f.is_file() and now - f.stat().st_mtime > OFFLOAD_KEEP_S:
+                    f.unlink(missing_ok=True)
+        except OSError:
+            continue
