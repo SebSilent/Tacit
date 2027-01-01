@@ -117,7 +117,7 @@ The same rule is written into the session runtime for the work a start performs,
 summariser call and the spawn, which run in the caller's executor thread and never on the loop
 (`backend/session_runtime.py:28-31`).
 
-Responses above 1024 bytes are gzipped (`backend/main.py:155`), and the static mount serves the
+Responses above 1024 bytes are gzipped (`backend/main.py:162`), and the static mount serves the
 frontend with no build step (`backend/main.py:186-187`).
 
 ## The agent loop

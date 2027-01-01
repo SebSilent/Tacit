@@ -81,6 +81,9 @@ point.
 | `TACIT_TERM_POOL` | `8` | `backend/config.py:254` |
 | `TACIT_ARCHIVE_TOOL` | on, pins the archive reader | `backend/config.py:579` |
 | `TACIT_QUEUE_BUSY` | off | `backend/config.py:1356` |
+| `TACIT_LSP` | off | `backend/config.py:1396` |
+| `TACIT_LSP_TIMEOUT` | `20` | `backend/config.py:1385` |
+| `TACIT_LSP_WAIT` | `3` | `backend/config.py:1386` |
 
 A turn's start, a compaction's summariser call, and terminal commands run on two dedicated pools
 rather than the default executor, which `asyncio.to_thread` shares with git operations and the
@@ -100,6 +103,27 @@ turn, and a message whose start was refused goes back to the head of the line ra
 lost. Twenty messages is the bound; past it the queue refuses and says so. Deleting a session drops
 its waiting prompts (`backend/routers/api.py:941`) without touching the running turn, and a restart
 changes nothing, because the line was never in memory.
+
+`TACIT_LSP=1` lets the agent ask a language server about the code it writes. The second condition is
+yours as well: Tacit ships no language servers and installs none, so the switch does nothing until
+`~/.tacit/lsp.json` names at least one (`backend/lsp/manager.py:51-75`). With either half missing the
+four `lsp_*` tool schemas are not appended to the request at all
+(`backend/agent.py:1225-1230`), which is what keeps the published per-profile figures true for an
+install that has no language server - the capability is absent, and so is its cost.
+
+Two of the three settings are patience, not correctness: `TACIT_LSP_TIMEOUT` bounds one request to a
+server, and `TACIT_LSP_WAIT` bounds how long a diagnostics question waits for a verdict that arrives
+by push rather than by reply (`backend/lsp/manager.py:228-271`). A server that answers too late is
+reported as **silence**, never as a clean file - the distinction the whole layer turns on
+(`backend/lsp/manager.py:385-430`). A server that dies mid-question is reported as a broken
+capability and left out of the way for thirty seconds rather than respawned per call.
+
+A write that lands tells the owning server immediately (`backend/agent.py:4075-4079`), so its verdict
+is in flight while the turn carries on. Before a turn that wrote files is allowed to call itself
+finished, the pending verdicts settle and ride the closing call as a briefing
+(`backend/agent.py:3371-3377`, `backend/lsp/tools.py:103-133`): up to three files, their error lines
+named, and an explicit note where a server said nothing. The gate buys no extra round and never fails
+a write; it makes the last answer honest.
 
 `TACIT_WORKER_MAX_S` is the worker's own hard ceiling, the backstop for a turn that has lost its
 parent entirely; a watchdog reports and exits the worker when it is reached
@@ -127,9 +151,9 @@ instead of only testing the happy path (`backend/proctools.py:118-130`).
 | `TACIT_PARALLEL_CALLS` | `4` | `backend/config.py:1336` |
 
 `TACIT_PARALLEL_CALLS` bounds how many tool calls of one round may run at once, 1 through 8.
-It is the concurrency cap of the scheduler (`backend/agent.py:4319-4344`): a model may answer one
+It is the concurrency cap of the scheduler (`backend/agent.py:4342-4367`): a model may answer one
 round with several calls, and the loop classifies every call by a policy table that stays out of
-the model-visible schemas (`backend/agent.py:4253-4316`). Read-only tools and delegations join a
+the model-visible schemas (`backend/agent.py:4276-4339`). Read-only tools and delegations join a
 bounded concurrent group; an unknown tool, a mutating tool or any call the table has not judged
 runs as a barrier, in the model's order, after the group before it has fully landed. The
 `evidence` tool shows how far an argument may reach: `add` (recording a fact) is a barrier while
@@ -260,6 +284,7 @@ Plain JSON at `~/.tacit/prefs.json` (`backend/config.py:88`), written through
 | `disabledTools` | `backend/agent.py:1134-1144`, `backend/profiles.py:361` | tool names removed from the registry |
 | `archiveTool` | `backend/config.py:576` | the archive reader's switch; absent means on |
 | `queueWhileBusy` | `backend/config.py:1347` | a prompt typed during a running turn waits instead of being refused; absent means refused |
+| `lsp` | `backend/config.py:1398` | the language-server tools; absent means off, and a named server is still required |
 | `projectRoots` | `backend/config.py:1077` | folders the workspace picker offers |
 | `noContextFiles` | `backend/routers/api.py:1084-1090` | stop reading `AGENTS.md` and friends |
 | `memoryBudget` | `backend/memory_store.py:142` | startup memory ceiling in tokens |
@@ -281,6 +306,7 @@ silent.
 | `~/.tacit/capabilities.json` | `backend/providers.py:195`, `:214` | the sandbox, memory and learning selections |
 | `~/.tacit/profiles.json` | `backend/profiles.py:106-115`, read at `:122-131` | your saved profiles and which is active |
 | `~/.tacit/mcp.json` | `backend/mcp_registry.py:62`, read at `:51` | servers, allow and deny lists, MCP settings |
+| `~/.tacit/lsp.json` | you, by hand; read at `backend/lsp/manager.py:51-75` | the language servers this machine offers, and which extensions each owns. Absent means the `lsp_*` tools do not exist |
 | `~/.tacit/plugins.json` | `backend/plugin_manager.py:80`, read at `:67` | which plugins are enabled |
 | `~/.tacit/learning.json` | `backend/learning.py:63`, read at `:51`, bounded at 200 rows (`:38`) | proposals as artifacts |
 | `~/.tacit/audit.jsonl` | `backend/audit.py:62-64` | one line per important action |

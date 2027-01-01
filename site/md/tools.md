@@ -41,6 +41,25 @@ you turn them on.
 | `memory_add` | propose a durable memory, pending review | `backend/agent.py:1005` |
 | `session_archive` | read the frozen archive of rows a compaction folded away | `backend/agent.py:1016` |
 
+### Appended only when configured
+
+These are not in the registry, so they are not in the counts above. They appear in a request only
+when the `lsp` switch is on and `~/.tacit/lsp.json` names a server that owns the file's extension;
+otherwise the model is never told they exist.
+
+| Tool | What it does | Defined at |
+|---|---|---|
+| `lsp_diagnostics` | what the language server thinks of one file now | `backend/lsp/tools.py:41` |
+| `lsp_definition` | where the symbol at a position is defined | `backend/lsp/tools.py:47` |
+| `lsp_references` | every place a symbol is used | `backend/lsp/tools.py:51` |
+| `lsp_hover` | the documentation and inferred type at a position | `backend/lsp/tools.py:56` |
+
+Two more things happen without a tool call at all. A write that lands is sent to the server that owns
+that file, so a verdict is in flight while the turn carries on (`backend/agent.py:4075-4079`), and
+before a turn that wrote files may call itself finished the pending verdicts settle and ride the
+closing call as a briefing (`backend/lsp/tools.py:103-133`). A server that says nothing is reported as
+silence, which the model reads as a missing verdict rather than as approval.
+
 Two different numbers describe how many tools you are paying for, and the difference is the gating
 above. The profile table publishes 20 for a default install, which is the registry minus the two
 memory schemas and the archive reader, each priced in its own bucket instead

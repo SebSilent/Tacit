@@ -109,7 +109,30 @@ Acceptance:
 Port from: Hermes `agent/interrupt_control.py` (`SteerPart`, `_steer_parts`)
 and the STEER_CHANNEL_NOTE in `agent/prompt_builder.py`.
 
-## Phase 3 - LSP-verified turns
+## Phase 3 - LSP-verified turns - DONE (2.26.0)
+
+Shipped in three commits: the layer itself (`backend/lsp/protocol.py`,
+`client.py`, `manager.py`, `tools.py` and the config block, `86d317a`), then the
+four tools with their request-time gating and the readonly policy entries, then
+the write hook, the stop gate, the shutdown hook and the tests against
+`tests/fake_lsp_server.py` (24 tests in `tests/test_lsp.py`).
+
+Deviations from the plan, both deliberate:
+
+- The four `lsp_*` schemas are **appended at request time** rather than added to
+  `agent.TOOLS`, so the published per-profile figures and the registry count stay
+  true for an install with no language server. The plan said "no schema cost"; this
+  is that rule taken seriously.
+- The stop gate feeds its verdicts into the closing call the turn was already
+  going to make, instead of buying an extra round. It cannot extend a turn that has
+  run out of steps; it can only make its last answer honest.
+
+Remaining polish, not blocking: an LSP section in the settings panel (the config
+file is hand-written today, which is the same shape as `mcp.json` started), and a
+`~/.tacit/lsp.json` example in the install docs.
+
+### What it does
+
 
 Goal: language servers as infrastructure, not a prompt feature. Three
 capabilities in one phase, each behind its own switch:
