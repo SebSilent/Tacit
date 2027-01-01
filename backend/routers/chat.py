@@ -35,8 +35,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
-from .. import (agent, assistant, config, extras, plan_runtime, session_runtime,
-                session_state, store, turn_bus)
+from .. import (agent, assistant, config, extras, plan_runtime, session_queue,
+                session_runtime, session_state, store, turn_bus)
 from ..session_runtime import _title
 
 router = APIRouter()
@@ -289,6 +289,12 @@ async def ws_session(ws: WebSocket, sid: str):
     await ws.send_text(_json({"type": "session_ready", "sid": rec["id"],
                               "model": rec.get("model"), "mode": rec.get("mode"),
                               "thinking": rec.get("thinking"), "name": rec.get("title")}))
+    # No queue event on connect, deliberately: the socket's opening sequence is
+    # a contract other handlers read (hello, replay, session_ready), and the dock
+    # has a read route of its own (`GET /api/sessions/{sid}/queue`), which is what
+    # a window paints from. Later changes arrive as `queue` events, because those
+    # happen while a turn is live and the bus is the only way to reach every
+    # window at once.
 
     async def pump(queue: asyncio.Queue, channel: str):
         """One channel's live events to this socket, for the life of the socket.
@@ -425,6 +431,25 @@ async def ws_session(ws: WebSocket, sid: str):
                 # the turn pool: cancel is the one command that must never
                 # queue behind a saturated default executor.
                 loop.run_in_executor(turn_pool, session_runtime.cancel, rec["id"])
+
+            elif kind in ("queue_cancel", "queue_front", "queue_send_now"):
+                # The dock's three actions. They run off the loop like every
+                # disk-touching call, and the reply is the whole queue rather
+                # than a delta, so a window that missed an event still lands on
+                # the truth. `send_now` needs the server loop to start a turn,
+                # which is exactly why this is a socket message and not only a
+                # REST route.
+                action = kind.split("_", 1)[1]
+                res = await loop.run_in_executor(
+                    turn_pool, getattr(session_runtime, f"queue_{action}"),
+                    rec["id"], msg.get("id") or "",
+                    **({"loop": loop} if action == "send_now" else {}))
+                await ws.send_text(_json({"type": "queue", "sid": rec["id"],
+                                          "action": action,
+                                          "ok": bool((res or {}).get("ok")),
+                                          "enabled": config.queue_busy(),
+                                          "items": (res or {}).get("items")
+                                                   or session_queue.pending(rec["id"])}))
 
             elif kind == "assistant_prompt":
                 # A task, like the prompt handler above: the assistant's start

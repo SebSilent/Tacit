@@ -1337,6 +1337,28 @@ PARALLEL_CALLS_MAX = int(os.environ.get("TACIT_PARALLEL_CALLS", "4"))
 PARALLEL_CALLS = ("parallelCalls", "TACIT_PARALLEL_CALLS", "PARALLEL_CALLS_MAX", 1, 8)
 
 
+# Where a session's waiting prompts live: one JSON file per session, written on
+# change and read on use (backend/session_queue.py). Like every path under the
+# home it is derived by tests/helpers.state_paths, so a redirected test home
+# cannot leak a queue into the real one.
+QUEUES_DIR = HOME / "queues"
+
+
+def queue_busy() -> bool:
+    """Queue a prompt typed while the session's turn is running, off by default.
+
+    With the switch off, a second prompt is refused the way it always was: one
+    session, one running turn, and the person hears "a turn is already running".
+    With it on, the prompt waits in the session's queue file and starts as the
+    next turn when the running one retires. The refusal is the safer default
+    because a queued message is a turn the person is not watching happen.
+    """
+    raw = os.environ.get("TACIT_QUEUE_BUSY")
+    if raw is None:
+        return bool(prefs().get("queueWhileBusy"))
+    return raw.strip().lower() in ("1", "true", "yes", "on")
+
+
 def parallel_calls() -> int:
     """Concurrent tool calls one round may overlap; 4 is the shipped default."""
     pref_key, env_key, const_key, lo, hi = PARALLEL_CALLS

@@ -40,7 +40,8 @@ import uuid
 
 from . import (agent, assistant, audit, brain as brain_mod, config, extras, manifest, mcp_registry,
                memory_modes, memory_store, metrics, plugin_manager, policy as policy_mod,
-               profiles, project_context, session_state, store, turn_bus, turn_worker)
+               profiles, project_context, session_queue, session_state, store,
+               turn_bus, turn_worker)
 from . import tokens as token_mod
 from .ai import prompts
 
@@ -1005,6 +1006,16 @@ def _drive_turn(sid: str, rec: dict, messages: list[dict], *, project, ref, chat
                            status=(terminal or {}).get("status"))
             except Exception:  # noqa: BLE001
                 pass
+        # A person's waiting prompt outranks the Assistant's next cycle, so the
+        # queue is offered first: the delivered turn takes the stream this one is
+        # closing, and the autonomy chain finds the session busy and waits, which
+        # is the same order two prompts from the composer would have had.
+        if not chat:
+            try:
+                threading.Thread(target=_deliver_queue, args=(sid, run.get("loop")),
+                                 daemon=True, name=f"tacit-queue-{sid[:8]}").start()
+            except Exception:  # noqa: BLE001, a queue that cannot run is not a lost turn
+                pass
         # The autonomous chain runs after the stream is closed, so a cycle that
         # starts here publishes on a fresh bus rather than into one that viewers
         # have already been told to stop replaying.
@@ -1120,14 +1131,29 @@ def start_turn(sid: str, rec: dict, text: str, images=None,
     text = str(text or "")
     if not text.strip():
         return {"ok": False, "error": "empty prompt"}
-    if loop is None:
-        loop = asyncio.get_running_loop()
     # The claim is atomic: guard, run row and busy mark under one lock, so two
     # windows prompting the same session at the same instant produce one turn
     # and one refusal, one session, one running turn.
     with _lock:
         if session_state.busy(sid):
-            return {"ok": False, "error": "a turn is already running"}
+            # One session, one running turn: that invariant does not move. What
+            # the queue changes is only what a second prompt *does* - refused,
+            # as it always was, unless the person asked for a line to wait in.
+            # The wait is not a bypass: nothing here starts a second turn, and
+            # the message runs only after this one has fully retired.
+            if not (config.queue_busy() and origin == "you"):
+                return {"ok": False, "error": "a turn is already running"}
+            res = session_queue.enqueue(sid, text, images, origin=origin)
+            if not res.get("ok"):
+                return {"ok": False, "error": res.get("error") or "the queue refused the prompt"}
+            _publish_queue(sid)
+            return {"ok": True, "queued": True, "item": res["item"]}
+        if loop is None:
+            # Resolved here rather than at the door because only a turn that
+            # actually starts needs it: a refusal and a wait in the queue both
+            # answer without a loop, and a caller that has none (a thread, a
+            # test) must learn which of the three it got instead of raising.
+            loop = asyncio.get_running_loop()
         # The loop travels with the run so the autonomous chain can start the
         # next worker from a driver thread: the bus needs the server's loop,
         # and a driver thread has no running loop of its own.
@@ -1782,3 +1808,105 @@ def shutdown() -> dict:
             except Exception:  # noqa: BLE001
                 pass
     return {"stopped": sids}
+
+# ── the busy-session queue ───────────────────────────────────────────────
+# `start_turn` puts a refused-by-busy prompt into `session_queue` when the
+# person asked for a line to wait in; the epilogue below is what takes it out
+# again. The whole mechanism lives at the file's end because every line above
+# it is cited by number in the documentation, and a helper's neighbourhood is
+# not worth walking those citations off their claims.
+
+
+def _publish_queue(sid: str) -> None:
+    """Tell every viewer of this session what is waiting, as one state event.
+
+    A state rather than an add/remove pair of deltas: a window that opens
+    mid-turn replays the bus and must land on the truth, not on a half of it.
+    With no bus (the turn ended already, nobody watching) the dock is served by
+    `queue_state`, so the publish is a convenience and never the record.
+    """
+    turn_bus.publish(sid, {"type": "queue", "sid": sid,
+                           "enabled": config.queue_busy(),
+                           "items": session_queue.pending(sid)})
+
+
+def _deliver_queue(sid: str, loop) -> None:
+    """Start the next queued prompt once this turn has fully retired.
+
+    One message per turn end, in the order the person typed them: the delivered
+    turn's own epilogue takes the next. The wait is for the registry row, the
+    same race `_promote_steering` waits out - a start that arrived before this
+    run popped its own row would find the session busy and lose the message.
+    A start that still refuses puts the prompt back at the head rather than
+    dropping it, because the person's words are the durable thing here.
+    """
+    if not config.queue_busy():
+        return
+    deadline = time.time() + 10
+    while sid in _turns and time.time() < deadline:
+        time.sleep(0.05)
+    item = session_queue.pop(sid)
+    if item is None:
+        return
+    _publish_queue(sid)
+    if store.get(sid) is None:
+        # The session is gone: its waiting prompts go with it, said plainly
+        # rather than kept as a file no transcript will ever read.
+        session_queue.clear(sid)
+        return
+    res = start_turn(sid, store.get(sid) or {}, item.get("text") or "",
+                     item.get("images") or None, loop=loop,
+                     origin=str(item.get("origin") or "you"))
+    if not res.get("ok") and not res.get("queued"):
+        session_queue.restore(sid, item)
+        _publish_queue(sid)
+
+
+def queue_state(sid: str) -> dict:
+    """What waits, for the dock's first paint and for any caller."""
+    return {"ok": True, "sid": sid, "enabled": config.queue_busy(),
+            "items": session_queue.pending(sid)}
+
+
+def queue_cancel(sid: str, item_id: str) -> dict:
+    """Take one message out of the line. It never runs and never reappears."""
+    gone = session_queue.remove(sid, item_id)
+    _publish_queue(sid)
+    return {"ok": bool(gone), "removed": item_id if gone else "",
+            "items": session_queue.pending(sid)}
+
+
+def queue_front(sid: str, item_id: str) -> dict:
+    """Move a waiting message to the head: the person's own reordering."""
+    moved = session_queue.front(sid, item_id)
+    _publish_queue(sid)
+    return {"ok": bool(moved), "items": session_queue.pending(sid)}
+
+
+def queue_send_now(sid: str, item_id: str, loop=None) -> dict:
+    """Run one waiting message next, or now if the session is idle.
+
+    Idle: the item leaves the queue and starts as an ordinary turn. Busy: it
+    moves to the head, so it is the next turn this session runs, and the reply
+    says which of the two happened rather than leaving the dock to guess.
+    `loop` is the server's event loop, carried by the socket handler: a turn
+    publishes through it, and a thread with no running loop of its own cannot
+    invent one.
+    """
+    items = session_queue.pending(sid)
+    item = next((r for r in items if r.get("id") == item_id), None)
+    if item is None:
+        return {"ok": False, "error": "that message is no longer queued"}
+    if session_state.busy(sid):
+        session_queue.front(sid, item_id)
+        _publish_queue(sid)
+        return {"ok": True, "moved": True, "items": session_queue.pending(sid)}
+    session_queue.remove(sid, item_id)
+    _publish_queue(sid)
+    res = start_turn(sid, store.get(sid) or {}, item.get("text") or "",
+                     item.get("images") or None, origin=str(item.get("origin") or "you"))
+    if not res.get("ok"):
+        session_queue.restore(sid, item)
+        _publish_queue(sid)
+        return {"ok": False, "error": res.get("error") or "the turn could not start"}
+    return {"ok": True, "started": True, "items": session_queue.pending(sid)}

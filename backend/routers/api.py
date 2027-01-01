@@ -7,8 +7,8 @@ from fastapi.responses import JSONResponse
 
 from .. import (agent, anthropic, config, extras, folders, hosting, mcp_registry,
                 memory_modes, memory_store, metrics, model_catalog, plugin_manager,
-                project_context, session_runtime, session_state, skills, store, sudo,
-                trash, vcs)
+                project_context, session_queue, session_runtime, session_state,
+                skills, store, sudo, trash, vcs)
 from .. import tokens as token_mod
 from ..ai import engine, prompts
 
@@ -936,9 +936,12 @@ async def delete_session(sid: str):
     # conversation, and the interface warns about that before it asks.
     rec = store.get(sid)
     removed = store.remove(sid)
+    # A deleted session's waiting prompts go with it. The running turn is left
+    # alone: it belongs to the process, and stopping it is the Stop button's job.
+    waiting = session_queue.clear(sid) if removed else 0
     snaps = extras.drop_session_snapshots(sid) if (removed and rec) else 0
     moved = bool(removed and rec and trash.put(rec).get("ok"))
-    return _ok(removed=removed, trashed=moved, snapshots_dropped=snaps)
+    return _ok(removed=removed, trashed=moved, snapshots_dropped=snaps, queued_dropped=waiting)
 
 
 @router.get("/api/trash")
@@ -1495,3 +1498,17 @@ async def autoupdater_interval(request: Request):
     seconds = int(body.get("seconds") or 3600)
     res = autoupdater.set_check_interval(seconds)
     return res if res.get("ok") else _fail(res.get("error") or "interval update failed")
+
+
+# ── the busy-session queue ───────────────────────────────────────────────
+# The dock's read path. The three actions (cancel, front, send-now) are socket
+# messages rather than routes: `queue_send_now` starts a turn, and a turn needs
+# the server's event loop, which only the socket handler holds. This one is a
+# plain `def` on purpose: it reads a file under the home, so Starlette runs it
+# on the threadpool instead of the event loop (the rule the comment at
+# `backend/routers/api.py:753-755` carries).
+
+@router.get("/api/sessions/{sid}/queue")
+def get_queue(sid: str):
+    """What waits for this session, and whether queueing is switched on."""
+    return session_runtime.queue_state(sid)
