@@ -64,7 +64,7 @@ at most three times (`backend/mcp_registry.py:43-44`).
 The allow and deny lists are checked when a tool is *called*, not only when it is offered, which is why
 `mcp_call` is removed from read-only callers entirely: a model can hand itself `confirm=true`
 (`backend/agent.py:838-877`). Dispatch enforces both the read-only refusal and the set of schemas
-actually offered to the caller (`backend/agent.py:2351-2359`).
+actually offered to the caller (`backend/agent.py:2364-2372`).
 
 ## Plugins
 
@@ -90,7 +90,7 @@ Plugin tools are appended to the registry at request time, never baked into the 
 there must never break an ordinary turn (`backend/agent.py:1195-1202`). A read-only caller receives only
 plugin schemas whose `function` object declares `x-tacit-readonly: true`. Undeclared plugin tools fail
 closed at schema collection and again at dispatch (`backend/plugin_manager.py:458-478`,
-`backend/agent.py:2364-2367`).
+`backend/agent.py:2377-2380`).
 
 ### Bundled plugins
 
@@ -113,7 +113,7 @@ something in it, so an unused task list costs nothing (`:8-12`).
 may still have it listed as enabled, so a retired feature cannot come back as a row in Settings, a tool in
 the prompt, or a line in a cost estimate. Memory moved into the backend, where one switch decides both
 what is injected and what the agent may call (`backend/plugin_manager.py:60-61`,
-`backend/agent.py:1163-1182`, `README.md:169-171`).
+`backend/agent.py:1163-1182`, `README.md:170-172`).
 
 ## What a profile does to both
 

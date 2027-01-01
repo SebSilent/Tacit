@@ -130,7 +130,7 @@ frontend with no build step (`backend/main.py:215-216`).
   `stored_tokens` at `backend/agent.py:1496`): a mid-turn compaction shrinks the prompt on
   purpose, so the prompt alone cannot be the measure. `compact_history` writes the summary
   between turns (`backend/agent.py:1874-1930`) and `compact_messages` does it inside a growing turn
-  (`backend/agent.py:2011-2089`), which is what `TACIT_COMPACT_MID_TURN` controls
+  (`backend/agent.py:2011-2094`), which is what `TACIT_COMPACT_MID_TURN` controls
   (`backend/config.py:250-253`). A turn runs in its own process while its parent writes the
   transcript, so a note written mid-turn has to cross that boundary or nothing was reclaimed:
   `apply_stored_summary` folds it into the record when the turn ends (`backend/agent.py:1927-1976`),
@@ -162,7 +162,7 @@ frontend with no build step (`backend/main.py:215-216`).
   gets its own bounded call count, and bills the caller's pool by reference;
   research shares the clock and can only ever shrink it. A turn whose slice is
   spent refuses the next fan-out with a reason the model can act on
-  (`backend/agent.py:2125-2139`, `:712-732`).
+  (`backend/agent.py:2138-2152`, `:712-732`).
 - **Project context.** `AGENTS.md` and friends are indexed by name and fetched on demand, and
   `backend/project_context.py:50` chooses between `off`, `index` and `inline`, with a 1200-token
   inline budget (`backend/project_context.py:52`).
@@ -183,10 +183,10 @@ the session stores are deliberately different. The record keeps the model's own 
 trace is written to the session verbatim (`backend/session_runtime.py:902`), and repetitive planning
 prose is ordinary reasoning, so it is stored and replayed whole. The request carries a bounded copy
 of an intermediate step instead, prose at 1500 characters and reasoning at 2500
-(`backend/agent.py:2756-2757`), and one rewrite earns its place there: a block that disclaims the
+(`backend/agent.py:2769-2770`), and one rewrite earns its place there: a block that disclaims the
 replay ("there is no previous thinking to reproduce") becomes a neutral note, because replayed back
-it is the example the next step imitates (`backend/agent.py:2786`). The same bound and the same note
-are applied when a later turn rebuilds its request from stored rows (`backend/agent.py:2824`), so
+it is the example the next step imitates (`backend/agent.py:2799`). The same bound and the same note
+are applied when a later turn rebuilds its request from stored rows (`backend/agent.py:2837`), so
 storage is never where a transform happens. A final answer is never capped.
 
 Loops are caught where they do damage rather than in prose style. An identical call repeated a third

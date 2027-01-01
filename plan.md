@@ -361,7 +361,29 @@ Port from: Hermes `agent/system_prompt.py::_guidance_parts`,
 `agent/prompt_builder.py` (GPT_REPLY_GUIDANCE, FOLLOW_THROUGH_GUIDANCE,
 UNATTENDED_FOLLOW_THROUGH_GUIDANCE).
 
-## Phase 8 - Compaction image offload
+## Phase 8 - Compaction image offload - DONE (2.32.0)
+
+Shipped in `9f46c40` plus the documentation commit. `agent.offload_images()` runs on
+the folded region before anything is summarised: each `data:` image is decoded,
+written to `~/.tacit/offload/<session>/<row>-<part>.<ext>`, and replaced in place by
+a line naming the path, mime type and size. The summariser reads that line, so the
+handover note says where the picture went instead of describing one that no longer
+exists. Retention is bounded like the spool (newest 40 session folders, contents
+older than a week dropped). No switch: it preserves bytes that were being destroyed
+and costs the wire nothing, because the base64 leaves the request.
+
+Deviation from the plan: the offload is keyed by row and part index within the
+session folder rather than a global sequence, so a second fold of the same turn
+cannot overwrite the first fold's files.
+
+A latent bug the feature walked into and fixed: `_digest_wire` called `.strip()` on
+a list before checking for one, so any multimodal row reaching the summariser raised
+`AttributeError` and turned a fold into an error. The `isinstance` branch below it
+was unreachable.
+
+16 tests in `tests/test_image_offload.py`.
+
+### Original spec for phase 8 (as planned)
 
 Goal: images in folded history do not get summarised away. During
 compaction, each image occurrence is written to

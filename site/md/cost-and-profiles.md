@@ -70,7 +70,7 @@ change it (`:85`).
 `CORE_TOOLS` is `read_file`, `write_file`, `edit_file`, `run_shell`, `grep_files`, `list_files` and
 `glob_files` (`backend/profiles.py:20-21`). `tools: None` means the whole registry
 (`:39`, `:147-148`). No profile turns learning on, because a profile sets cost and containment and does
-not decide what Tacit is allowed to remember on its own (`README.md:173-174`).
+not decide what Tacit is allowed to remember on its own (`README.md:174-175`).
 
 **Bonsai** is a conditional built-in (`CONDITIONAL`), not part of `BUILTIN`: it is offered only while the
 Bonsai plugin is enabled, and enabling that plugin through the API selects it automatically. It keeps
@@ -184,6 +184,13 @@ None of this was invented here.
 - **A cheap pre-pass clears bulky tool output** from the rows about to be folded away, keeping the head
   of each result plus the fact that there was more (`backend/agent.py:1613-1641`). It shrinks what the
   summariser is sent; it does not replace it, and the summariser is still called.
+- **Images in the folded region are written out before anything is summarised**
+  (`backend/agent.py:4479`): the bytes go to `~/.tacit/offload/<session>/` and the row keeps a line
+  naming the path, the mime type and the size, so the handover note says where the diagram went
+  instead of describing a picture that no longer exists. A pasted screenshot is a megabyte of base64,
+  which makes it both the largest thing a fold touches and the only thing a fold used to destroy. A
+  tail image never moves; a write that fails degrades to the old behaviour with a warning rather than
+  costing the compaction.
 - **The tail is kept by token budget**, between 4 and 40 messages (`backend/config.py:208-210`). Six
   messages is six huge tool results on one turn and six one-line answers on the next: the first
   overflows the summariser's input and the second discards recent work that was cheap to keep.
@@ -197,7 +204,7 @@ None of this was invented here.
   failed and the most recent activity (`backend/agent.py:1652-1666`).
 - **The note is framed as a record, not an instruction.** A handover that reads as a task list gets
   acted on, which is how a compacted session restarts work it already finished.
-- **Compaction runs during a turn, not only between them** (`backend/agent.py:2011-2089`). Checking the
+- **Compaction runs during a turn, not only between them** (`backend/agent.py:2011-2094`). Checking the
   size once before a turn begins is what let one investigation reach 1.9M prompt tokens on a
   108,000-token transcript with nothing reclaimed.
 - **The standing prompt and the task are pinned against elision** (`backend/agent.py:1474-1478`). Pinning
