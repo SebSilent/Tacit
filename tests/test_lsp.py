@@ -322,6 +322,82 @@ class TestCardFact(Isolated):
         self.assertTrue(tools.fact_line(fact).startswith("language server:"))
 
 
+def _payload(r):
+    """Routes answer with a dict or a JSONResponse; a test reads both the same."""
+    return r if isinstance(r, dict) else json.loads(r.body)
+
+
+class TestRoutes(Isolated):
+    """The settings panel edits the same file a text editor writes."""
+
+    def setUp(self):
+        super().setUp()
+        import asyncio
+        self.asyncio = asyncio
+        from backend.routers import api
+        self.api = api
+
+    def test_get_reports_the_switch_the_path_and_the_table(self):
+        d = _payload(self.api.get_lsp())
+        self.assertTrue(d["ok"])
+        self.assertTrue(d["enabled"])
+        self.assertEqual(d["path"], str(config.LSP_FILE))
+        self.assertIn("python", d["servers"])
+        self.assertIn("running", d["status"])
+
+    def test_saving_a_valid_table_writes_the_file_it_reads(self):
+        r = _payload(self.asyncio.run(self.api.set_lsp_servers(self._req({
+            "servers": {"rust": {"command": ["rust-analyzer"], "extensions": ["rs"]}}
+        }))))
+        self.assertTrue(r["ok"], r)
+        self.assertEqual(r["servers"]["rust"]["extensions"], [".rs"])
+        written = json.loads(config.LSP_FILE.read_text())
+        self.assertEqual(list(written["servers"]), ["rust"])
+
+    def test_an_empty_table_is_a_legitimate_answer(self):
+        r = _payload(self.asyncio.run(self.api.set_lsp_servers(self._req({"servers": {}}))))
+        self.assertTrue(r["ok"])
+        self.assertFalse(manager.configured())
+
+    def test_a_server_with_no_command_is_refused_not_saved(self):
+        body = self._req({"servers": {"python": {"extensions": [".py"]}}})
+        r = _payload(self.asyncio.run(self.api.set_lsp_servers(body)))
+        self.assertFalse(r["ok"])
+        self.assertIn("no command", r["error"])
+        # the previous table survives a refused write
+        self.assertIn("python", manager.servers())
+
+    def test_a_server_with_no_extensions_is_refused(self):
+        body = self._req({"servers": {"go": {"command": ["gopls"]}}})
+        r = _payload(self.asyncio.run(self.api.set_lsp_servers(body)))
+        self.assertFalse(r["ok"])
+        self.assertIn("extensions", r["error"])
+
+    def test_the_switch_writes_the_pref_it_reads(self):
+        # The fixture pins the environment to prove the gate; an unpinned machine
+        # is the case where the panel's switch is allowed to speak.
+        os.environ.pop("TACIT_LSP", None)
+        r = _payload(self.asyncio.run(self.api.set_lsp_enabled(self._req({"enabled": False}))))
+        self.assertTrue(r["ok"], r)
+        self.assertFalse(config.lsp_enabled())
+
+    def test_an_environment_pinned_switch_refuses(self):
+        os.environ["TACIT_LSP"] = "1"
+        r = _payload(self.asyncio.run(self.api.set_lsp_enabled(self._req({"enabled": False}))))
+        self.assertFalse(r["ok"])
+        self.assertIn("TACIT_LSP", r["error"])
+
+    class _Req:
+        def __init__(self, body):
+            self._body = body
+
+        async def json(self):
+            return self._body
+
+    def _req(self, body):
+        return self._Req(body)
+
+
 class TestStopGate(Isolated):
     def test_a_write_marks_the_file_owed_and_the_gate_names_the_error(self):
         path = self._file("gate.py", "x = 1\nBROKEN now\n")

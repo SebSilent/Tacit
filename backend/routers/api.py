@@ -1512,3 +1512,81 @@ async def autoupdater_interval(request: Request):
 def get_queue(sid: str):
     """What waits for this session, and whether queueing is switched on."""
     return session_runtime.queue_state(sid)
+
+
+# ── language servers ────────────────────────────────────────────────────────
+# The file is the config, and these routes edit that file rather than a parallel
+# store: a person who prefers a text editor keeps working exactly as before, and
+# the panel is a convenience over the same four lines. Plain `def` handlers,
+# because every one of them touches the disk (the rule at
+# `backend/routers/api.py:753-755`).
+
+def _lsp_table(raw):
+    """Validate a servers table. Returns (clean, errors).
+
+    An entry with no command is refused rather than saved: a server that cannot
+    start is a permanent "silent" verdict for every file it owns, which is worse
+    than not offering it at all.
+    """
+    clean, errors = {}, []
+    if not isinstance(raw, dict):
+        return {}, {"error": "servers must be an object"}
+    for lang, spec in raw.items():
+        name = str(lang or "").strip().lower()
+        if not name:
+            errors.append("a server needs a name")
+            continue
+        if not isinstance(spec, dict):
+            errors.append(f"{name}: expected an object")
+            continue
+        cmd = spec.get("command")
+        cmd = [str(c) for c in cmd] if isinstance(cmd, (list, tuple)) else \
+            ([str(cmd)] if isinstance(cmd, str) and cmd.strip() else [])
+        if not cmd or not cmd[0].strip():
+            errors.append(f"{name}: no command to run")
+            continue
+        exts = [str(e).lower() if str(e).startswith(".") else "." + str(e).lower()
+                for e in (spec.get("extensions") or []) if str(e).strip()]
+        if not exts:
+            errors.append(f"{name}: no file extensions")
+            continue
+        clean[name] = {"command": cmd, "extensions": exts,
+                       "languageId": str(spec.get("languageId") or name)}
+    return clean, errors
+
+
+@router.get("/api/lsp")
+def get_lsp():
+    """The switch, the servers, and what they are doing right now."""
+    from .. import lsp
+    return {"ok": True, "enabled": config.lsp_enabled(),
+            "pinned": "TACIT_LSP" in os.environ,
+            "path": str(config.LSP_FILE),
+            "servers": lsp.manager.servers(),
+            "status": lsp.status()}
+
+
+@router.post("/api/lsp/servers")
+async def set_lsp_servers(request: Request):
+    """Replace the servers table. An empty table is a legitimate answer: it means
+    the agent gets no language-server tools at all."""
+    from .. import lsp
+    body = await request.json()
+    clean, errors = _lsp_table(body.get("servers"))
+    if isinstance(errors, dict):        # a top-level complaint, not a per-entry list
+        return _fail(errors.get("error") or "invalid servers table")
+    if errors:
+        return _fail("; ".join(errors))
+    config.write_json(config.LSP_FILE, {"servers": clean})
+    lsp.shutdown_all()      # a saved change must not leave old servers running
+    return {"ok": True, "servers": clean, "path": str(config.LSP_FILE)}
+
+
+@router.post("/api/lsp/enabled")
+async def set_lsp_enabled(request: Request):
+    """The switch, off by default. Pinned by the environment, it says so."""
+    body = await request.json()
+    if "TACIT_LSP" in os.environ:
+        return _fail("TACIT_LSP pins this setting; unset the variable to change it here")
+    config.save_prefs({"lsp": bool(body.get("enabled"))})
+    return {"ok": True, "enabled": config.lsp_enabled()}

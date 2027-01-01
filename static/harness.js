@@ -564,15 +564,71 @@ async function renderSkills(container) {
   }));
 }
 
+// ── language servers ─────────────────────────────────────────────────
+// The file is the config, so this section edits the same lines a text editor
+// would: it reads the parsed table back from the server (which is what the
+// agent will actually use, invalid entries and all) rather than keeping a copy
+// of its own. A server that is configured but not switched on is shown as such,
+// because "it is there and it does nothing" is the state a person needs to see.
+function renderLspSection(ls) {
+  if (!ls || !ls.ok) {
+    return `<div class="ho-section">Language servers</div>
+      <div class="ho-sub sm">Not reachable on this server.</div>`;
+  }
+  const st = ls.status || {};
+  const langs = Object.keys(ls.servers || {});
+  const row = (lang) => {
+    const s = ls.servers[lang];
+    const state = (st.running || []).includes(lang) ? 'running'
+      : (st.failed || {})[lang] ? 'failed' : 'idle';
+    return `
+    <div class="tool-row ${ls.enabled ? '' : 'off'} lsp-row" data-lang="${esc(lang)}">
+      <span class="tool-name">${esc(lang)}</span>
+      <span class="tool-desc"><code>${esc((s.command || []).join(' '))}</code>
+        · ${esc((s.extensions || []).join(', '))}${state === 'failed'
+          ? ` <b>${esc((st.failed || {})[lang])}</b>` : ''}</span>
+      <span class="badge">${esc(state)}</span>
+      <button class="ho-btn small danger lsp-del" title="Remove this server">Remove</button>
+    </div>`;
+  };
+  const pinned = ls.pinned
+    ? `<div class="ho-sub sm"><b>Pinned by <code>TACIT_LSP</code>.</b> Unset the variable to change it here.</div>`
+    : '';
+  return `
+    <div class="ho-section">Language servers <span class="ho-count">${langs.length}</span></div>
+    <div class="tool-row ${ls.enabled ? '' : 'off'}">
+      <span class="tool-name">Ask them about the code</span>
+      <span class="tool-desc">Adds <code>lsp_diagnostics</code>, <code>lsp_definition</code>,
+        <code>lsp_references</code> and <code>lsp_hover</code> to new agent turns, checks a written
+        file against its server, and lets a turn's last answer be corrected by a verdict it has
+        already received. Nothing is offered while no server is named below.</span>
+      ${(ls.pinned && !ls.enabled) ? '<span class="badge">pinned off</span>'
+        : `<button class="tgl ${ls.enabled ? 'on' : ''}" id="lspToggle" role="switch" aria-checked="${!!ls.enabled}"
+             title="${ls.enabled ? 'Disable' : 'Enable'}"><span class="tgl-knob"></span></button>`}
+    </div>
+    ${pinned}
+    ${langs.length ? `<div class="tool-list">${langs.map(row).join('')}</div>`
+      : '<div class="ho-sub sm">None named. Add one below, or write them into the file directly.</div>'}
+    <div class="mcp-add">
+      <input class="mcp-in" id="lspLang" placeholder="python" spellcheck="false">
+      <input class="mcp-in" id="lspCmd" placeholder="pyright-langserver --stdio" spellcheck="false">
+      <input class="mcp-in" id="lspExt" placeholder=".py" spellcheck="false">
+      <button class="ho-btn small" id="lspAdd">Add</button>
+    </div>
+    <div class="ho-sub sm">The command is what this machine can run; Tacit installs nothing.
+      Saved to <code>${esc(ls.path || '')}</code>.</div>`;
+}
+
 // ═══════════════════════════ TOOLS ══════════════════════════════════
 async function renderTools(container) {
   // Permissions, Server and Auto-Updater moved to the General tab (item 6):
   // each setting has one home, and this tab is back to being the tool list.
   const panel = container;
   panel.innerHTML = '<div class="ho-loading">Loading tools…</div>';
-  const [d, srv] = await Promise.all([
+  const [d, srv, ls] = await Promise.all([
     api('/api/tools'),
     api('/api/server/status').catch(() => ({ mcp_servers: 0 })),
+    api('/api/lsp').catch(() => null),
   ]);
   const mcpLive = !!(srv || {}).mcp_servers;
 
@@ -636,7 +692,8 @@ async function renderTools(container) {
       agent turns; the interception never fires on a chained command, a pipe or a heredoc.</div>
     ${ovPinned}
     <div class="ho-section">Built-in tools <span class="ho-count">${(d.builtin || []).length}</span></div>
-    <div class="tool-list">${(d.builtin || []).map(toolRow).join('')}</div>`;
+    <div class="tool-list">${(d.builtin || []).map(toolRow).join('')}</div>
+    ${renderLspSection(ls)}`;
 
   panel.querySelectorAll('.tool-row [data-act="toggle"]').forEach(btn => {
     btn.addEventListener('click', async e => {
@@ -663,6 +720,49 @@ async function renderTools(container) {
     setNote('shell overlap: ' + r.mode + ' (applies to new agent turns)');
     renderTools(panel);   // re-read, so a pinned override shows up again
   });
+
+  // The language-server controls. Every one of them re-reads the panel, because
+  // the table the server parsed is the truth and this window's form is not.
+  const lspToggle = panel.querySelector('#lspToggle');
+  if (lspToggle) lspToggle.addEventListener('click', async () => {
+    const on = !lspToggle.classList.contains('on');
+    const r = await post('/api/lsp/enabled', { enabled: on });
+    if (!r.ok) { setNote(r.error || 'could not change the setting', true); renderTools(panel); return; }
+    setNote(`language servers ${on ? 'on' : 'off'} (new agent turns)`);
+    renderTools(panel);
+  });
+
+  const saveTable = async (servers, note) => {
+    const r = await post('/api/lsp/servers', { servers });
+    if (!r.ok) { setNote(r.error || 'could not save the servers', true); return; }
+    setNote(note);
+    renderTools(panel);
+  };
+
+  const lspAdd = panel.querySelector('#lspAdd');
+  if (lspAdd) lspAdd.addEventListener('click', async () => {
+    const lang = (panel.querySelector('#lspLang').value || '').trim().toLowerCase();
+    const cmd = (panel.querySelector('#lspCmd').value || '').trim();
+    const ext = (panel.querySelector('#lspExt').value || '').trim();
+    if (!lang || !cmd) { setNote('a language and a command are both needed', true); return; }
+    const servers = Object.assign({}, (ls && ls.servers) || {});
+    servers[lang] = { command: cmd.split(/\s+/), extensions: ext ? ext.split(/[,\s]+/) : [],
+                      languageId: lang };
+    await saveTable(servers, `language server "${lang}" saved`);
+  });
+
+  panel.querySelectorAll('.lsp-del').forEach(btn => btn.addEventListener('click', async e => {
+    const lang = e.target.closest('.lsp-row').dataset.lang;
+    const ok = await window.Tacit.confirm({
+      title: `Remove the ${lang} language server?`,
+      body: 'The agent loses its lsp_* tools for those files. The command itself is untouched.',
+      okLabel: 'Remove', danger: true,
+    });
+    if (!ok) return;
+    const servers = Object.assign({}, (ls && ls.servers) || {});
+    delete servers[lang];
+    await saveTable(servers, `language server "${lang}" removed`);
+  }));
 
 }
 
