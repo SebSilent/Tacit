@@ -1372,3 +1372,46 @@ def parallel_calls() -> int:
     except (TypeError, ValueError):
         value = int(globals()[const_key])
     return max(lo, min(hi, value))
+
+
+# ── language servers ───────────────────────────────────────────────────────
+# Tacit ships no language servers and installs none: a deployment names its own
+# in one plain JSON file, and with that file absent or empty nothing in
+# `backend/lsp/` runs. The switch is off by default for the same reason the
+# sandbox is - an absent capability is free, and a present one is the person's
+# choice. Placed at the file's end because every line above it is cited by
+# number in the documentation.
+LSP_FILE = HOME / "lsp.json"
+LSP_TIMEOUT_MAX = int(os.environ.get("TACIT_LSP_TIMEOUT", "20"))
+LSP_WAIT_MAX = int(os.environ.get("TACIT_LSP_WAIT", "3"))
+
+
+def lsp_enabled() -> bool:
+    """Whether the agent may ask a language server anything. Off by default.
+
+    Environment first (`TACIT_LSP=1`), then the stored preference (`lsp`), so a
+    pinned deploy cannot be talked out of it by a click - the same order every
+    other switch in this file reads.
+    """
+    raw = os.environ.get("TACIT_LSP")
+    if raw is None:
+        return bool(prefs().get("lsp"))
+    return raw.strip().lower() in ("1", "true", "yes", "on")
+
+
+def lsp_timeout() -> int:
+    """Seconds one request to a server may take before it is called dead."""
+    return _bounded(LSP_TIMEOUT_MAX, 1, 120)
+
+
+def lsp_wait() -> int:
+    """Seconds a diagnostics query waits for the server to push its verdict."""
+    return _bounded(LSP_WAIT_MAX, 0, 30)
+
+
+def _bounded(value, lo: int, hi: int) -> int:
+    try:
+        n = int(value)
+    except (TypeError, ValueError):
+        n = lo
+    return max(lo, min(hi, n))
