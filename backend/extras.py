@@ -7,6 +7,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -258,7 +259,7 @@ def _stop_record(bid: str, rec: dict) -> tuple[str, str]:
 
 
 def bg_start(command: str, project: str | None = None, cwd: str | None = None,
-             session: str = "") -> str:
+             session: str = "", notify: bool = False) -> str:
     cmd = str(command or "").strip()
     if not cmd:
         return "ERROR: empty command"
@@ -294,7 +295,11 @@ def bg_start(command: str, project: str | None = None, cwd: str | None = None,
                "pgid": None if os.name == "nt" else proc.pid,
                "identity": proctools.process_identity(proc.pid),
                "session": str(session or ""), "command": cmd, "cwd": work,
-               "started": time.time(), "output": str(output), "state": "running"}
+               "started": time.time(), "output": str(output), "state": "running",
+               # Whether this job owes the session a word when it ends, across a
+               # restart included. Off unless asked for: a completion notice is a
+               # turn the agent takes unprompted, and most jobs do not deserve one.
+               "notify": bool(notify)}
         config.write_json(_job_path(bid), rec)
     except Exception as e:  # noqa: BLE001
         # Never leave an unregistered process behind when persistence fails.
@@ -304,7 +309,9 @@ def bg_start(command: str, project: str | None = None, cwd: str | None = None,
         return f"ERROR: {e}"
     BG[bid] = {"proc": proc, **rec}
     _prune_jobs()
-    return f"started [{bid}] in {work}: {cmd}\nread it with bg_output(id='{bid}')"
+    return (f"started [{bid}] in {work}: {cmd}\nread it with bg_output(id='{bid}')"
+            + ("\nthis job will report back when it ends, even across a restart"
+               if notify else ""))
 
 
 def _prune_jobs() -> None:
@@ -349,6 +356,10 @@ def _prune_jobs() -> None:
 
 def bg_output(bid: str, tail: int = 4000) -> str:
     key = str(bid or "").strip()
+    if not key:
+        # No id asks the other question, and it is the one a restarted server
+        # faces first: what is still running here that I did not start?
+        return bg_jobs()
     rec = _load_job(key)
     if not rec:
         names = ", ".join(r["id"] for r in _job_records()
@@ -1251,3 +1262,264 @@ def restart_watch() -> None:
         # time anyone reads it, and a crash-on-boot is the failure worth naming.
         record_restart_state("failed", stage="exit", via=via, cmd=cmd, port=port,
                              detail=f"the replacement server (pid {proc.pid}) exited with {code}")
+
+
+# ── background jobs across a restart ────────────────────────────────────────
+# A job's record and its log already outlived the server: `bg_start` wrote both
+# under ~/.tacit/jobs the moment it spawned. What did not survive was the
+# knowledge of how it ended. A server restarted while a build ran came back with
+# the job still listed as running, no exit stamped, and no word to the session
+# that started it - so the person learned the build had finished by opening the
+# log by hand, which is not what a background job is for.
+#
+# These three functions close that. `reattach` runs once at boot, `reap` runs on
+# a timer, and both are idempotent: the record carries its own `notified` flag,
+# so a second pass - or a second server, after a crash - cannot post the same
+# completion twice.
+#
+# Appended at the file's end because every line above it is cited by number in
+# the documentation.
+
+# How often the reaper looks. A job's completion is worth knowing about within a
+# minute and not worth a busy loop.
+JOB_REAP_S = 20.0
+# A completion row is one line. The output stays in the log, where bg_output
+# reads it from; a transcript is not a place to paste a build.
+JOB_NOTIFY_CHARS = 240
+
+_reaper: threading.Thread | None = None
+_reaper_stop = threading.Event()
+
+
+def _last_line(path: str) -> str:
+    """The final non-empty line of a job's log, for the completion row."""
+    try:
+        body, _ = _read_tail(Path(path), 400)
+    except OSError:
+        return ""
+    for line in reversed([ln.strip() for ln in body.splitlines()]):
+        if line:
+            return line[:JOB_NOTIFY_CHARS]
+    return ""
+
+
+def _stamp_finished(bid: str, rec: dict, state: str) -> dict:
+    """Record that a job is over, once. Returns the record as stored."""
+    if rec.get("finished"):
+        return rec
+    rec["finished"] = time.time()
+    rec["exit_state"] = state
+    try:
+        config.write_json(_job_path(bid), rec)
+    except Exception:  # noqa: BLE001 - a record that cannot be written is retried next pass
+        return rec
+    BG.pop(bid, None)
+    return rec
+
+
+def _notify_job(rec: dict) -> bool:
+    """Tell the session that started this job how it ended.
+
+    An idle session gets a turn, because that is what a completion is for: the
+    agent reads the tail and says what happened. A busy one gets the row into the
+    prompt queue instead of a second turn, and a session that no longer exists
+    gets nothing - the log stays on disk for whoever goes looking.
+    """
+    from . import session_queue, session_state, session_runtime, store
+    sid = str(rec.get("session") or "")
+    if not sid or store.get(sid) is None:
+        return False
+    state = str(rec.get("exit_state") or "exited")
+    tail = _last_line(str(rec.get("output") or ""))
+    text = (f"Background job [{rec['id']}] {state} - {rec.get('command') or ''}"
+            + (f"\nlast line: {tail}" if tail else "")
+            + f"\nRead the rest with bg_output(id='{rec['id']}').")
+    try:
+        if session_runtime.turn_running(sid) or session_state.busy(sid):
+            res = session_queue.enqueue(sid, text, origin="job")
+            return bool(res.get("ok"))
+        # The loop is handed the server's loop, which the lifespan stored when it
+        # started the reaper: a driver thread has no running loop of its own.
+        session_runtime.start_turn(sid, store.get(sid) or {}, text, origin="job",
+                                   loop=_JOB_LOOP)
+        return True
+    except Exception:  # noqa: BLE001 - a delivery that failed is retried next pass
+        return False
+
+
+def reap(notify: bool = True) -> dict:
+    """Stamp every finished job that has no stamp, and report the ones we noticed.
+
+    Safe to call twice, from two servers, at any time: the record is the lock.
+    """
+    done, told = [], []
+    for rec in _job_records():
+        bid = str(rec.get("id") or "")
+        state = _job_state(bid, rec)
+        if state == "running":
+            continue
+        was_open = not rec.get("finished")
+        rec = _stamp_finished(bid, rec, state)
+        if was_open:
+            done.append(bid)
+        if notify and rec.get("notify") and not rec.get("notified"):
+            if _notify_job(rec):
+                rec["notified"] = time.time()
+                try:
+                    config.write_json(_job_path(bid), rec)
+                except Exception:  # noqa: BLE001
+                    continue
+                told.append(bid)
+    return {"finished": done, "notified": told}
+
+
+def reclaim() -> dict:
+    """Drop what nobody owns any more, and stop what outlived its session.
+
+    A job whose session was deleted has no one left to read its output, and a
+    record whose log is gone can never be read again. Either one left behind is a
+    leak: a process still burning the machine, or a row that lies about a file
+    that no longer exists.
+    """
+    from . import store
+    dropped, stopped = [], []
+    for rec in _job_records():
+        bid = str(rec.get("id") or "")
+        sid = str(rec.get("session") or "")
+        orphan = bool(sid) and store.get(sid) is None
+        if orphan and _job_state(bid, rec) == "running":
+            _stop_record(bid, rec)
+            stopped.append(bid)
+        gone_log = not Path(rec.get("output") or "").exists()
+        if orphan or gone_log:
+            try:
+                _job_path(bid).unlink(missing_ok=True)
+            except OSError:
+                continue
+            dropped.append(bid)
+    _prune_jobs()
+    return {"dropped": dropped, "stopped": stopped}
+
+
+def reattach() -> dict:
+    """Take back the jobs this machine is still running, after a restart.
+
+    The handle cannot come back - a Popen belongs to the process that spawned it -
+    so what is restored is the harness's knowledge of the job: its record, its
+    state, and whether it owes the session a word. Idempotent by the same
+    `finished`/`notified` stamps, so calling it twice delivers nothing twice.
+    """
+    seen, running, exited = [], [], []
+    for rec in _job_records():
+        bid = str(rec.get("id") or "")
+        state = _job_state(bid, rec)
+        seen.append(bid)
+        if state == "running":
+            running.append(bid)
+            # The stamp is written once. A second boot (or a second server after a
+            # crash) must not make a job look newly adopted, and it is the record
+            # of the reattachment rather than a heartbeat.
+            if not rec.get("adopted"):
+                rec["adopted"] = time.time()
+                try:
+                    config.write_json(_job_path(bid), rec)
+                except Exception:  # noqa: BLE001
+                    pass
+        else:
+            exited.append(bid)
+    out = reap()
+    return {"jobs": seen, "running": running, "already_done": exited,
+            "finished_now": out["finished"], "notified": out["notified"]}
+
+
+def jobs_list(session: str = "") -> list[dict]:
+    """Every job this machine knows about, newest first, with its live state."""
+    rows = []
+    for rec in _job_records():
+        if session and str(rec.get("session") or "") != str(session):
+            continue
+        bid = str(rec.get("id") or "")
+        rows.append({"id": bid, "state": _job_state(bid, rec),
+                     "command": str(rec.get("command") or "")[:200],
+                     "session": str(rec.get("session") or ""),
+                     "started": rec.get("started"), "finished": rec.get("finished"),
+                     "exit_state": rec.get("exit_state") or "",
+                     "notify": bool(rec.get("notify")),
+                     "notified": bool(rec.get("notified")),
+                     "adopted": bool(rec.get("adopted")),
+                     "orphan": bool(rec.get("session")) and _session_gone(str(rec.get("session") or ""))})
+    rows.sort(key=lambda r: -(float(r.get("started") or 0)))
+    return rows
+
+
+def _session_gone(sid: str) -> bool:
+    from . import store
+    try:
+        return store.get(sid) is None
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def bg_jobs() -> str:
+    """What this machine knows about background jobs, however it came to know it.
+
+    A job that outlived the server that started it has no process handle here -
+    only its record, its log, and the pid this machine can still see. That is
+    enough to answer the two questions that matter after a restart: is it still
+    running, and where is its output.
+    """
+    rows = jobs_list()
+    if not rows:
+        return "no background jobs known to this server"
+    lines = [f"{len(rows)} background job(s):"]
+    for r in rows:
+        marks = []
+        if r.get("adopted"):
+            marks.append("adopted after a restart")
+        if r.get("orphan"):
+            marks.append("its session is gone")
+        if r.get("notify") and not r.get("notified"):
+            marks.append("will report back")
+        lines.append(f"- [{r['id']}] {r['state']} · {r['command'][:80]}"
+                     + (f" · {', '.join(marks)}" if marks else ""))
+    return "\n".join(lines)
+
+
+_JOB_LOOP = None
+
+
+def start_job_reaper(loop=None) -> dict:
+    """Reattach to what survived, then watch for what ends. Off the request path."""
+    global _reaper, _JOB_LOOP
+    _JOB_LOOP = loop
+    out = {}
+    try:
+        out = reattach()
+    except Exception as e:  # noqa: BLE001 - a broken job record must not stop the server
+        out = {"error": str(e)[:200]}
+    with threading.Lock():
+        if _reaper is None or not _reaper.is_alive():
+            _reaper_stop.clear()
+            _reaper = threading.Thread(target=_reaper_loop, daemon=True,
+                                       name="tacit-job-reaper")
+            _reaper.start()
+    return {"ok": True, **out}
+
+
+def _reaper_loop() -> None:
+    while not _reaper_stop.wait(JOB_REAP_S):
+        try:
+            reap()
+            reclaim()
+        except Exception:  # noqa: BLE001
+            continue
+
+
+def stop_job_reaper() -> dict:
+    global _reaper
+    _reaper_stop.set()
+    with threading.Lock():
+        t, _reaper = _reaper, None
+    if t is not None and t.is_alive():
+        t.join(timeout=2.0)
+    return {"ok": True}

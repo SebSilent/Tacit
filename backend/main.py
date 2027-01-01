@@ -60,6 +60,14 @@ async def lifespan(app: FastAPI):
         scheduler.start(asyncio.get_running_loop())
     except Exception:
         pass
+    # Background jobs were already durable; what a restart lost was the knowledge
+    # of how they ended. This takes back the ones still running, notices the ones
+    # that finished while nobody was watching, and tells the sessions that started
+    # them - then keeps watching on a timer.
+    try:
+        extras.start_job_reaper(asyncio.get_running_loop())
+    except Exception:
+        pass
     # Start autoupdater background task
     autoupdater_task = None
     try:
@@ -87,6 +95,12 @@ async def lifespan(app: FastAPI):
     try:
         from . import scheduler as _scheduler
         _scheduler.stop()
+    except Exception:
+        pass
+    # Stop the watcher before the exit stamps are written, so a job ending during
+    # shutdown is noticed by the next boot rather than half-reported by this one.
+    try:
+        extras.stop_job_reaper()
     except Exception:
         pass
     # A plan is an in-process thread, so it dies with the server whether this

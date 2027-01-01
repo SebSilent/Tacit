@@ -22,7 +22,7 @@ runner, and Tacit installs neither (`README.md:314-315`).
 | `backend/routers/` | thin HTTP and WebSocket surfaces, one per domain (`backend/main.py:14`) |
 | `backend/ai/` | provider transports and the prompt segments (`backend/ai/prompts.py:10-78`) |
 | `backend/plugins/` | bundled plugins, one file each |
-| `static/` | the frontend, served as-is from `config.STATIC_DIR` (`backend/config.py:81`, `backend/main.py:209`) |
+| `static/` | the frontend, served as-is from `config.STATIC_DIR` (`backend/config.py:81`, `backend/main.py:223`) |
 | `tests/` | the suite, plus `tests/helpers.py` and `tests/fake_mcp_server.py` |
 | `site/` | the hosted website; canonical documentation markdown lives in `site/md/` |
 | `scripts/` | `check_prose.py`, `bump_version.py`, `build_site.py`, `demo_shell.py` (the mock's shell, patched out of `static/index.html`), `make_demo_gif.js` (the README's GIF), the two measurement scripts, and the two doc checkers |
@@ -44,10 +44,10 @@ cannot point at the line, you do not know the answer, and you do not write the s
 
 **The prose has a denylist.** `scripts/check_prose.py` fails on em dashes, hollow adjectives and
 throat-clearing openers in `README.md`, `CONTRIBUTING.md` and `site/md/`, and `--all` extends it to the
-installer text and the UI strings (`scripts/check_prose.py:29-60`, `:70-74`). Patterns that need
+installer text and the UI strings (`scripts/check_prose.py:29-60`, `:78-82`). Patterns that need
 judgment are warnings and never fail the run (`:12-14`). If a match is genuinely wrong, add it to `ALLOW`
 with the file, the line and the reason, so the exception is auditable instead of a widened regex
-(`:16-18`, the tuple is `:76-78` and it is matched at `:102`).
+(`:16-18`, the tuple is `:84-86` and it is matched at `:116`).
 
 ## House rules for code
 
@@ -60,7 +60,7 @@ additionally gated on the learning mode, so with learning off its thread never s
 block, no worker.
 The memory tools are removed from the registry when the mode is off, and `memory_recall` is removed
 again when the mode cannot retrieve, because a tool that can only answer "not enabled" is a dead end with
-a schema attached (`backend/agent.py:1177-1183`).
+a schema attached (`backend/agent.py:1183-1189`).
 
 **Never silently downgrade.** A command either runs under the backend that was chosen or it does not run
 (`backend/sandbox.py:9-10`). Anything the platform cannot enforce is reported as not enforced
@@ -92,7 +92,7 @@ writer, and a session switch, a reconnect or any idle report clears it, so it ca
 turn is using; `openCard` is the record that does (`static/app.js:53`). Adopting "the last assistant bubble"
 instead put a new turn's deltas inside the previous answer, and only a reload drew it correctly, because
 the stored rows were never the problem. The ordering that makes it happen is in the runtime: the session is
-marked busy (`backend/session_runtime.py:1142-1163`) before the prompt is published (`:1199-1215`), so a view that arms
+marked busy (`backend/session_runtime.py:1142-1163`) before the prompt is published (`:1219-1235`), so a view that arms
 itself on the busy signal is holding the turn that just ended. `tests/test_transcript_card_flow.py` pins
 the structure, for the same reason the listener rule does.
 

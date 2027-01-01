@@ -30,7 +30,7 @@ waits in the dock with its own row, and the row carries **next** (move it to the
 the session's next turn when the running one retires, and the transcript draws its user row then,
 like any other prompt. Enter still steers the running turn (`backend/session_runtime.py:1746`);
 Queue is for what should wait rather than interrupt. A steer reaches the model as a user row that
-declares itself as steering (`backend/agent.py:3507-3525`), because a plain user row appearing
+declares itself as steering (`backend/agent.py:3513-3531`), because a plain user row appearing
 mid-turn reads as a new task and the model drops the one it had; the transcript keeps the words
 exactly as typed (`backend/session_runtime.py:805-816`), since the record is the conversation that
 happened and not the harness's commentary on it.
@@ -39,7 +39,7 @@ Under the composer sits the **autonomy dial**, 0 to 10, default 7. It sets how m
 
 One bug fixed alongside it: a step that talked and called no tool was read as planning and answered with "Do it now with your tools", which caught questions shaped like "Let me know if you want me to proceed" and ordered the agent to investigate instead of asking. A question put to the person is an answer now, at every level (`backend/guidance.py:277`).
 
-**Asking is a tool.** `ask` puts a question to you and ends the turn, so a doubt becomes a call the loop can see instead of a thought resolved privately in the reasoning (`backend/agent.py:3797`). The question renders as a card with its options as one-click answers; picking one sends it as your next message and the work continues from what you actually said. The other calls in that step are not run, because doing work and then asking about it is the behaviour this exists to stop. A sub-agent is not offered the tool: its output goes to its parent, so it reports the uncertainty there.
+**Asking is a tool.** `ask` puts a question to you and ends the turn, so a doubt becomes a call the loop can see instead of a thought resolved privately in the reasoning (`backend/agent.py:3803`). The question renders as a card with its options as one-click answers; picking one sends it as your next message and the work continues from what you actually said. The other calls in that step are not run, because doing work and then asking about it is the behaviour this exists to stop. A sub-agent is not offered the tool: its output goes to its parent, so it reports the uncertainty there.
 
 Below the default the dial also carries a lean rule (`backend/ai/prompts.py:230`): create only the deliverable. No watcher, monitoring or verification scripts, and no helper files in the project or in temp, because machinery built to observe work is bloat nobody asked for. The agent assumes you want to act yourself, so it hands you the command in a copy-pasteable block and reports the state in its reply. Leftovers from an earlier attempt become a question through `ask` instead of an investigation into which to keep.
 
@@ -69,7 +69,7 @@ Before the first write, edit or shell command of a turn, the server checkpoints 
 
 Two limits decide what gets captured, and both are reported rather than skipped silently: files over `TACIT_SNAPSHOT_MAX_FILE` (2 MB) and a workspace over `TACIT_SNAPSHOT_MAX_FILES` (3,000 files).
 
-The panel also says where the checkpoints live and what they cost, because a capture per turn is the fastest-growing thing in the home directory. The allocation defaults to 5 GB (`backend/config.py:351`) and is set in the panel in GB, with 0 meaning unlimited by explicit choice. Setting a limit collects down to it in the same call, and every new snapshot enforces it as it is taken (`backend/extras.py:932`), so a week of unattended turns cannot walk past a ceiling nobody was watching. The collector takes oldest first and keeps the newest: an undo point taken a second ago is the one about to be needed, and when it alone exceeds the limit the panel reports the excess and keeps it. Usage reads a size sidecar written beside each snapshot (`backend/extras.py:887`), so opening the panel avoids stat-ing every tree in the home. A single snapshot can be deleted on its own, and a name arriving from a request is resolved and checked to be a direct child of the checkpoint directory before anything is removed.
+The panel also says where the checkpoints live and what they cost, because a capture per turn is the fastest-growing thing in the home directory. The allocation defaults to 5 GB (`backend/config.py:351`) and is set in the panel in GB, with 0 meaning unlimited by explicit choice. Setting a limit collects down to it in the same call, and every new snapshot enforces it as it is taken (`backend/extras.py:939`), so a week of unattended turns cannot walk past a ceiling nobody was watching. The collector takes oldest first and keeps the newest: an undo point taken a second ago is the one about to be needed, and when it alone exceeds the limit the panel reports the excess and keeps it. Usage reads a size sidecar written beside each snapshot (`backend/extras.py:894`), so opening the panel avoids stat-ing every tree in the home. A single snapshot can be deleted on its own, and a name arriving from a request is resolved and checked to be a direct child of the checkpoint directory before anything is removed.
 
 ## Restart, and what it costs
 
@@ -85,7 +85,7 @@ General also holds the profile selector, the permission list, the server section
 
 ## Sounds
 
-Four chimes, two switches, both switches server settings rather than per-device ones because they describe the machine: a person who silenced it wants every device pointed at this install to stay silent. `turnSound` is **on** by default and covers the two that announce finished work, `done` and `error`. `alertSound` is **off** by default and covers the two that fire *during* work: `warn`, the budget warning, and `tick`, one per cycle of a loop that can run for hours unattended. Sound that repeats by itself is the kind a person reaches for the mute on, so it starts silent and is opted into. The **General** tab's Interface section auditions all four in order, past both switches, on purpose: you clicked to hear them. The switches are `turnSound` and `alertSound` in `prefs.json`, read at `backend/config.py:554` and `:586`, and there is no environment variable for either.
+Four chimes, two switches, both switches server settings rather than per-device ones because they describe the machine: a person who silenced it wants every device pointed at this install to stay silent. `turnSound` is **on** by default and covers the two that announce finished work, `done` and `error`. `alertSound` is **off** by default and covers the two that fire *during* work: `warn`, the budget warning, and `tick`, one per cycle of a loop that can run for hours unattended. Sound that repeats by itself is the kind a person reaches for the mute on, so it starts silent and is opted into. The **General** tab's Interface section auditions all four in order, past both switches, on purpose: you clicked to hear them. The switches are `turnSound` and `alertSound` in `prefs.json`, read at `backend/config.py:554` and `:592`, and there is no environment variable for either.
 
 ## The dashboard
 
@@ -93,7 +93,7 @@ Cost and context live in Settings, not in a bar above the composer. The meter is
 
 Compaction is visible while it happens. The meter reads `compacting…` and the composer is disabled for
 the session doing it, so a prompt typed during a fold cannot land in the transcript the fold is
-rewriting (`static/app.js:1224-1231`, refused at `:1128`). The state arrives on the same socket as
+rewriting (`static/app.js:1224-1231`, refused at `:1136`). The state arrives on the same socket as
 everything else, from `compacting_notice` in `backend/session_runtime.py:539`, and it is cleared when
 the fold is written, not when the model answers: a fold that reclaimed nothing clears too. The figure
 the meter shows afterwards is the surviving record, floored at what is actually stored, because the

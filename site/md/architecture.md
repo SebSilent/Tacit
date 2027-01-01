@@ -2,7 +2,7 @@
 
 One Python process serves the app, and a second short-lived process runs each turn. There is no build
 step and no database to install: the backend is FastAPI over plain modules, and the frontend is files
-in `static/` mounted as-is (`backend/config.py:81`, `backend/main.py:201-202`).
+in `static/` mounted as-is (`backend/config.py:81`, `backend/main.py:215-216`).
 
 ## The layers
 
@@ -78,32 +78,32 @@ engine by patching it into this process, which a worker subprocess cannot see
 
 ## What the server does at startup
 
-The lifespan block runs in order (`backend/main.py:17-119`):
+The lifespan block runs in order (`backend/main.py:17-133`):
 
 1. create the state directory and load `~/.tacit/.env` (`backend/main.py:19-24`)
 2. write the pid file (`backend/main.py:30`)
 3. sweep orphans before anything else starts, then register this process so `/api/processes` shows the
    server too (`backend/main.py:33-46`)
 4. sync the learning worker, which is never on the request path (`backend/main.py:47-54`)
-5. start the autoupdater background task (`backend/main.py:63-68`)
+5. start the autoupdater background task (`backend/main.py:71-76`)
 
 On shutdown every worker this server spawned gets the two-stage stop, and each driver's epilogue is
 given a moment to land, so a restart saves the partial transcript instead of orphaning the children
-(`backend/main.py:70-77`). Then the in-process plan threads are flagged aborted so a snapshot cannot
-claim a plan is still exploring (`:78-86`), the autoupdater task is cancelled (`:87-100`), the analyzer
-thread and every MCP server are stopped (`:86-100`), the pid file is removed only if it still holds this
-pid (`:101-105`), and this process drops its own registry row so the next boot's sweep does not meet a
-dead pid wearing this boot's marker (`:106-111`).
+(`backend/main.py:78-85`). Then the in-process plan threads are flagged aborted so a snapshot cannot
+claim a plan is still exploring (`:86-94`), the autoupdater task is cancelled (`:95-114`), the analyzer
+thread and every MCP server are stopped (`:94-114`), the pid file is removed only if it still holds this
+pid (`:115-119`), and this process drops its own registry row so the next boot's sweep does not meet a
+dead pid wearing this boot's marker (`:120-125`).
 
 The orphan sweep identifies children by a command-line marker and by the `TACIT_ROLE` /
 `TACIT_SESSION_ID` pair in their environment, never by the executable name
-(`backend/proctools.py:8-12`, `:791-873`). A dead pid is dropped from the registry; a live pid whose
+(`backend/proctools.py:8-12`, `:805-887`). A dead pid is dropped from the registry; a live pid whose
 command line still proves it is Tacit's is killed as an orphan from a previous crash. Each owning
 process persists its own rows to its own file, so the server and its workers never clobber each
 other's registrations, and a shell row carries the process's birth identity (creation time on
 Windows, `/proc` start time on Linux): a persisted pid is only killed after that identity proves it
 is still the process that was registered, never on a reused pid (`backend/proctools.py:295-320`,
-`:581-628`). When a worker dies, the parent settles the shell groups and containers it registered
+`:595-642`). When a worker dies, the parent settles the shell groups and containers it registered
 (`backend/turn_worker.py:242-267`, `backend/proctools.py:746-788`).
 
 ## Blocking code does not run on the event loop
@@ -117,8 +117,8 @@ The same rule is written into the session runtime for the work a start performs,
 summariser call and the spawn, which run in the caller's executor thread and never on the loop
 (`backend/session_runtime.py:28-31`).
 
-Responses above 1024 bytes are gzipped (`backend/main.py:177`), and the static mount serves the
-frontend with no build step (`backend/main.py:201-202`).
+Responses above 1024 bytes are gzipped (`backend/main.py:191`), and the static mount serves the
+frontend with no build step (`backend/main.py:215-216`).
 
 ## The agent loop
 
@@ -126,14 +126,14 @@ frontend with no build step (`backend/main.py:201-202`).
 [tools](tools.md). Three things happen around every turn rather than inside the model call:
 
 - **Compaction.** `should_compact` decides whether the transcript is over budget, answering
-  to the larger of the last billed prompt and the stored record itself (`backend/agent.py:1460-1493`,
-  `stored_tokens` at `backend/agent.py:1490`): a mid-turn compaction shrinks the prompt on
+  to the larger of the last billed prompt and the stored record itself (`backend/agent.py:1466-1499`,
+  `stored_tokens` at `backend/agent.py:1496`): a mid-turn compaction shrinks the prompt on
   purpose, so the prompt alone cannot be the measure. `compact_history` writes the summary
-  between turns (`backend/agent.py:1868-1924`) and `compact_messages` does it inside a growing turn
-  (`backend/agent.py:2005-2083`), which is what `TACIT_COMPACT_MID_TURN` controls
+  between turns (`backend/agent.py:1874-1930`) and `compact_messages` does it inside a growing turn
+  (`backend/agent.py:2011-2089`), which is what `TACIT_COMPACT_MID_TURN` controls
   (`backend/config.py:250-253`). A turn runs in its own process while its parent writes the
   transcript, so a note written mid-turn has to cross that boundary or nothing was reclaimed:
-  `apply_stored_summary` folds it into the record when the turn ends (`backend/agent.py:1921-1970`),
+  `apply_stored_summary` folds it into the record when the turn ends (`backend/agent.py:1927-1976`),
   keeping a tail at least as wide as the one the worker kept. `compact_now` owns the
   accounting for both the turn start and the forced command
   (`backend/session_runtime.py:575-624`), because a hand compaction that moves neither the meter
@@ -162,7 +162,7 @@ frontend with no build step (`backend/main.py:201-202`).
   gets its own bounded call count, and bills the caller's pool by reference;
   research shares the clock and can only ever shrink it. A turn whose slice is
   spent refuses the next fan-out with a reason the model can act on
-  (`backend/agent.py:2119-2133`, `:697-717`).
+  (`backend/agent.py:2125-2139`, `:712-732`).
 - **Project context.** `AGENTS.md` and friends are indexed by name and fetched on demand, and
   `backend/project_context.py:50` chooses between `off`, `index` and `inline`, with a 1200-token
   inline budget (`backend/project_context.py:52`).
@@ -183,14 +183,14 @@ the session stores are deliberately different. The record keeps the model's own 
 trace is written to the session verbatim (`backend/session_runtime.py:902`), and repetitive planning
 prose is ordinary reasoning, so it is stored and replayed whole. The request carries a bounded copy
 of an intermediate step instead, prose at 1500 characters and reasoning at 2500
-(`backend/agent.py:2750-2751`), and one rewrite earns its place there: a block that disclaims the
+(`backend/agent.py:2756-2757`), and one rewrite earns its place there: a block that disclaims the
 replay ("there is no previous thinking to reproduce") becomes a neutral note, because replayed back
-it is the example the next step imitates (`backend/agent.py:2780`). The same bound and the same note
-are applied when a later turn rebuilds its request from stored rows (`backend/agent.py:2818`), so
+it is the example the next step imitates (`backend/agent.py:2786`). The same bound and the same note
+are applied when a later turn rebuilds its request from stored rows (`backend/agent.py:2824`), so
 storage is never where a transform happens. A final answer is never capped.
 
 Loops are caught where they do damage rather than in prose style. An identical call repeated a third
-time returns its own cached result with a reminder (`backend/agent.py:1049`); a step that announces
+time returns its own cached result with a reminder (`backend/agent.py:1055`); a step that announces
 intent and runs nothing is guided back to action; a step that neither says nor does anything ends the
 turn with a report instead of continuing.
 

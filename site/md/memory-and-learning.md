@@ -21,7 +21,7 @@ four: an item that is injected can be pointed at, explained, and measured (`:15-
 `RETRIEVAL_MODES` is `jit` and `full` (`backend/memory_modes.py:29`). That set is why the tool list
 moves: under `explicit` a recall tool could only ever answer "retrieval is not enabled", which is a dead
 end with a schema attached, so it is not offered (`backend/memory_modes.py:26-28`,
-`backend/agent.py:1172-1176`).
+`backend/agent.py:1178-1182`).
 
 Memory is not a plugin and has not been for some time. It used to be, and the plugin's switch decided
 what the agent could call while the memory mode decided what was injected, so the two could disagree
@@ -65,15 +65,15 @@ retrieval (`backend/memory_modes.py:25`). An injected item is wrapped with the r
 (`backend/memory_modes.py:59-61`), which is what makes "why is this in my prompt" answerable.
 
 When the agent calls `memory_recall` the request goes through the mode rather than around it, which is
-what makes a hit count as used and push its expiry out (`backend/agent.py:596-634`). Under `explicit`
+what makes a hit count as used and push its expiry out (`backend/agent.py:597-635`). Under `explicit`
 and `off` the tool answers with the rule that applied instead of an empty result the model would read as
-"no memory" (`backend/agent.py:615-623`), and every retrieval is audited with its mode, count, token
-cost and a truncated query (`backend/agent.py:627-633`).
+"no memory" (`backend/agent.py:616-624`), and every retrieval is audited with its mode, count, token
+cost and a truncated query (`backend/agent.py:628-634`).
 
 ## Proposing a memory
 
 `memory_add` does not write to the prompt. It creates a record whose source is `agent_suggestion` and
-which is injected nowhere until you approve it (`backend/agent.py:636-667`). The review lives in the
+which is injected nowhere until you approve it (`backend/agent.py:637-668`). The review lives in the
 memory panel, and the budget applies after approval, not before.
 
 ## Learning, and where a rule can go
@@ -102,7 +102,7 @@ The analyzer reads finished transcripts on a timer and leaves proposals behind. 
 request path and it cannot change an answer by itself (`backend/main.py:47-54`,
 `backend/analyzer.py:17-18`).
 
-It runs on a daemon thread named `tacit-analyzer` (`backend/analyzer.py:716`, `:723`), and `sync_worker`
+It runs on a daemon thread named `tacit-analyzer` (`backend/analyzer.py:716`, `:738`), and `sync_worker`
 starts or stops it according to the learning mode, so a learning-off install does not even have the
 worker (`backend/analyzer.py:683-694`, `backend/main.py:49-54`).
 
@@ -129,7 +129,7 @@ There is no second switch to lose: the flag lives in the file, so a text
 editor, the panel or an agent writing frontmatter all reach the same state.
 
 Only the index goes into the prompt, capped at 24 entries (`backend/config.py:287`), and the body is
-fetched by the `skill` tool when the model actually wants it (`backend/agent.py:942-948`, `:735-736`). That
+fetched by the `skill` tool when the model actually wants it (`backend/agent.py:943-949`, `:750-751`). That
 is the lazy-loading rule the cost figures depend on.
 
 ### Hidden skills
@@ -140,7 +140,7 @@ name, and the error a wrong name produces lists visible skills only, because the
 call must not become the disclosure of another (`backend/skills.py:77-86`). The model's awareness
 lives in the `skill` tool's own description: a name the person gives is evidence the skill exists
 even when every list lacks it, so the call comes before any "I checked and it is not there"
-(`backend/agent.py:938-944`). The agent installs and flips skills by writing or editing that same
+(`backend/agent.py:939-945`). The agent installs and flips skills by writing or editing that same
 frontmatter from the tool's instructions; a learning-approved proposal is always created visible.
 
 Next: [MCP and plugins](mcp-and-plugins.md).

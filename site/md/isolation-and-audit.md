@@ -224,17 +224,17 @@ append-only, and nothing in it is ever edited or removed (`backend/audit.py:116-
 ## Snapshots
 
 The undo half of the same promise. Before the first `write_file`, `edit_file` or `run_shell` of a turn,
-the server checkpoints the workspace (`backend/agent.py:1008-1012`, `:1080-1106`, `:2358-2364`), one
+the server checkpoints the workspace (`backend/agent.py:1014-1018`, `:1086-1112`, `:2364-2370`), one
 capture per turn rather than per step, and the result says a snapshot was taken.
 
-A snapshot copies the project tree into `~/.tacit/checkpoints/<stamp>-<id>` (`backend/extras.py:426-451`,
+A snapshot copies the project tree into `~/.tacit/checkpoints/<stamp>-<id>` (`backend/extras.py:448-476`,
 `backend/config.py:104`), skipping paths whose project-relative parts are in `SNAPSHOT_SKIP`
-(`backend/extras.py:434-445`, defined at `backend/config.py:338`) and files larger than
-`TACIT_SNAPSHOT_MAX_FILE` (`backend/extras.py:446-447`). The skip test looks only at parts inside the
+(`backend/extras.py:460-467`, defined at `backend/config.py:338`) and files larger than
+`TACIT_SNAPSHOT_MAX_FILE` (`backend/extras.py:468-469`). The skip test looks only at parts inside the
 project, because testing absolute parts would skip everything whenever the project itself sat in a
-folder named `build/` or `checkpoints/` (`backend/extras.py:434-445`).
+folder named `build/` or `checkpoints/` (`backend/extras.py:463-467`).
 
 The agent has no snapshot tools. It cannot save its own work or rewind it; restore belongs to the
-person (`backend/agent.py:810-835`).
+person (`backend/agent.py:811-836`).
 
 Next: [data and privacy](data-and-privacy.md).

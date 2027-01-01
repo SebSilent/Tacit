@@ -490,10 +490,11 @@ def t_run_shell(command: str, project: str | None = None, timeout: int | None = 
 
 
 def t_bg_start(command: str, project: str | None = None, cwd: str | None = None,
-               session: str = "", meta: dict | None = None) -> str:
+               session: str = "", notify: bool = False, meta: dict | None = None) -> str:
     if meta is not None:
         meta.clear()
-    text = extras.bg_start(command, project=project, cwd=cwd, session=session)
+    text = extras.bg_start(command, project=project, cwd=cwd, session=session,
+                           notify=bool(notify))
     _set_bg_meta(text, meta, start=True)
     return text
 
@@ -953,8 +954,13 @@ TOOLS = [
                      "description": "Up to 6 short candidate answers."}},
         ["question"]),
     _fn("bg_start", "Start a long-running command in the background (dev server, watcher, slow "
-                    "build). Returns an id you can poll.", {"command": _S, "cwd": _S}, ["command"]),
-    _fn("bg_output", "Read a background job's output and whether it is still running.",
+                    "build). Returns an id you can poll. The job outlives this turn, and "
+                    "notify=true makes it report how it ended back to this session when it "
+                    "finishes - including if the server restarted while it ran.",
+        {"command": _S, "cwd": _S, "notify": {"type": "boolean"}}, ["command"]),
+    _fn("bg_output", "Read a background job's output and whether it is still running. "
+                    "Pass an empty id to list every job this machine knows about, "
+                    "including ones that outlived a server restart.",
         {"id": _S, "tail": _I}, ["id"]),
     _fn("bg_stop", "Stop a background job.", {"id": _S}, ["id"]),
     _fn("fetch", "Fetch a URL and return its text (HTML is reduced to readable text). Use it to "
