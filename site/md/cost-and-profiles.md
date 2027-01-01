@@ -24,7 +24,7 @@ which part of the bill moved (`backend/profiles.py:271-275`).
 Two sets of schemas are outside the published figure by construction, because they are appended at
 request time only when the thing they describe exists: the four MCP helper tools once a server is
 configured, and the four `lsp_*` tools once a language server is named
-(`backend/agent.py:1225-1230`, `backend/lsp/tools.py:67-74`). Measured against the default profile,
+(`backend/agent.py:1226-1231`, `backend/lsp/tools.py:67-74`). Measured against the default profile,
 the language-server set is the second one: 22 schemas and 8.1 KB becomes 26 and 9.6 KB, about 416
 tokens. An install that has no language server never pays it, and the published row stays true.
 
@@ -82,7 +82,7 @@ prompt (`profiles.active_variant` resolves through `_all`, so a stale active nam
 Two numbers describe how many tools you pay for and they differ on purpose. `cost_of` publishes 22 for
 a default install, which is the registry minus the two memory schemas
 (`backend/profiles.py:162-170`, `:268-272`). At request time a fresh install with no MCP server is
-offered 18, because the four MCP helpers are also removed (`backend/agent.py:1161-1204`). The first
+offered 18, because the four MCP helpers are also removed (`backend/agent.py:1162-1205`). The first
 figure is what the profile owns; the second is what the model sees.
 
 Memory is priced from the mode, not from a plugin, because one switch decides both what is injected and
@@ -173,7 +173,7 @@ None of this was invented here.
 ### What the mechanics do, and why each is there
 
 - **The trigger counts the whole transcript**, tool results and reasoning included, which is where the
-  size actually is (`backend/agent.py:1457-1490`). It reads two measures and answers to the larger: the
+  size actually is (`backend/agent.py:1458-1491`). It reads two measures and answers to the larger: the
   *billed* prompt of the last provider call, at the plain fill target, and the *stored* record, at twice
   the target (`TACIT_STORE_COMPACT_FACTOR`). The store is what elision serves from: a store over the
   target means stubs in the wire, not an over-budget request, and folding it at the plain target
@@ -181,25 +181,25 @@ None of this was invented here.
   fold: every fold is a model call that replaces verbatim rows with a note. The billed measure keeps no
   headroom because it describes the request the provider will actually make.
 - **A cheap pre-pass clears bulky tool output** from the rows about to be folded away, keeping the head
-  of each result plus the fact that there was more (`backend/agent.py:1604-1632`). It shrinks what the
+  of each result plus the fact that there was more (`backend/agent.py:1605-1633`). It shrinks what the
   summariser is sent; it does not replace it, and the summariser is still called.
 - **The tail is kept by token budget**, between 4 and 40 messages (`backend/config.py:208-210`). Six
   messages is six huge tool results on one turn and six one-line answers on the next: the first
   overflows the summariser's input and the second discards recent work that was cheap to keep.
 - **Repeated compaction refines one handover note** instead of stacking summaries, because an earlier
   note falls into the region being summarised rather than being pinned
-  (`backend/agent.py:1943-1950`).
+  (`backend/agent.py:1944-1951`).
 - **A region too wide for one summariser call is summarised in parts**: each part is summarised on its
   own and the part notes are merged into the one note, so the far end of a very long region is not
-  silently absent from it (`backend/agent.py:1762-1814`).
+  silently absent from it (`backend/agent.py:1763-1815`).
 - **A failed summary still leaves a note**: a deterministic digest of the paths touched, the calls that
-  failed and the most recent activity (`backend/agent.py:1643-1657`).
+  failed and the most recent activity (`backend/agent.py:1644-1658`).
 - **The note is framed as a record, not an instruction.** A handover that reads as a task list gets
   acted on, which is how a compacted session restarts work it already finished.
-- **Compaction runs during a turn, not only between them** (`backend/agent.py:2002-2080`). Checking the
+- **Compaction runs during a turn, not only between them** (`backend/agent.py:2003-2081`). Checking the
   size once before a turn begins is what let one investigation reach 1.9M prompt tokens on a
   108,000-token transcript with nothing reclaimed.
-- **The standing prompt and the task are pinned against elision** (`backend/agent.py:1465-1469`). Pinning
+- **The standing prompt and the task are pinned against elision** (`backend/agent.py:1466-1470`). Pinning
   only the first message once lost a sub-agent its instructions: it kept the persona and dropped the
   question.
 

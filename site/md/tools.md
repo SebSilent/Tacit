@@ -1,45 +1,45 @@
 # Tools
 
-The registry is one list: `backend/agent.py:899-1003`. It holds 23 tools, and each entry is a name, a
+The registry is one list: `backend/agent.py:900-1004`. It holds 23 tools, and each entry is a name, a
 description the model reads, and a JSON schema. The handler that runs is looked up by name in `EXECS`
-(`backend/agent.py:809-834`).
+(`backend/agent.py:810-835`).
 
 An oversized tool result is spooled whole instead of being lost at the wire limit: the clipped text names
 the spool file under `~/.tacit/spool/<session>/`, and one `read_file` retrieves the tail bounded by the
-normal read ceiling (`backend/agent.py:68-88`). The spool keeps the newest 20 files per session and drops
+normal read ceiling (`backend/agent.py:69-89`). The spool keeps the newest 20 files per session and drops
 the older ones.
 
 Nothing else in the product adds a tool to that list silently. Plugin tools and activated MCP schemas
-are appended at the end of the same function (`backend/agent.py:1213-1234`), and both are off until
+are appended at the end of the same function (`backend/agent.py:1214-1235`), and both are off until
 you turn them on.
 
 ## The 23
 
 | Tool | What it does | Defined at |
 |---|---|---|
-| `list_files` | list files and folders, relative to the working project | `backend/agent.py:922` |
-| `read_file` | read a file as numbered lines, with a range footer | `backend/agent.py:924` |
-| `write_file` | create or overwrite a file | `backend/agent.py:927` |
-| `edit_file` | replace a snippet that appears exactly once | `backend/agent.py:928` |
-| `glob_files` | find files by name pattern | `backend/agent.py:930` |
-| `grep_files` | search file contents with a regular expression | `backend/agent.py:931` |
-| `run_shell` | run a command in the project directory | `backend/agent.py:934` |
-| `skill` | read one skill's full instructions | `backend/agent.py:937` |
-| `bg_start` | start a long-running command in the background | `backend/agent.py:954` |
-| `bg_output` | read a background job's output | `backend/agent.py:956` |
-| `bg_stop` | stop a background job | `backend/agent.py:958` |
-| `fetch` | fetch a URL as readable text | `backend/agent.py:959` |
-| `browser` | drive a real browser | `backend/agent.py:961` |
-| `research` | a bounded multi-source check | `backend/agent.py:971` |
-| `evidence` | record or read a citable fact | `backend/agent.py:977` |
-| `task` | delegate to a sub-agent with its own context | `backend/agent.py:980` |
-| `mcp_list_servers` | list MCP servers and what their tools would cost | `backend/agent.py:984` |
-| `mcp_search_tools` | search the MCP catalogue by intent | `backend/agent.py:986` |
-| `mcp_activate_tools` | inject MCP schemas for a few turns | `backend/agent.py:989` |
-| `mcp_call` | call one MCP tool without paying its schema | `backend/agent.py:992` |
-| `memory_recall` | search durable memory | `backend/agent.py:1002` |
-| `memory_add` | propose a durable memory, pending review | `backend/agent.py:1005` |
-| `session_archive` | read the frozen archive of rows a compaction folded away | `backend/agent.py:1016` |
+| `list_files` | list files and folders, relative to the working project | `backend/agent.py:923` |
+| `read_file` | read a file as numbered lines, with a range footer | `backend/agent.py:925` |
+| `write_file` | create or overwrite a file | `backend/agent.py:928` |
+| `edit_file` | replace a snippet that appears exactly once | `backend/agent.py:929` |
+| `glob_files` | find files by name pattern | `backend/agent.py:931` |
+| `grep_files` | search file contents with a regular expression | `backend/agent.py:932` |
+| `run_shell` | run a command in the project directory | `backend/agent.py:935` |
+| `skill` | read one skill's full instructions | `backend/agent.py:938` |
+| `bg_start` | start a long-running command in the background | `backend/agent.py:955` |
+| `bg_output` | read a background job's output | `backend/agent.py:957` |
+| `bg_stop` | stop a background job | `backend/agent.py:959` |
+| `fetch` | fetch a URL as readable text | `backend/agent.py:960` |
+| `browser` | drive a real browser | `backend/agent.py:962` |
+| `research` | a bounded multi-source check | `backend/agent.py:972` |
+| `evidence` | record or read a citable fact | `backend/agent.py:978` |
+| `task` | delegate to a sub-agent with its own context | `backend/agent.py:981` |
+| `mcp_list_servers` | list MCP servers and what their tools would cost | `backend/agent.py:985` |
+| `mcp_search_tools` | search the MCP catalogue by intent | `backend/agent.py:987` |
+| `mcp_activate_tools` | inject MCP schemas for a few turns | `backend/agent.py:990` |
+| `mcp_call` | call one MCP tool without paying its schema | `backend/agent.py:993` |
+| `memory_recall` | search durable memory | `backend/agent.py:1003` |
+| `memory_add` | propose a durable memory, pending review | `backend/agent.py:1006` |
+| `session_archive` | read the frozen archive of rows a compaction folded away | `backend/agent.py:1017` |
 
 ### Appended only when configured
 
@@ -55,7 +55,7 @@ otherwise the model is never told they exist.
 | `lsp_hover` | the documentation and inferred type at a position | `backend/lsp/tools.py:56` |
 
 Two more things happen without a tool call at all. A write that lands is sent to the server that owns
-that file, so a verdict is in flight while the turn carries on (`backend/agent.py:4088-4093`), and
+that file, so a verdict is in flight while the turn carries on (`backend/agent.py:4096-4101`), and
 before a turn that wrote files may call itself finished the pending verdicts settle and ride the
 closing call as a briefing (`backend/lsp/tools.py:135-165`). A server that says nothing is reported as
 silence, which the model reads as a missing verdict rather than as approval.
@@ -64,37 +64,37 @@ Two different numbers describe how many tools you are paying for, and the differ
 above. The profile table publishes 20 for a default install, which is the registry minus the two
 memory schemas and the archive reader, each priced in its own bucket instead
 (`backend/profiles.py:158-175`, `:271-273`). A fresh install with no MCP server configured actually
-sees 16, because the four helpers are also removed at request time (`backend/agent.py:1186-1204`). The
+sees 16, because the four helpers are also removed at request time (`backend/agent.py:1187-1205`). The
 published figure counts what the profile owns; the runtime figure counts what the model is offered.
 
 ## Five rules decide whether a tool is offered
 
 **1. A disabled tool is gone.** `disabledTools` in `~/.tacit/prefs.json` removes entries by name
-(`backend/agent.py:1140-1144`). The same list is what **Skills & Tools** edits.
+(`backend/agent.py:1141-1145`). The same list is what **Skills & Tools** edits.
 
 **2. A read-only caller loses the tools that can change things.** `READONLY_BLOCKED` holds
 `write_file`, `edit_file`, `run_shell`, `bg_start` and `bg_stop`, and adds `task`, `mcp_call`,
-`mcp_activate_tools` and `memory_add` (`backend/agent.py:836-844`). `evidence` keeps its read actions
+`mcp_activate_tools` and `memory_add` (`backend/agent.py:837-845`). `evidence` keeps its read actions
 but refuses `add`; `browser` keeps `open`, `text` and `links`, but refuses the mutating `click`,
-`type`, `screenshot` and `close` actions (`backend/agent.py:849-875`). Hiding a schema does not stop a
-call, so `readonly_guard` runs again at dispatch (`backend/agent.py:874-905`). Every caller also
+`type`, `screenshot` and `close` actions (`backend/agent.py:850-876`). Hiding a schema does not stop a
+call, so `readonly_guard` runs again at dispatch (`backend/agent.py:875-906`). Every caller also
 gets an `allowed_tools` set built from the exact schemas offered for that turn, and dispatch refuses
-any other name, including every tool in chat (`backend/agent.py:2839-2865`, `:2342-2344`).
+any other name, including every tool in chat (`backend/agent.py:2847-2873`, `:2343-2345`).
 
 **3. The MCP helpers appear only when a server is configured.** With nothing in `mcp.json` the four
 helpers are four dead ends that cost tokens and invite calls that can only fail
-(`backend/agent.py:1186-1204`). Presence is the gate, not connectivity: a configured but stopped server
+(`backend/agent.py:1187-1205`). Presence is the gate, not connectivity: a configured but stopped server
 still gets them, because listing and searching are how the model learns what it could start.
 
 **4. Memory tools follow the memory mode.** Both are removed when the mode is off
-(`backend/agent.py:1171-1175`). `memory_recall` is removed again in `explicit` mode, because that mode
+(`backend/agent.py:1172-1176`). `memory_recall` is removed again in `explicit` mode, because that mode
 injects what you approved and retrieves nothing, so the tool could only ever answer "not enabled"
-(`backend/agent.py:1186-1204`, `backend/memory_modes.py:26-29`).
+(`backend/agent.py:1187-1205`, `backend/memory_modes.py:26-29`).
 
 **5. The archive reader follows its own switch.** `session_archive` is removed when the archive
-switch is off (`backend/agent.py:1172-1176`), and the same gate is enforced again at dispatch, because
+switch is off (`backend/agent.py:1173-1177`), and the same gate is enforced again at dispatch, because
 a model that remembers the name from an earlier turn can still emit it and a refusal it can read is
-the honest answer (`backend/agent.py:2343-2346`). The switch lives in Settings > Tools and its
+the honest answer (`backend/agent.py:2344-2347`). The switch lives in Settings > Tools and its
 default is on: a fold the model cannot read back is the loss the person feels, and the reader is
 what makes a fold a reorganisation instead of a deletion (`backend/config.py:638-655`). It shipped
 off and paid nothing for it, which was the problem: the fold still happened. `TACIT_ARCHIVE_TOOL=0`
@@ -106,17 +106,17 @@ The description is the only documentation the model gets, so three of them carry
 live only in the code.
 
 `run_shell` states the shell and the operating system it is running on, read from config at the
-moment the registry is built (`backend/agent.py:938-957`). `research` quotes
+moment the registry is built (`backend/agent.py:939-958`). `research` quotes
 its own budget, `RESEARCH_ASPECTS`, `RESEARCH_STEPS` and `RESEARCH_TIMEOUT`, taken from
 `backend/config.py:315`, `:309` and `:313` rather than written into the sentence, so the description
-cannot drift away from the caps (`backend/agent.py:937-952`). `memory_add` says plainly that a
+cannot drift away from the caps (`backend/agent.py:938-953`). `memory_add` says plainly that a
 proposal lands pending review and is injected nowhere until you approve it
-(`backend/agent.py:987-993`).
+(`backend/agent.py:988-994`).
 
 ## Results have to say where they stopped
 
 Two reporting rules exist because a session showed what happens without them
-(`backend/agent.py:209-214`, `:309-312`).
+(`backend/agent.py:210-215`, `:310-313`).
 
 `read_file` ends with the range it actually delivered and the offset to continue from, so a partial
 read never reads as a whole file. `grep_files` searches exactly what it is pointed at: a file path
@@ -169,24 +169,24 @@ on the next start; running jobs are never pruned (`backend/extras.py:304-341`).
 
 ## Which tools can change your files
 
-`MUTATING` is `write_file`, `edit_file` and `run_shell` (`backend/agent.py:1007-1011`). The first use
+`MUTATING` is `write_file`, `edit_file` and `run_shell` (`backend/agent.py:1008-1012`). The first use
 of any of them in a turn takes a snapshot of the workspace before it runs, and the result says so
-(`backend/agent.py:1104-1129`, `:2355-2361`). `run_shell` is in that set because a command can rewrite
+(`backend/agent.py:1105-1130`, `:2356-2362`). `run_shell` is in that set because a command can rewrite
 the tree, and the sandbox layer reports every file a command changed regardless of which tool ran it.
 
 Snapshots are not agent tools. The agent cannot save its own work or rewind it; the undo belongs to
-the person using Tacit (`backend/agent.py:809-834`).
+the person using Tacit (`backend/agent.py:810-835`).
 
 ## The repeat guard
 
 The same call with the same arguments runs three times in a turn, and after that it is answered from
-cache instead (`backend/agent.py:1026-1055`). Four blocked repeats in a row ends the turn early and
+cache instead (`backend/agent.py:1027-1056`). Four blocked repeats in a row ends the turn early and
 spends the last round on the deliverable rather than counting down to the step cap
-(`backend/agent.py:3956-3966`).
+(`backend/agent.py:3964-3974`).
 
 `write_file` and `edit_file` are exempt from caching, because a repeated write may be a recovery and
 silently skipping a mutation the model asked for would make the harness lie about what it did to the
-project (`backend/agent.py:1018-1044`). `run_shell` is deliberately not exempt: the guard exists because
+project (`backend/agent.py:1019-1045`). `run_shell` is deliberately not exempt: the guard exists because
 one benchmark cell spent 26 of its 29 shell calls on refused repeats.
 
 ## Tools that exist but are not in the registry

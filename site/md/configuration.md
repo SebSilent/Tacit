@@ -108,7 +108,7 @@ changes nothing, because the line was never in memory.
 yours as well: Tacit ships no language servers and installs none, so the switch does nothing until
 `~/.tacit/lsp.json` names at least one (`backend/lsp/manager.py:51-75`). With either half missing the
 four `lsp_*` tool schemas are not appended to the request at all
-(`backend/agent.py:1225-1230`), which is what keeps the published per-profile figures true for an
+(`backend/agent.py:1226-1231`), which is what keeps the published per-profile figures true for an
 install that has no language server - the capability is absent, and so is its cost.
 
 Two of the three settings are patience, not correctness: `TACIT_LSP_TIMEOUT` bounds one request to a
@@ -135,10 +135,10 @@ a command that does not exist on this machine is reported as a failed server rat
 call. `extensions` decides which files the server owns; `languageId` is optional and defaults to the
 name. The same table is editable in **Settings > Skills & Tools**, which writes this file.
 
-A write that lands tells the owning server immediately (`backend/agent.py:4088-4093`), so its verdict
+A write that lands tells the owning server immediately (`backend/agent.py:4096-4101`), so its verdict
 is in flight while the turn carries on. Before a turn that wrote files is allowed to call itself
 finished, the pending verdicts settle and ride the closing call as a briefing
-(`backend/agent.py:3371-3377`, `backend/lsp/tools.py:135-165`): up to three files, their error lines
+(`backend/agent.py:3379-3385`, `backend/lsp/tools.py:135-165`): up to three files, their error lines
 named, and an explicit note where a server said nothing. The gate buys no extra round and never fails
 a write; it makes the last answer honest.
 
@@ -168,9 +168,9 @@ instead of only testing the happy path (`backend/proctools.py:118-130`).
 | `TACIT_PARALLEL_CALLS` | `4` | `backend/config.py:1336` |
 
 `TACIT_PARALLEL_CALLS` bounds how many tool calls of one round may run at once, 1 through 8.
-It is the concurrency cap of the scheduler (`backend/agent.py:4342-4367`): a model may answer one
+It is the concurrency cap of the scheduler (`backend/agent.py:4350-4380`): a model may answer one
 round with several calls, and the loop classifies every call by a policy table that stays out of
-the model-visible schemas (`backend/agent.py:4276-4339`). Read-only tools and delegations join a
+the model-visible schemas (`backend/agent.py:4284-4347`). Read-only tools and delegations join a
 bounded concurrent group; an unknown tool, a mutating tool or any call the table has not judged
 runs as a barrier, in the model's order, after the group before it has fully landed. The
 `evidence` tool shows how far an argument may reach: `add` (recording a fact) is a barrier while
@@ -205,7 +205,7 @@ Use it when a terminal reports a shell crash and the question is whose signal it
 | `TACIT_RESEARCH_TIMEOUT` | `240` | `backend/config.py:308` |
 
 These three are quoted inside the `research` tool's own description, read from the config rather
-than written out, so the sentence cannot drift away from the caps (`backend/agent.py:937-952`).
+than written out, so the sentence cannot drift away from the caps (`backend/agent.py:938-953`).
 
 ### Context and compaction
 
@@ -278,7 +278,7 @@ outright (`backend/config.py:1274-1279`).
 
 `TACIT_OS` and `TACIT_PLATFORM` let a test report a different operating system to the harness
 (`backend/config.py:13`, `:73`). They exist because the shell tool's description states the platform
-it runs on (`backend/agent.py:934-935`), and that sentence has to be testable.
+it runs on (`backend/agent.py:935-936`), and that sentence has to be testable.
 
 ## prefs.json
 
@@ -298,7 +298,7 @@ Plain JSON at `~/.tacit/prefs.json` (`backend/config.py:88`), written through
 | `reportMode` | `backend/config.py:624` | off by default. On, the standing prompt gains 317 characters, asked last, for the answer under a `## Report` heading, and the transcript folds everything above it away; a reply with no such heading is shown as working with the card stating that no report was written. Off, those characters are not in the prompt at all and the heading, if a model writes one anyway, is just a heading |
 | `allowVersionControl` | `backend/config.py:682` | absent means the agent may not run git |
 | `sudoEnabled` | `backend/sudo.py:341` | absent means no elevation; honoured only where `sudo` exists |
-| `disabledTools` | `backend/agent.py:1134-1144`, `backend/profiles.py:361` | tool names removed from the registry |
+| `disabledTools` | `backend/agent.py:1135-1145`, `backend/profiles.py:361` | tool names removed from the registry |
 | `archiveTool` | `backend/config.py:576` | the archive reader's switch; absent means on |
 | `queueWhileBusy` | `backend/config.py:1347` | a prompt typed during a running turn waits instead of being refused; absent means refused |
 | `lsp` | `backend/config.py:1398` | the language-server tools; absent means off, and a named server is still required |

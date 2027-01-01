@@ -312,5 +312,94 @@ class TestSwitch(Isolated):
         self.assertEqual(st["tasks"], 0)
 
 
+class TestAgentSurface(Isolated):
+    """The tools as the model meets them: gated schemas, consent before a write."""
+
+    def setUp(self):
+        super().setUp()
+        from backend import agent, schedule_tools
+        self.agent = agent
+        self.tools = schedule_tools
+        self.stub_sessions()
+
+    def test_the_schemas_appear_only_when_the_switch_is_on(self):
+        names = [t["function"]["name"] for t in self.agent.tools_for()]
+        self.assertIn("schedule_create", names)
+        os.environ["TACIT_SCHEDULE"] = "0"
+        off = [t["function"]["name"] for t in self.agent.tools_for()]
+        self.assertNotIn("schedule_list", off)
+        # The registry never grows: the published figures stay true.
+        self.assertEqual(len(self.agent.TOOLS), 24)
+
+    def test_a_read_only_caller_gets_no_scheduling_tools(self):
+        # A sub-agent that may not write must not be able to make the harness run
+        # work later either, so the whole set is withheld rather than trimmed.
+        self.assertEqual(self.tools.extra_schemas(readonly=True), [])
+        self.assertEqual(len(self.tools.extra_schemas(False)), 4)
+
+    def test_creating_without_consent_refuses_and_saves_nothing(self):
+        out = self.tools.run("schedule_create", {
+            "title": "Standup", "prompt": "note", "dtstart": "2026-01-05T09:00",
+            "rrule": "RRULE:FREQ=DAILY"}, {"session": "s-1"})
+        self.assertTrue(out.startswith("ERROR: CONSENT NEEDED"), out)
+        self.assertEqual(scheduler.tasks(), [])
+        self.assertIn("ask()", out)
+
+    def test_consent_granted_once_lets_the_first_task_through(self):
+        config.save_prefs({"scheduleConsent": True})
+        out = self.tools.run("schedule_create", {
+            "title": "Standup", "prompt": "note", "dtstart": "2026-01-05T09:00",
+            "rrule": "RRULE:FREQ=DAILY;COUNT=2"}, {"session": "s-1"})
+        self.assertIn("scheduled t_", out)
+        rows = scheduler.tasks()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["origin"], "s-1")
+
+    def test_list_and_view_are_honest_when_empty(self):
+        self.assertEqual(self.tools.run("schedule_list", {}, {}), "no scheduled tasks")
+        self.assertIn("ERROR", self.tools.run("schedule_view", {"id": "t_x"}, {}))
+
+    def test_edit_and_delete_through_the_tool(self):
+        config.save_prefs({"scheduleConsent": True})
+        created = scheduler.create("t", "note", "2026-01-05T09:00",
+                                   "RRULE:FREQ=DAILY", now=T0)
+        tid = created["task"]["id"]
+        out = self.tools.run("schedule_edit", {"id": tid, "active": False}, {})
+        self.assertIn("paused", out)
+        self.assertFalse(scheduler.get(tid)["active"])
+        out = self.tools.run("schedule_edit", {"id": tid, "delete": True}, {})
+        self.assertIn("removed", out)
+        self.assertEqual(scheduler.tasks(), [])
+
+    def test_a_bad_rule_is_refused_through_the_tool_too(self):
+        config.save_prefs({"scheduleConsent": True})
+        out = self.tools.run("schedule_create", {
+            "title": "t", "prompt": "p", "dtstart": "2026-01-05T09:00",
+            "rrule": "RRULE:FREQ=FORTNIGHTLY"}, {})
+        self.assertIn("outside what Tacit computes", out)
+
+    def test_the_switch_off_makes_the_tools_refuse(self):
+        os.environ["TACIT_SCHEDULE"] = "0"
+        self.assertIn("scheduled tasks are off",
+                      self.tools.run("schedule_list", {}, {}))
+
+    def test_reading_the_schedule_may_overlap_and_writing_may_not(self):
+        self.assertEqual(self.agent.tool_policy("schedule_list"), self.agent.POLICY_READONLY)
+        self.assertEqual(self.agent.tool_policy("schedule_view"), self.agent.POLICY_READONLY)
+        for name in ("schedule_create", "schedule_edit"):
+            self.assertEqual(self.agent.tool_policy(name), self.agent.POLICY_EXCLUSIVE)
+
+    def test_call_tool_routes_the_names_it_was_shown(self):
+        out = {}
+        ctx = {"session": "s-9", "project": ""}
+        list(self.agent.call_tool("schedule_list", {}, ctx, out, {"id": "c1"}))
+        self.assertEqual(out["result"], "no scheduled tasks")
+        out = {}
+        list(self.agent.call_tool("schedule_create",
+                                 {"title": "t", "prompt": "p", "dtstart": "2026-01-05T09:00"},
+                                 ctx, out, {"id": "c2"}))
+        self.assertIn("CONSENT", out["result"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -52,6 +52,14 @@ async def lifespan(app: FastAPI):
         analyzer.sync_worker()
     except Exception:
         pass
+    # Scheduled tasks: one daemon thread, the server's loop handed to it so a
+    # delivery can publish, and nothing at all when the switch is off. A task whose
+    # time passed while the server was down fires once here, not retroactively.
+    try:
+        from . import scheduler
+        scheduler.start(asyncio.get_running_loop())
+    except Exception:
+        pass
     # Start autoupdater background task
     autoupdater_task = None
     try:
@@ -72,6 +80,13 @@ async def lifespan(app: FastAPI):
     try:
         from . import lsp as _lsp
         _lsp.shutdown_all()
+    except Exception:
+        pass
+    # Stop the scheduler before the turn registry goes away, so a task that came
+    # due during shutdown cannot start a turn nobody is left to drive.
+    try:
+        from . import scheduler as _scheduler
+        _scheduler.stop()
     except Exception:
         pass
     # A plan is an in-process thread, so it dies with the server whether this

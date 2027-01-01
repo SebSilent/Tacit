@@ -89,9 +89,9 @@ is recorded as the first entry of the new ledger (`backend/audit.py:115-134`). Y
 
 A provider key goes to `~/.tacit/.env`, is masked in the interface, and the agent's own file tools
 refuse the path: `DENY_NAMES` is `{".env", "models.json", "secrets.json", "secret.key"}` and
-`DENY_PARTS` is `.git`, `__pycache__`, `node_modules`, `.venv`, `venv` (`backend/agent.py:25-26`,
-enforced at `:47-52`). A protected name is refused whether the call would read or write it
-(`backend/agent.py:51`).
+`DENY_PARTS` is `.git`, `__pycache__`, `node_modules`, `.venv`, `venv` (`backend/agent.py:26-27`,
+enforced at `:48-53`). A protected name is refused whether the call would read or write it
+(`backend/agent.py:52`).
 
 **The sudo password is stored encrypted, and that is a smaller claim than it sounds.**
 `secrets.json` holds it under an HMAC-SHA256 keystream with an encrypt-then-MAC tag, and `secret.key`
