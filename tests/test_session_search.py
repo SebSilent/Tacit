@@ -243,5 +243,111 @@ class TestLimits(Isolated):
         self.assertLessEqual(len(session_search.search("flarb", limit=10000)["hits"]), 100)
 
 
+class TestSearchRoute(Isolated):
+    """The sidebar box's endpoint: the same answers, for a person rather than a model."""
+
+    def setUp(self):
+        super().setUp()
+        from backend.routers import api
+        self.api = api
+
+    def test_a_blank_query_returns_nothing_rather_than_everything(self):
+        self.session("s1", title="t", messages=[user("hello")])
+        d = self.api.sessions_search(q="   ")
+        self.assertTrue(d["ok"])
+        self.assertEqual(d["hits"], [])
+
+    def test_hits_carry_the_snippet_and_spans_the_front_end_marks(self):
+        text = "the flarb widget broke on Tuesday"
+        self.session("s1", title="Widget trouble", messages=[user(text)])
+        d = self.api.sessions_search(q="flarb")
+        hit = d["hits"][0]
+        self.assertEqual(hit["sid"], "s1")
+        self.assertEqual(hit["title"], "Widget trouble")
+        for a, b in hit["spans"]:
+            self.assertEqual(hit["snippet"][a:b], "flarb")
+
+    def test_the_limit_and_the_project_filter_travel_as_query_args(self):
+        for i in range(4):
+            self.session(f"s{i}", title="flarb", project="/p/a", messages=[user("flarb")])
+        self.session("b1", title="flarb", project="/p/b", messages=[user("flarb")])
+        self.assertEqual(len(self.api.sessions_search(q="flarb", limit=2)["hits"]), 2)
+        one = self.api.sessions_search(q="flarb", project="/p/b")
+        self.assertEqual([h["sid"] for h in one["hits"]], ["b1"])
+
+    def test_a_search_needs_no_switch_of_its_own(self):
+        # The person's own box is not gated: it reads this machine's files and
+        # shows them to the person who wrote them. Only the agent's tool is.
+        os.environ.pop("TACIT_SESSION_SEARCH", None)
+        self.session("s1", title="zompim", messages=[user("zompim")])
+        self.assertEqual([h["sid"] for h in self.api.sessions_search(q="zompim")["hits"]],
+                         ["s1"])
+
+
+class TestAgentSurface(Isolated):
+    """The tool as the model meets it: gated on, honest when empty."""
+
+    def setUp(self):
+        super().setUp()
+        from backend import agent
+        self.agent = agent
+        self._env = os.environ.get("TACIT_SESSION_SEARCH")
+        self.addCleanup(self._reset)
+
+    def _reset(self):
+        if self._env is None:
+            os.environ.pop("TACIT_SESSION_SEARCH", None)
+        else:
+            os.environ["TACIT_SESSION_SEARCH"] = self._env
+
+    def test_off_by_default_and_named_when_on(self):
+        os.environ.pop("TACIT_SESSION_SEARCH", None)
+        self.assertEqual(session_search.extra_schemas(), [])
+        os.environ["TACIT_SESSION_SEARCH"] = "1"
+        names = [t["function"]["name"] for t in self.agent.tools_for()]
+        self.assertIn("session_search", names)
+
+    def test_the_registry_never_grows(self):
+        # The published per-profile figures are measured from the registry, so an
+        # appended tool must leave its length alone.
+        os.environ["TACIT_SESSION_SEARCH"] = "1"
+        self.assertEqual(len(self.agent.TOOLS), 24)
+
+    def test_a_read_only_caller_keeps_the_tool(self):
+        os.environ["TACIT_SESSION_SEARCH"] = "1"
+        self.assertEqual(len(session_search.extra_schemas(readonly=True)), 1)
+
+    def test_run_answers_with_marked_spans(self):
+        os.environ["TACIT_SESSION_SEARCH"] = "1"
+        self.session("s1", title="the flarb decision", messages=[user("why flarb?")])
+        out = session_search.run({"query": "flarb"})
+        self.assertIn("[flarb]", out)
+        self.assertIn("s1", out)
+
+    def test_run_is_honest_when_nothing_matches(self):
+        os.environ["TACIT_SESSION_SEARCH"] = "1"
+        self.session("s1", title="t", messages=[user("hello")])
+        self.assertIn("no session matches", session_search.run({"query": "nothere"}))
+
+    def test_call_tool_routes_the_name(self):
+        os.environ["TACIT_SESSION_SEARCH"] = "1"
+        self.session("s1", title="zompim", messages=[user("zompim")])
+        out = {}
+        list(self.agent.call_tool("session_search", {"query": "zompim"},
+                                  {"session": "s", "project": ""}, out, {"id": "c1"}))
+        self.assertIn("zompim", out["result"])
+
+    def test_call_tool_refuses_when_switched_off(self):
+        os.environ["TACIT_SESSION_SEARCH"] = "0"
+        out = {}
+        list(self.agent.call_tool("session_search", {"query": "x"},
+                                  {"session": "s", "project": ""}, out, {"id": "c2"}))
+        self.assertIn("ERROR", out["result"])
+
+    def test_it_is_a_read_in_the_scheduler(self):
+        self.assertEqual(self.agent.tool_policy("session_search"),
+                         self.agent.POLICY_READONLY)
+
+
 if __name__ == "__main__":
     unittest.main()

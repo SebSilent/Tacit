@@ -3554,6 +3554,62 @@ body.compacting #sendBtn { opacity: .55; cursor: progress; }
   height: 13px;
   flex: none;
 }
+
+/* Transcript hits, drawn under the title filter by the same keystroke. Quiet by
+   design: this is a lookup, not a panel, and the person's eye should land on the
+   marked words rather than on chrome around them. */
+.xsearch {
+  margin: 0 var(--sp-7) var(--sp-5);
+}
+.xsearch-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.xsearch-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--rd-4);
+  padding: var(--sp-4) var(--sp-5);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.xsearch-row:hover {
+  background: var(--bg-2);
+  border-color: var(--line-2);
+}
+.xs-title {
+  font-size: var(--fs-3);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.xs-snip {
+  font-size: var(--fs-2);
+  color: var(--muted);
+  line-height: 1.45;
+}
+.xs-snip mark {
+  background: color-mix(in srgb, var(--accent) 26%, transparent);
+  color: var(--text);
+  border-radius: var(--rd-2);
+  padding: 0 var(--sp-2);
+}
+.xs-meta {
+  font-size: var(--fs-2);
+  color: var(--fadetext);
+  font-family: var(--mono);
+}
+.xs-flash {
+  outline: 1px solid var(--accent);
+  outline-offset: var(--sp-2);
+}
 .session-search input {
   min-width: 0;
   flex: 1;

@@ -3824,10 +3824,92 @@ $('#sidebarToggle').addEventListener('click', () => {
 // drawn. Enter on the field or the focus shortcut below lands on it, so a
 // person with four hundred sessions can reach a name in two keys.
 sessionFilterInput = $('#sessionSearch');
+// ── transcript hits under the filter ─────────────────────────────────
+// The filter answers "which session is called X". This answers "which session
+// said Y", which is the question after a few hundred turns. One box, two kinds
+// of answer, because a person searching their own history should not have to
+// know which of the two they meant.
+const xsearchBox = $('#xsearch'), xsearchList = $('#xsearchList'), xsearchCount = $('#xsearchCount');
+let xsearchSeq = 0;
+
+function markSpans(text, spans) {
+  // The server sends exact [start, end) offsets into this snippet, so the marks
+  // are the match rather than a re-guess of it.
+  let out = '', cur = 0;
+  (spans || []).forEach((sp) => {
+    const a = sp[0], b = sp[1];
+    if (a < cur || b > text.length) return;
+    out += esc(text.slice(cur, a)) + '<mark>' + esc(text.slice(a, b)) + '</mark>';
+    cur = b;
+  });
+  return out + esc(text.slice(cur));
+}
+
+function renderXSearch(hits, why) {
+  if (!xsearchBox) return;
+  const rows = hits || [];
+  xsearchBox.hidden = !rows.length;
+  if (xsearchCount) xsearchCount.textContent = String(rows.length) + (why ? ' +' : '');
+  if (!xsearchList) return;
+  xsearchList.innerHTML = rows.map((h) => `
+    <button class="xsearch-row" data-sid="${esc(h.sid)}" data-mid="${esc(h.mid || '')}">
+      <span class="xs-title">${esc(h.title || h.sid)}</span>
+      <span class="xs-snip">${markSpans(h.snippet || '', h.spans)}</span>
+      <span class="xs-meta">${esc(h.field)} · ${esc(fmtDay(h.updated))}${h.truncated ? ' · partial' : ''}</span>
+    </button>`).join('');
+}
+
+function fmtDay(ts) {
+  if (!ts) return '?';
+  const d = new Date(ts * 1000);
+  return isNaN(d) ? '?' : d.toLocaleDateString();
+}
+
+function fetchXSearch(q) {
+  if (!xsearchBox) return;
+  if (!q || q.trim().length < 2) { renderXSearch([]); return; }
+  // A response that arrives after a newer keystroke is discarded rather than
+  // drawn: the box shows what the last query asked for, or nothing.
+  const seq = ++xsearchSeq;
+  fetch('/api/sessions/search?q=' + encodeURIComponent(q) + '&limit=12')
+    .then((r) => r.json())
+    .then((d) => { if (seq === xsearchSeq) renderXSearch(d.hits, d.truncated ? d.why : ''); })
+    .catch(() => { if (seq === xsearchSeq) renderXSearch([]); });
+}
+
+let xsearchTimer = null;
+if (xsearchList) xsearchList.addEventListener('click', (e) => {
+  const row = e.target.closest('.xsearch-row');
+  if (!row) return;
+  const sid = row.dataset.sid;
+  if (sid !== activeId) switchSession(sid);
+  closeDrawer();
+  // Land on the message that matched, not on the top of the transcript. The mid
+  // is the stored row's own id, so the index is looked up rather than guessed.
+  setTimeout(() => {
+    const s = sessions.find((x) => x.id === sid);
+    if (!s) return;
+    const idx = (s.messages || []).findIndex((m) => m && m.mid === row.dataset.mid);
+    const el = messagesEl.querySelectorAll('.msg')[Math.max(0, idx)];
+    if (el) {
+      el.scrollIntoView({ block: 'center' });
+      el.classList.add('xs-flash');
+      setTimeout(() => el.classList.remove('xs-flash'), 1600);
+    }
+  }, 120);
+});
+
 if (sessionFilterInput) {
-  sessionFilterInput.addEventListener('input', () => renderSessionList());
+  sessionFilterInput.addEventListener('input', () => {
+    renderSessionList();
+    clearTimeout(xsearchTimer);
+    const q = sessionFilterInput.value;
+    xsearchTimer = setTimeout(() => fetchXSearch(q), 220);
+  });
   sessionFilterInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { sessionFilterInput.value = ''; renderSessionList(); }
+    if (e.key === 'Escape') {
+      sessionFilterInput.value = ''; renderSessionList(); renderXSearch([]);
+    }
     if (e.key === 'Enter') {
       e.preventDefault();                       // it is a browser default on search-less text too
       const first = sessionListEl.querySelector('.session-item:not(.folder)');

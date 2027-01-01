@@ -12,7 +12,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 
 <title>Tacit</title>
-<link rel="stylesheet" href="/static/style.css?v=57">
+<link rel="stylesheet" href="/static/style.css?v=58">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='%237c6cf0' d='M8 4 2 12l6 8 1.6-1.2L4.8 12l4.8-6.8zm8 0-1.6 1.2 4.8 6.8-4.8 6.8L16 20l6-8z'/></svg>">
 </head>
 <body>
@@ -40,6 +40,13 @@
       <input id="sessionSearch" type="text" placeholder="Filter sessions" spellcheck="false" autocomplete="off" aria-label="Filter sessions">
       <span class="ho-count" id="sessionCount">0</span>
     </label>
+    <!-- Transcript hits, under the title filter that already exists. The filter
+         answers "which session is called X"; this answers "which session said Y",
+         which is the question a person actually has after a few hundred turns. -->
+    <div class="xsearch" id="xsearch" hidden>
+      <div class="section-label">In transcripts <span class="ho-count" id="xsearchCount"></span></div>
+      <div class="xsearch-list" id="xsearchList"></div>
+    </div>
     <nav class="session-list" id="sessionList"></nav>
 
     <div class="section-label">Mode</div>
@@ -466,7 +473,7 @@
 </div>
 <script src="/static/transport.js?v=48"></script>
   <script src="/static/markdown.js?v=2"></script>
-  <script src="/static/app.js?v=62"></script>
+  <script src="/static/app.js?v=63"></script>
 <script src="/static/git.js?v=16"></script>
 <script src="/static/harness.js?v=29"></script>
 <script src="/static/platform.js?v=31"></script>

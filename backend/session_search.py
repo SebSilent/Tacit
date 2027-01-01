@@ -247,3 +247,54 @@ def _mark(text: str, spans: list[tuple[int, int]]) -> str:
         cursor = b
     out.append(text[cursor:])
     return "".join(out)
+
+
+# ── the agent's tool ────────────────────────────────────────────────────────
+# One read-only tool, offered only while the switch is on. Searching another
+# session is a different kind of reach from searching this one: the transcripts it
+# surfaces may belong to other projects, so it is off by default and the person
+# turns it on deliberately (`TACIT_SESSION_SEARCH`, or the `sessionSearch` pref).
+TOOL_NAME = "session_search"
+
+_SCHEMA = {"type": "function", "function": {
+    "name": TOOL_NAME,
+    "description": (
+        "Search every session this machine holds, not just the current one, and "
+        "return ranked snippets with the matched words marked. Use it when the "
+        "task refers to work the person did before - a decision, a file path, an "
+        "error message - that is not in this conversation. A quoted phrase must "
+        "appear verbatim; bare words are all required."),
+    "parameters": {"type": "object", "properties": {
+        "query": {"type": "string"},
+        "limit": {"type": "integer"},
+        "project": {"type": "string",
+                    "description": "restrict to sessions opened in this folder"}},
+        "required": ["query"]}}}
+
+
+def available() -> bool:
+    try:
+        return bool(config.session_search_enabled())
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def extra_schemas(readonly: bool = False) -> list[dict]:
+    """The schema to append, or none.
+
+    Read-only callers keep it: this reads stored text and changes nothing, which
+    is exactly what read-only permits.
+    """
+    return [dict(_SCHEMA)] if available() else []
+
+
+def run(args: dict, ctx: dict | None = None) -> str:
+    # The switch is enforced at the call as well as at the schema, because a model
+    # that remembers the name from an earlier session can still emit it.
+    if not available():
+        return ("ERROR: cross-session search is off; the setting is `sessionSearch` "
+                "(TACIT_SESSION_SEARCH)")
+    args = args or {}
+    res = search(str(args.get("query") or ""), int(args.get("limit") or 20),
+                 project=args.get("project") or None)
+    return as_text(res, str(args.get("query") or ""))

@@ -15,8 +15,8 @@ from pathlib import Path
 
 from . import (archive, audit, brain as brain_mod, budget as budget_mod, config, extras, guidance,
                lsp as lsp_mod, mcp_registry, memory_modes, memory_store, metrics, model_settings,
-               plugin_manager, policy as policy_mod, sandbox, schedule_tools, session_memory, skills,
-               store, sudo, thinking)
+               plugin_manager, policy as policy_mod, sandbox, schedule_tools, session_memory,
+               session_search, skills, store, sudo, thinking)
 from . import tokens as token_mod
 from .ai import engine, prompts
 
@@ -1228,7 +1228,9 @@ def tools_for(readonly: bool = False, depth: int = 0) -> list[dict]:
     # (`backend/lsp/tools.py`). That is what keeps the published per-profile
     # figures true for the install that has no language server, which is every
     # install until someone adds one.
-    return rows + lsp_mod.tools.extra_schemas(readonly) + schedule_tools.extra_schemas(readonly)
+    for appended in (lsp_mod.tools, schedule_tools, session_search):
+        rows.extend(appended.extra_schemas(readonly))
+    return rows
 
 
 def _size(msg: dict) -> int:
@@ -2393,6 +2395,10 @@ def call_tool(name: str, args: dict, ctx: dict, out: dict, call: dict | None = N
     # answered with the real refusal rather than "unknown tool".
     if name in schedule_tools.SCHEDULE_TOOL_NAMES:
         out["result"] = _clip(schedule_tools.run(name, args or {}, ctx),
+                              config.TOOL_OUTPUT_LIMIT, ctx=ctx, label=name)
+        return
+    if name == session_search.TOOL_NAME:
+        out["result"] = _clip(session_search.run(args or {}, ctx),
                               config.TOOL_OUTPUT_LIMIT, ctx=ctx, label=name)
         return
     fn = EXECS.get(name)
@@ -4355,6 +4361,8 @@ _TOOL_POLICY = {
     # which is what the fail-closed default already gives it.
     "schedule_list": POLICY_READONLY,
     "schedule_view": POLICY_READONLY,
+    # Reading stored transcripts changes nothing, so it overlaps like any read.
+    "session_search": POLICY_READONLY,
 }
 
 _EVIDENCE_READ_ACTIONS = ("get", "list")

@@ -1446,3 +1446,14 @@ def schedule_tick() -> int:
     except (TypeError, ValueError):
         n = int(globals()["SCHEDULE_TICK"])
     return max(5, min(3600, n))
+
+
+# ── cross-session search ───────────────────────────────────────────────────
+# Reading other sessions is a different kind of reach from reading this one, so
+# the agent's tool is off by default; the person's own search box in the sidebar
+# needs no switch, because it never leaves the machine and costs no schema.
+def session_search_enabled() -> bool:
+    raw = os.environ.get("TACIT_SESSION_SEARCH")
+    if raw is None:
+        return bool(prefs().get("sessionSearch"))
+    return raw.strip().lower() in ("1", "true", "yes", "on")

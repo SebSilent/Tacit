@@ -1671,3 +1671,18 @@ async def schedule_consent(request: Request):
     body = await request.json()
     config.save_prefs({"scheduleConsent": bool(body.get("granted"))})
     return _ok(consent=bool(config.prefs().get("scheduleConsent")))
+
+
+# ── cross-session search ────────────────────────────────────────────────────
+# The person's own search box. It needs no switch: it reads this machine's files
+# and shows them to the same person who wrote them. The agent's tool is gated
+# separately, because there the reach is the model's rather than yours.
+
+@router.get("/api/sessions/search")
+def sessions_search(q: str = "", limit: int = 20, project: str = ""):
+    from .. import session_search
+    if not (q or "").strip():
+        return _ok(hits=[], scanned=0, truncated=False, why="")
+    res = session_search.search(q, limit, project=(project or None))
+    return _ok(hits=res["hits"], scanned=res["scanned"],
+               truncated=res["truncated"], why=res["why"])
