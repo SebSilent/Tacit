@@ -154,8 +154,8 @@ Rules:
 
 Acceptance:
 
-- `THEME_COUNT = 14` (10 dark, 4 light at this point) with all existing theme tests
-  green.
+- `THEME_COUNT = 11` at this point: ten dark (the three anchors plus seven authored)
+  and the one surviving light theme, with all existing theme tests green.
 - A new test asserts no two themes share a ground within a perceptual distance
   threshold, so a theme that is a rounding error on another cannot be added quietly.
 - The Appearance panel's dark group holds ten cards, and each renders correctly at
@@ -373,3 +373,109 @@ Each phase is one commit or two, pushed as it lands.
   string that says "seamless".
 - Widen the exceptions list in a guard test to make a phase pass. The exception is
   where the argument goes, and the argument has to be true.
+
+---
+
+## Findings
+
+Measured 2027-01-01 on the shipped tree (`0ce3fb9` + the trilingual README commits).
+Two sources: the stylesheet and scripts parsed for token and pattern facts, and real
+Chromium renders at 1440 / 1024 / 390 px of the running app plus a shell that loads
+`static/style.css` and measures computed styles per theme. Where a number comes from
+the shell rather than the app itself it says so, because a synthetic DOM flatters a
+layout the real app may fix elsewhere.
+
+### Themes
+
+22 `[data-theme]` blocks: 13 dark, 9 light, including the AAA pair. The stylesheet and
+the `THEMES` registry in `static/app.js` agree exactly, with no orphan id on either side.
+Every theme declares the full token set, none redefines the scale, and ground-to-raised
+separation sits
+between 1.05 (kinpaku-dark) and 1.10 (slate, contrast-light) - consistent, none too
+faint to read as a surface.
+
+### Contrast
+
+`--fadetext` against its own ground measures **3.36 to 4.11 in 19 of 22 themes**, below
+the 4.5 floor. Only `slate` (5.6), `contrast` (12.0) and `contrast-light` (10.9) clear
+it. That token is what actually renders as quiet text: the composer hint, the session
+filter's placeholder, `.xs-meta`, `.theme-group-label`. Body (13.4-21.0) and secondary
+(5.9-17.1) clear AA everywhere, so the failure is confined to the deliberately quiet
+tier - which is still the tier a person has to read to know what a control costs.
+
+### Motion
+
+22 raw duration or curve occurrences on 11 lines, sitting beside a complete `--dur-*` /
+`--ease-*` scale that 90% of the sheet already uses. Five keyframes: three are status
+pulses (`s-dot-pulse`, `tokPulse`, `dgPulse`) and earn their place, `toast-in` is an
+arrival, and `ask-hint-flicker` animates `border-color` and `box-shadow`, which is paint
+work per frame. Three transitions animate `width` (style.css:1467, 5007, 5246) - layout
+every frame. The blanket `prefers-reduced-motion` rule at 6090 does cover animations and
+transitions, and it is the right shape: one rule, not per-selector opt-outs.
+
+### Icons
+
+Nine controls whose entire content is a typed character - `▸` (app.js:3437), `×`
+(app.js:4239, git.js:212, harness.js:296, platform.js:513, 1133, 1526, 1853), `✕`
+(index.html:159) - plus two state glyphs (`✓`/`○` at app.js:3520, `✓`/`✗` at
+delegation.js:117). Everywhere else the app draws its own SVG paths, so the mixed
+language is visible rather than merely inconsistent.
+
+### Browser surfaces
+
+Selection is themed once, globally, from `--accent` and `--on-accent`; one override
+(`.br-doc::selection`) uses `--bg-hover` instead, so a second selection colour exists in
+one panel. Caret colour is themed. Scrollbars are styled for WebKit only - four rules, no
+`scrollbar-color` or `scrollbar-width` - so Firefox shows default bars against a tinted
+ground. Focus-visible has one global 2px accent ring and five `outline: none` rules; four
+are documented and paired with a strengthened container indicator, which is the correct
+pattern, and one is a duplicate of another (`.session-search input` at 3617 and its
+`:focus-visible` at 3623).
+
+### Typography
+
+`--mono` is declared 74 times against `--font` at 3, so the chrome reads as monospace by
+count rather than by choice, and both stacks are system faces. `tabular-nums` appears at
+10 selectors; the context meter, the token counts and the tool-card durations are covered,
+the byte sizes in the trash and snapshot panels are not.
+
+### Layout
+
+`.main { min-width: 540px }` (style.css:1308). The comment above it explains how that
+number was measured, and it is the right number for the top bar. It is also above the
+narrowest viewport the shell supports: in the rendered shell at 390px, `main`'s right edge
+lands at 540, so the column overflows by roughly 150px. The sidebar goes absolute below
+760px, which removes the second cause but not the floor.
+
+### Weight
+
+677,206 raw / 187,516 gzipped across `static/`, against budgets of 672,000 / 188,000 for
+the page and 704,000 / 195,000 shipped. The page figure is at the line the last
+measurement raised it to, with about 1.4 KB of room left before the budget is a warning
+rather than a fact.
+
+### Strings
+
+`check_prose.py --all` reports 2 banned hits (both inside regex character classes in
+app.js, where the em dash is data, not prose) and 45 warnings. The warnings are
+concentrated in the settings and configuration pages, which is where the UI copy lives.
+
+### Suite baseline
+
+2447 tests, 7 failures, unchanged from the tree before this plan: 3 in
+`test_evidence`, 2 in `test_mechanism_switches`, 2 in `TestCommitIdentity`.
+
+### What each later phase now has to answer
+
+- Phase 4 and 5: the `--fadetext` floor, per theme, with the quiet tier raised to 4.5 and
+  a guard test that fails if a new theme ships below it.
+- Phase 6: 22 raw durations to zero, `ask-hint-flicker` off paint properties, the three
+  `width` transitions moved to transform or a bounded grid change.
+- Phase 7: `scrollbar-color` and `scrollbar-width` for Firefox, the duplicate
+  `outline: none` removed, `tabular-nums` on the byte counts, and the second selection
+  colour either justified in `DESIGN.md` or gone.
+- Phase 8: eleven glyph occurrences to authored paths, one stroke weight.
+- Phase 9: the 45 warnings brought down, never up, and the banned list swept from UI
+  strings with a test behind it.
+- Phase 11: the 540px floor reconciled with a 390px viewport, and the weight budget
+  re-measured after the theme cut rather than nudged.
