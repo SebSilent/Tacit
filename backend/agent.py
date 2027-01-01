@@ -3083,6 +3083,11 @@ def _run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fal
     guarantee = policy_mod.deliver(mode)
     written: set = set()
     pending: list = []
+    # Full paths this turn wrote that a configured language server owns. The stop
+    # gate asks those servers what they think of them before the turn is allowed
+    # to call itself finished; with no server configured the set stays empty and
+    # the gate is inert, costing no call and no time.
+    lsp_written: list = []
     # Verification evidence, not a boolean: every successful shell run records
     # its identity, exit outcome and time, and "verified" means a recorded run
     # happened AFTER the most recent successful write. Two facts follow from the
@@ -3357,6 +3362,18 @@ def _run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fal
                 return
         # P3.2: the closing directive speaks in the harness voice.
         extra = [{"role": "system", "content": guidance.closing()}]
+        # The stop gate. A turn that wrote files a configured language server
+        # owns asks that server one last time before it is allowed to call the
+        # work finished: a report of success written while the compiler still
+        # sees a syntax error is the failure this whole layer exists to close.
+        # It buys no extra round and costs nothing when nothing is configured -
+        # the verdict rides the closing call the turn was going to make anyway.
+        if lsp_written:
+            note = lsp_mod.tools.gate(lsp_written, project)
+            if note:
+                extra.append({"role": "system", "content": note})
+                yield {"type": "notify", "level": "info",
+                       "message": "language-server verdicts added to the closing call"}
         if capsule_on:
             ask = _capsule.view(caps.get("standing"), caps["goal"],
                                 caps.get("state") or "",
@@ -4054,6 +4071,12 @@ def _run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fal
                     # verifies anything about it, which is why verified is
                     # recomputed here and not only when a check lands.
                     _reverify()
+                    # Tell the language server now, so its verdict is in flight
+                    # by the time the turn tries to end. It never waits here and
+                    # it never fails a write that already landed.
+                    if c["name"] in WRITE_TOOLS and lsp_mod.tools.note_write(here, project):
+                        if here not in lsp_written:
+                            lsp_written.append(here)
             messages.append({"role": "tool", "tool_call_id": c["id"], "content": result})
             # Verification evidence: only a real execution counts, and only the
             # shell can be one. Reading a file, or listing the directory, is not

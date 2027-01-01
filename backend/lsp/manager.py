@@ -164,6 +164,9 @@ def _client(lang: str, root: str | None) -> LspClient:
     try:
         client.start(to_uri(root))
     except LspError as e:
+        # A half-started server is still a running process: stopping it here is
+        # what keeps a broken binary from leaving one child per attempt behind.
+        client.stop()
         with _LOCK:
             _failures[lang] = (str(e), time.time())
         raise
@@ -242,6 +245,16 @@ def diagnostics(path: str, wait: float | None = None,
         return {"ok": False, "error": str(e)}
     budget = float(wait if wait is not None else config.lsp_wait())
     got = client.wait_for("textDocument/publishDiagnostics", budget)
+    if not client.alive():
+        # A server that died mid-question is a broken capability, not a file
+        # with nothing wrong with it. Silence from a live server means "no
+        # verdict arrived"; this means "there was nobody left to ask", and the
+        # two must not reach the model in the same words.
+        client.stop()
+        with _LOCK:
+            _clients.pop(lang, None)
+            _failures[lang] = (client.dead_reason or "the server stopped", time.time())
+        return {"ok": False, "error": client.dead_reason or "the server stopped"}
     mine = next((p for p in got if str(p.get("uri", "")).split("#")[0] == uri), None)
     if mine is None and got:
         mine = got[-1]
@@ -320,6 +333,106 @@ def _locations(res) -> list[dict]:
     return out[:50]
 
 
+# Verdicts the servers have pushed, and the files still owed one. A write marks
+# a file dirty; a pushed verdict clears it. Without the dirty set a turn could
+# read a stale verdict as a fresh one and call a broken file clean.
+_latest: dict[str, list[dict]] = {}
+_dirty: set[str] = set()
+
+
+def _drain() -> None:
+    """Move every pushed diagnostics notification into the cache."""
+    with _LOCK:
+        clients = list(_clients.items())
+    for lang, client in clients:
+        if not client.alive():
+            continue
+        for params in client.take_notifications("textDocument/publishDiagnostics"):
+            uri = str(params.get("uri") or "")
+            if not uri:
+                continue
+            items = []
+            for d in (params.get("diagnostics") or [])[:40]:
+                rng = ((d.get("range") or {}).get("start") or {})
+                items.append({"severity": SEVERITY.get(d.get("severity"), "report"),
+                              "line": int(rng.get("line", -1)) + 1,
+                              "message": str(d.get("message") or "").strip()[:400],
+                              "source": d.get("source") or ""})
+            _latest[uri] = items
+
+
+def note_write(path: str, root: str | None = None) -> None:
+    """A file just changed on disk: re-send it and mark it owed a verdict.
+
+    Never waits, never raises. A write that a server could not be told about is
+    a missing verdict at the stop gate later, which the gate reports as silence;
+    it is never a reason to fail the write that already landed.
+    """
+    if not config.lsp_enabled():
+        return
+    lang = language_for(path)
+    if not lang:
+        return
+    try:
+        client = _client(lang, root)
+        uri = _open_doc(client, lang, path, root)
+        _dirty.add(uri)
+        _uris[str(path)] = uri
+    except (LspError, OSError):
+        return
+
+
+def settle(paths, wait: float | None = None, root: str | None = None) -> list[dict]:
+    """Collect the verdicts owed for these files, waiting only while they are owed.
+
+    Returns one entry per file that a server owns: `state` is `clean` (a verdict
+    with nothing in it), `errors` (a verdict with at least one error), `warnings`
+    or `silent` (nothing arrived inside the budget). `silent` is the answer the
+    caller must not read as a pass, and the wording says so.
+    """
+    if not config.lsp_enabled():
+        return []
+    wanted: dict[str, str] = {}
+    for path in paths or []:
+        uri = _uris.get(str(path))
+        if uri is None and str(path) in _dirty:
+            uri = str(path)
+        if uri is None:
+            lang = language_for(path)
+            if not lang:
+                continue
+            try:
+                uri = to_uri(path, root)
+            except OSError:
+                continue
+        wanted[uri] = str(path)
+    if not wanted:
+        return []
+    budget = float(wait if wait is not None else config.lsp_wait())
+    deadline = time.time() + max(0.0, budget)
+    while True:
+        _drain()
+        if not any(uri in _dirty for uri in wanted) or time.time() >= deadline:
+            break
+        time.sleep(0.05)
+    _drain()
+    out = []
+    for uri, path in wanted.items():
+        with _LOCK:
+            items = _latest.get(uri)
+            owed = uri in _dirty
+            _dirty.discard(uri)
+        if items is None:
+            out.append({"path": path, "state": "silent", "items": []})
+            continue
+        errs = [d for d in items if d["severity"] == "error"]
+        warns = [d for d in items if d["severity"] == "warning"]
+        state = ("errors" if errs else "warnings" if warns else "clean")
+        out.append({"path": path, "state": state, "items": items,
+                    "errors": errs, "fresh": not owed})
+    return out
+
+
 def status() -> dict:
     """What is configured, what is running, and what failed to start."""
     with _LOCK:
@@ -330,9 +443,20 @@ def status() -> dict:
 
 
 def shutdown_all() -> None:
+    """Stop every server and drop everything this module remembers.
+
+    Called on server shutdown, and the tests' only way back to a clean slate:
+    the failure backoff, the URI cache and the owed-verdict set all outlive one
+    request by design, so without this a stopped server would still look broken
+    to the next caller.
+    """
     with _LOCK:
         clients = list(_clients.values())
         _clients.clear()
         _opened.clear()
+        _failures.clear()
+        _latest.clear()
+        _uris.clear()
+    _dirty.clear()
     for c in clients:
         c.stop()

@@ -67,6 +67,13 @@ async def lifespan(app: FastAPI):
         session_runtime.shutdown()
     except Exception:
         pass
+    # Language servers are children too. Left running, a stopped server's servers
+    # outlive it and the next start spawns a second set against the same files.
+    try:
+        from . import lsp as _lsp
+        _lsp.shutdown_all()
+    except Exception:
+        pass
     # A plan is an in-process thread, so it dies with the server whether this
     # goes well or badly. Flagging each one as aborted is what keeps the
     # snapshot the transcript saved from claiming, after a restart, that a plan

@@ -83,9 +83,11 @@ class LspClient:
         if proc is None:
             return
         try:
-            if proc.poll() is None:
-                self.notify("shutdown", None)
-                self.notify("exit", None)
+            if proc.poll() is None and proc.stdin:
+                for method in ("shutdown", "exit"):
+                    proc.stdin.write(protocol.encode({"jsonrpc": "2.0",
+                                                     "method": method, "params": None}))
+                proc.stdin.flush()
                 proc.wait(timeout=2.0)
         except Exception:  # noqa: BLE001 - a server that will not exit is killed
             pass
@@ -94,6 +96,13 @@ class LspClient:
                 try:
                     proc.kill()
                 except OSError:
+                    pass
+                # Reap it. A killed child that was never waited on is still a
+                # running process to the interpreter, and the garbage collector
+                # says so at the least convenient moment.
+                try:
+                    proc.wait(timeout=1.0)
+                except Exception:  # noqa: BLE001
                     pass
             for stream in (proc.stdin, proc.stdout):
                 try:

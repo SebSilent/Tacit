@@ -84,6 +84,55 @@ def _root(ctx: dict | None) -> str | None:
     return (ctx or {}).get("project") or None
 
 
+# How many files and how many lines the stop gate is allowed to name. Upstream
+# bounds this at three notes for the same reason: past that the verdict stops
+# informing the answer and starts being the answer.
+GATE_FILES = 3
+GATE_LINES = 6
+
+
+def note_write(path: str, root: str | None = None) -> bool:
+    """Tell the owning server about a write. False when no server owns the file,
+    which is the common case and costs nothing."""
+    if not available() or not manager.language_for(path):
+        return False
+    manager.note_write(path, root)
+    return True
+
+
+def gate(paths, root: str | None = None) -> str:
+    """The stop gate's note: what the servers say about the files this turn wrote.
+
+    Empty string when there is nothing to say - no server, no owned files, and
+    every owned file clean. Otherwise a short briefing that rides the closing
+    call the turn was going to make anyway: the gate does not buy a new round,
+    it makes the last one honest.
+    """
+    if not available():
+        return ""
+    owned = [p for p in (paths or []) if manager.language_for(p)]
+    if not owned:
+        return ""
+    try:
+        verdicts = manager.settle(owned, root=root)
+    except Exception:  # noqa: BLE001 - a dead server is a missing verdict, not a crash
+        return ""
+    bad = [v for v in verdicts if v["state"] in ("errors", "warnings")]
+    quiet = [v for v in verdicts if v["state"] == "silent"]
+    if not bad and not quiet:
+        return ""
+    lines = ["Language-server verdicts on the files this turn wrote:"]
+    for v in bad[:GATE_FILES]:
+        for d in (v.get("items") or [])[:GATE_LINES]:
+            lines.append(f"- {v['path']} line {d['line']} {d['severity']}: {d['message']}")
+    if quiet:
+        lines.append("- no verdict arrived for: "
+                     + ", ".join(str(v["path"]) for v in quiet[:GATE_FILES])
+                     + " (the server was silent; that is not evidence the file works)")
+    lines.append("Fix what you can before you answer, or say plainly that these remain.")
+    return "\n".join(lines)
+
+
 def run(name: str, args: dict, ctx: dict | None = None) -> str:
     """One tool call, as a string the model reads. Errors say ERROR: so the
     loop's own text rule marks the card failed."""
