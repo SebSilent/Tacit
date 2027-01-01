@@ -1542,6 +1542,21 @@ function handle(m) {
       ensureStreamingBubble();
       break;
     }
+    case 'text_reset':
+      // The harness discarded a round whose stream died before it executed
+      // anything. Its words come off the card too, or the resent attempt would
+      // splice two versions of one step into a single answer.
+      if (streaming) {
+        const c = streaming.el.querySelector('.msg-content');
+        const r = streaming.el.querySelector('.reason-body');
+        if (c) { c._raw = ''; c._dirty = true; c.textContent = ''; }
+        if (r) { r.textContent = ''; }
+        streaming.msg.content = '';
+        streaming.msg.reason = '';
+        scheduleStreamPaint();
+      }
+      break;
+
     case 'text':
       // Self-heal, the same guard 'reason' already had: a delta that arrives
       // with no card open used to be dropped on the floor, and the turn looked

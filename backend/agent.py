@@ -3150,7 +3150,7 @@ def _run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fal
     demanded = [0]
     forced = 0
     snapped = False
-    uncapped_retries = 0
+    uncapped_retries = stream_resumes = 0
     # The over-narration directive fires once per turn: a step that called a tool but
     # narrated past the cap sets the flag, and the directive is not repeated after it.
     narration_nudged = False
@@ -3785,6 +3785,32 @@ def _run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fal
                                 yield ev
                     break
                 except engine.EngineError as e:
+                    # A stream that died after part of the round had arrived, with
+                    # nothing executed, is the one case where resending the round is
+                    # safe: the transcript is unchanged, so the resend is the same
+                    # request rather than a replay of a half-done one. Bounded per
+                    # turn, and only for the kinds a resend can fix.
+                    partial = bool(step_text or step_reason) and not calls
+                    if (partial and getattr(e, "retryable", False)
+                            and stream_resumes < MAX_STREAM_RESUMES and not cancelled):
+                        stream_resumes += 1
+                        got_chars = len("".join(step_text)) + len("".join(step_reason))
+                        # The words already streamed for this round are taken back
+                        # from the card as well as from the transcript: two attempts
+                        # at one step spliced into one bubble is the bug this file has
+                        # already been written around twice.
+                        yield {"type": "text_reset", "chars": got_chars}
+                        # The half-round is discarded, not carried: what the model
+                        # said before the drop was never a finished thought, and
+                        # keeping it would splice two attempts of the same step into
+                        # one transcript row.
+                        step_text.clear()
+                        step_reason.clear()
+                        yield {"type": "notify", "level": "warn",
+                               "message": (f"the stream dropped {got_chars} characters into a "
+                                           f"round that executed nothing; resending it "
+                                           f"({stream_resumes} of {MAX_STREAM_RESUMES})")}
+                        continue
                     cap = input_cap(e)
                     if cap and not overflow_tried and not nested and depth == 0:
                         overflow_tried = True
@@ -3799,12 +3825,17 @@ def _run_turn(messages: list[dict], *, project: str | None, readonly: bool = Fal
                                                f"(ceiling {cap:,} tokens): folded "
                                                f"{folded.get('compacted') or 0} rows, retrying")}
                             continue
-                    yield {"type": "error", "message": str(e)}
+                    # The category travels with the failure, because "HTTP 429" is a
+                    # symptom and the person needs the cause: an exhausted credit
+                    # balance and a rate limit share the number and share nothing else.
+                    yield {"type": "error", "message": e.describe(),
+                           "kind": getattr(e, "kind", "unknown"),
+                           "summary": getattr(e, "summary", "")}
                     yield {"type": "done", "status": "infrastructure_failed"}
                     return
         except Exception as e:
             # Catch any other exception from the engine stream (e.g., UnicodeError)
-            yield {"type": "error", "message": f"engine stream error: {e}"}
+            yield {"type": "error", "message": f"engine stream error: {e}", "kind": "unknown"}
             yield {"type": "done", "status": "infrastructure_failed"}
             return
 
@@ -4565,3 +4596,9 @@ def _prune_offloads() -> None:
                     f.unlink(missing_ok=True)
         except OSError:
             continue
+
+
+# How many times one turn may resend a round its stream died inside. Two, because a
+# provider that drops every attempt has a problem the harness cannot fix by trying a
+# third time, and a turn that spent its steps retrying has none left for the work.
+MAX_STREAM_RESUMES = 2

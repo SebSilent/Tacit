@@ -5,6 +5,7 @@ from typing import Iterator
 import httpx
 
 from .. import anthropic, config
+from . import errors
 
 REASON_KEYS = ("reasoning_content", "reasoning", "thinking")
 TIMEOUT = httpx.Timeout(connect=20.0, read=900.0, write=60.0, pool=20.0)
@@ -34,10 +35,26 @@ def _temperature(model: dict | None, explicit) -> float | None:
 
 
 class EngineError(RuntimeError):
+    """A provider failure that knows what kind it is.
+
+    The classification happens here rather than at each raise site, because every
+    site already carries the three things the classifier needs - the message, the
+    status and the body - and a ladder that decided per call site would disagree
+    with itself the first time someone added a seventh raise.
+    """
+
     def __init__(self, message: str, status: int = 0, body: str = ""):
         super().__init__(message)
         self.status = status
         self.body = body
+        verdict = errors.classify(status, body, message)
+        self.kind = verdict["kind"]
+        self.retryable = bool(verdict["retryable"])
+        self.summary = verdict["summary"]
+
+    def describe(self) -> str:
+        """The one line the interface shows: the category, then what came back."""
+        return errors.describe({"kind": self.kind, "summary": self.summary}, str(self))
 
 
 # The message-array invariant, enforced here at the transport boundary. A
@@ -181,6 +198,16 @@ RETRYABLE_STATUS = {429, 502, 503, 504}
 
 
 def _retryable(exc: "EngineError") -> bool:
+    """Whether sending this request again can buy anything.
+
+    The verdict comes from the classifier the error already carries, so a 429
+    whose body says *spend limit* is not retried just because the number is on
+    the retry list. An error that arrived without a verdict (a plain RuntimeError
+    from a transport, say) falls back to the status set it used to have.
+    """
+    verdict = getattr(exc, "retryable", None)
+    if verdict is not None:
+        return bool(verdict)
     status = int(getattr(exc, "status", 0) or 0)
     text = str(getattr(exc, "text", "") or "") or str(exc)
     if status == 0:

@@ -185,7 +185,7 @@ None of this was invented here.
   of each result plus the fact that there was more (`backend/agent.py:1613-1641`). It shrinks what the
   summariser is sent; it does not replace it, and the summariser is still called.
 - **Images in the folded region are written out before anything is summarised**
-  (`backend/agent.py:4479`): the bytes go to `~/.tacit/offload/<session>/` and the row keeps a line
+  (`backend/agent.py:4510`): the bytes go to `~/.tacit/offload/<session>/` and the row keeps a line
   naming the path, the mime type and the size, so the handover note says where the diagram went
   instead of describing a picture that no longer exists. A pasted screenshot is a megabyte of base64,
   which makes it both the largest thing a fold touches and the only thing a fold used to destroy. A

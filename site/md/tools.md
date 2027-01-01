@@ -56,7 +56,7 @@ otherwise the model is never told they exist.
 | `session_search` | search every session's transcript, ranked, with the matched words marked | `backend/session_search.py:259` |
 
 Two more things happen without a tool call at all. A write that lands is sent to the server that owns
-that file, so a verdict is in flight while the turn carries on (`backend/agent.py:4121-4126`), and
+that file, so a verdict is in flight while the turn carries on (`backend/agent.py:4152-4157`), and
 before a turn that wrote files may call itself finished the pending verdicts settle and ride the
 closing call as a briefing (`backend/lsp/tools.py:135-165`). A server that says nothing is reported as
 silence, which the model reads as a missing verdict rather than as approval.
@@ -197,7 +197,7 @@ the person using Tacit (`backend/agent.py:811-836`).
 The same call with the same arguments runs three times in a turn, and after that it is answered from
 cache instead (`backend/agent.py:1033-1062`). Four blocked repeats in a row ends the turn early and
 spends the last round on the deliverable rather than counting down to the step cap
-(`backend/agent.py:3989-3999`).
+(`backend/agent.py:4020-4030`).
 
 `write_file` and `edit_file` are exempt from caching, because a repeated write may be a recovery and
 silently skipping a mutation the model asked for would make the harness lie about what it did to the

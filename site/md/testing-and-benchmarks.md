@@ -241,7 +241,7 @@ is bounded, because an unbounded "one more chance" is how a turn becomes two tur
 (`backend/agent.py:1070-3074`).
 
 **The repeat guard** runs an identical call three times and answers from cache afterwards, and four
-blocked repeats in a row ends the turn early (`backend/agent.py:1039-1048`, `:3870-3922`). It exists
+blocked repeats in a row ends the turn early (`backend/agent.py:1039-1048`, `:3901-3953`). It exists
 because one cell spent 26 of its 29 shell calls on refused repeats and ended with nothing written
 (`backend/agent.py:1026-1057`, `:1035-1053`).
 
@@ -249,7 +249,7 @@ because one cell spent 26 of its 29 shell calls on refused repeats and ended wit
 canonical argument hash covering every character, so two long calls that differ only in their tail stay
 distinct (`backend/agent.py:1373-1382`). A mutation clears the repeat cache while keeping the
 mutating call's own entry, so an identical read after a write executes again instead of quoting the
-bytes it replaced (`backend/agent.py:3761-3816`). What counts as verification is structural: a run
+bytes it replaced (`backend/agent.py:3761-3847`). What counts as verification is structural: a run
 verifies only when it followed this turn's most recent successful write,
 its exit comes from the structured result rather than the text, and it did not fail
 (`backend/agent.py:2967-3014`), and the run and write are ordered by a logical sequence because a
