@@ -193,20 +193,35 @@ merely inconsistent, and a character in a button position is read aloud as a cha
 
 ## Browser surfaces
 
-- Selection takes `--accent` with `--on-accent` once, globally (`static/style.css:511`).
-  **Open:** one panel overrides it with `--bg-hover` (`static/style.css:5741`), which is a
-  second selection colour and either gets justified or goes.
-- Caret colour is themed (`static/style.css:524`).
-- **Open:** scrollbars are styled for WebKit only (`static/style.css:550`). Firefox shows
-  a default bar against a tinted ground; `scrollbar-color` and `scrollbar-width` are the
-  missing pair.
-- Focus-visible draws a 2px ring from `--accent` with a 2px offset. Five rules set
-  `outline: none`; four are deliberate (the element is the box, and the container's border
-  is the indicator, strengthened so it survives the removal) and one is a duplicate of
-  another. Removing a ring with no substitute indicator is not a style choice.
-- Numbers that change while you watch them get `tabular-nums`: the context meter, token
-  counts, tool durations. **Open:** the byte counts in the trash and snapshot panels do
-  not.
+Four surfaces, each declared once, each reading a token, and each pinned by a test
+(`tests/test_surfaces.py:111`):
+
+- **Selection** takes `--accent` with `--on-accent` globally (`static/style.css:807`). The
+  browser pane used to override it with `--bg-hover`, a background token doing a selection's
+  job: on a dark ground that is a slightly lighter rectangle, which reads as a hover state
+  nobody asked for. The override is gone, and the allow-list for per-selector
+  `::selection` rules is pinned empty, so the next one arrives with a sentence.
+- **Caret** colour is the accent (`static/style.css:820`), because a caret on a tinted
+  ground is otherwise invisible.
+- **Scrollbars** are styled for both engines: the three WebKit pseudo-elements
+  (`static/style.css:846`) and the two properties Firefox actually implements,
+  `scrollbar-width: thin` and `scrollbar-color: var(--scroll) transparent`
+  (`static/style.css:867`). Firefox implements none of the WebKit API, so shipping only
+  the first half meant a system-grey bar against every theme's ground.
+- **Focus** draws a 2px ring from `--accent` with a 2px offset
+  (`static/style.css:795`), and both accents clear 3:1 on all 20 grounds
+  (`tests/test_style_themes.py:330`) so the ring is a non-text contrast pass rather than a
+  hope. The four rules that set `outline: none` are each paired with a container that
+  carries the indicator instead: the composer's textarea is the box, so `.composer`
+  brightens its border and adds a 32% accent ring. Verified in a browser at 390px, where
+  the outline style reads `none` and the container computes to the accent.
+
+Numbers that change while you watch them are tabular or mono, tested on the meter, the
+count, the tool card, the rail sum, the fold's own count, the snapshot figures and the
+session counts (`tests/test_surfaces.py:230`). A mono stack counts on its own terms: its
+digits are already fixed-width. Phase 1's note about "the byte counts in the trash panel"
+was stale, not a gap: there is no trash panel, and the byte figures that do exist are the
+tool card's, which are mono.
 
 ## Layout
 

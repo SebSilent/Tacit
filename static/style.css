@@ -858,6 +858,15 @@ input, textarea {
 ::-webkit-scrollbar-track {
   background: transparent;
 }
+/* Firefox implements none of the above. It has two properties, and they are the whole
+   API: a thumb colour, a track colour, and a width that is a keyword rather than a
+   number. Without them a Firefox user gets a system-grey bar on every theme, which is
+   the one surface in the app that would then be the operating system's opinion and not
+   the palette's. Declared on `*` because the WebKit rules above are unscoped too. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll) transparent;
+}
 
 /* ════════════════════ SIDEBAR ════════════════════ */
 .sidebar {
@@ -3691,6 +3700,17 @@ body.compacting #sendBtn { opacity: .55; cursor: progress; }
     min-height: 44px;
     min-width: 44px;
   }
+  /* The disclosures in the transcript are controls, not text: a turn's work opens on the
+     pill, a tool call expands on its head, a queued item has three actions. At 24px they
+     were thumb-uncatchable, and none of this changes them at desktop width, where the
+     same rows are read rather than tapped. */
+  .work-toggle, .reason-toggle, .tool-head, .qd-act, .ho-btn, .msg-edit,
+  .session-item, .snap-card .ho-btn {
+    min-height: 44px;
+  }
+  .msg-edit {
+    min-width: 44px;
+  }
 
   /* Toast and jump button are both bottom-anchored fixed elements, which is */
   .toast {
@@ -6121,7 +6141,11 @@ html[data-report="working"] .work-body {
   /* the role markers are the structure of the document, so they must not be lost
      in the same grey as the text they introduce */
   tab-size: 2; }
-.br-doc::selection { background: var(--bg-hover); }
+/* No `.br-doc::selection` here on purpose. It used to override the global rule with
+   `--bg-hover`, a background token doing a selection's job: in a dark theme that is a
+   slightly lighter rectangle, which reads as a hover state the reader did not ask for.
+   Selection is the accent on `--on-accent` in the browser pane as in the transcript, and
+   one idiom is the reason the global rule exists. */
 
 /* Blocks mode: one body per row. The rendering is what you read; clicking it turns
    that same box into the field, and blurring turns it back. Two elements exist so

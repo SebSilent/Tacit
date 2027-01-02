@@ -333,6 +333,35 @@ Acceptance:
 - Every interactive control has hover, active, focus-visible and disabled states, and
   keyboard focus is visible on all 20 themes.
 
+## Phase 7 - Controls, states and browser surfaces - DONE (2.35.2)
+
+The four surfaces are declared once, from tokens, and pinned by
+`tests/test_surfaces.py` (10 tests; plants caught: the Firefox pair deleted, a theme missing
+`--scroll-hover`, a literal in `::selection`, a hard-coded scrollbar, a literal caret, an
+`outline: none` with nothing drawn in its place, a shrunk touch target, a weakened focus
+ring, and a per-selector `::selection` rule).
+
+- Firefox scrollbars exist now: `scrollbar-width: thin` and
+  `scrollbar-color: var(--scroll) transparent`, because Firefox implements none of the
+  WebKit pseudo-element API and was showing a system-grey bar against every theme.
+- The browser pane's `::selection` override is gone, and the allow-list for per-selector
+  selection rules is pinned empty.
+- Narrow layout: the transcript's disclosures (`.work-toggle`, `.reason-toggle`,
+  `.tool-head`, `.qd-act`, `.msg-edit`, `.session-item`) are 44px at 390px. Measured in a
+  browser: tool head 44, work toggle 44, composer 82.
+- `dg-toggle` stopped being a free pass. It is the icon-control dialect, and it is now
+  checked against that shape (fixed square, transparent until hover, accent on the border)
+  rather than excused by name.
+- Tabular figures verified on the meter, the count, the tool card, the rail sum, the fold
+  count, the snapshot figures and the session counts. Phase 1's "trash panel byte counts"
+  was stale rather than a gap: there is no trash panel, and the byte figures that exist are
+  the tool card's, which are mono.
+
+Rendered evidence at 390px, four themes: caret equals the theme accent in each, selection
+computes to accent-on-`--on-accent`, `scrollbar-color` resolves to the theme's `--scroll`,
+and the composer's textarea reports `outline-style: none` while its container computes the
+accent border plus a 32% accent ring.
+
 ## Phase 7 - Controls, states and browser surfaces
 
 Goal: the parts of a UI that show whether someone cared.

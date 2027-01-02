@@ -74,10 +74,15 @@ PADDINGS = {
 # nearest surviving step is 12px. +2px on eight cards at once, which is the one move here
 # that should be looked at in a browser before it is treated as settled.
 SHELL_RADIUS = "12px"
-# Buttons inside a card that are not the shared `ho-btn` idiom. `dg-toggle`
-# is the delegation card's pause control. The skill card's visibility control
-# is a `<select>`, so no exception covers it: a select is not a button idiom.
-CONTROL_EXCEPTIONS = {"dg-toggle"}
+# Buttons inside a card that are not the shared `ho-btn` idiom, and the dialect each one
+# DOES belong to. `dg-toggle` is the delegation card's expand control: a 24px icon target,
+# which is the `icon-btn` dialect rather than a labelled button, so it is checked against
+# that shape below instead of being waved through. The skill card's visibility control is a
+# `<select>`, so no exception covers it: a select is not a button idiom.
+ICON_CONTROLS = {
+    "dg-toggle": "static/delegation.js:67",
+}
+CONTROL_EXCEPTIONS = set(ICON_CONTROLS)
 
 
 def rules(text):
@@ -262,6 +267,27 @@ class PanelCardLanguage(unittest.TestCase):
         self.assertEqual([f.rsplit("/", 1)[-1] for f, c in rows],
                          ["harness.js", "platform.js", "platform.js", "platform.js"],
                          "card-actions sites changed: %s" % rows)
+
+    def test_the_icon_exception_belongs_to_the_icon_dialect(self):
+        """An exception has to be a dialect, not a free pass.
+
+        `ho-btn` is the labelled control: padded, weighted, on `--bg-3`. A card's icon
+        control is the other dialect: a fixed square, transparent until hovered, taking the
+        accent on the border rather than the ground. If `dg-toggle` stops matching that
+        shape it is a third idiom, and the fix is to move it into one of the two rather than
+        to widen this assertion.
+        """
+        for cls, where in ICON_CONTROLS.items():
+            body = decl(body_of(CSS, "." + cls), "") or ""
+            rule = body_of(CSS, "." + cls)
+            self.assertIsNotNone(rule, f".{cls} has no rule; the exception names nothing")
+            self.assertIn("width", rule)
+            self.assertIn("height", rule)
+            self.assertIn("transparent", rule, f".{cls} paints a ground like a labelled button")
+            self.assertIn("var(--line)", rule, f".{cls} has no hairline to sit on")
+            hover = body_of(CSS, "." + cls + ":hover")
+            self.assertIsNotNone(hover, f".{cls} has no hover state")
+            self.assertIn("var(--accent)", hover, f".{cls} does not take the accent on hover")
 
     def test_padding_dialects_are_counted_not_drifting(self):
         """Five pairs today. This does not endorse them: it makes a sixth impossible to
