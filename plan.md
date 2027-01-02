@@ -412,7 +412,21 @@ is executed under node, following the pattern `test_esc_attribute_position.py` e
 so `fill="none"` and the throw on an unknown name are checked against output rather than
 against the source that produces them.
 
-Verified in a browser: all fifteen marks render at 13px inside a button with stroke 2px,
+Two follow-up commits finished the phase properly:
+
+- An independent scan of every shipped string (comments stripped) found five glyphs the
+  first pass missed, none of them a button: a running-tool prefix in delegation.js, a branch
+  badge in git.js, four prose arrows in toasts and a placeholder, and the plan-mode hint. The
+  test that catches them now covers all shipped strings, with one exception pinned by reason -
+  git's ahead/behind `↑`/`↓`, which is git's vocabulary and carries numbers beside it - plus a
+  second test that fails if an allow-listed character stops being shipped.
+- The colour test read only the opening `<svg>` tag, so a `fill="#777"` on a child would have
+  passed. It reads the element now. The two legitimately solid marks (the menu dots, the stop
+  square) take `fill="currentColor"`.
+- The render check ran against the real shell at device-pixel-ratio 1 and 2: 36 svgs, 21
+  stroked, zero off-weight, zero off-grid, 13-18px from CSS.
+
+Browser-verified: all fifteen marks render at 13px inside a button with stroke 2px,
 `currentColor` inherited from the control's text colour and `fill: none`; geometry is stable
 at `--force-device-scale-factor=2`. Bounding boxes run 6-17 units of the grid, so nothing
 draws empty.

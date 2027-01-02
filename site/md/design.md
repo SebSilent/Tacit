@@ -198,14 +198,28 @@ stroke weights (1.6, 1.7, 1.8, 2, 2.2) are at 2. Three duplicated marks in JS (a
 plus, a caret) now call the set rather than restating it, and the delegation caret turns
 from its own `aria-expanded` attribute instead of a transform written in JS.
 
+A second sweep, written as a test rather than as a checklist, went through every string in
+`static/` after comments are stripped and found five more the first pass missed, none of them
+a button: a running-tool prefix in the delegation panel, a branch badge, four prose arrows in
+toasts and a placeholder, and the plan-mode hint. The rule that catches them now is broader
+than the button rule (`tests/test_icons.py:216`), with one exception pinned by reason: git's
+ahead/behind readout keeps `↑`/`↓`, because that pair is git's own vocabulary, the numbers
+beside it carry the meaning, and a drawing there would be slower to read than two characters.
+A second test fails if an allow-listed character stops being shipped, so an exception cannot
+outlive its reason.
+
 An icon is never the label. Every control that draws one carries `title` or `aria-label`,
 or has visible text beside it, and a test checks the tag rather than the rendered DOM
 because the markup is built in strings (`tests/test_icons.py:181`). A screen reader reading
 "multiplication sign" where a person needs "Remove" is the bug, not the inconsistency.
 
-One mark is deliberately unused at 14px in a text button's slot: `stop` sits beside
-`play` at the same size, because a session's running state and a scheduler's run control
-are the same idea and should wear the same drawing.
+Two marks are solid instead of stroked, on purpose: the session menu's three dots and the
+stop square. Both take `fill="currentColor"`, and the colour test reads the whole element
+rather than the opening tag so that a literal colour cannot hide on a child path.
+
+Verified in a browser on the real shell at device-pixel-ratio 1 and 2: 36 svg elements, 21
+stroked, none off the single weight, none off the 24 grid, sized 13 to 18px by CSS rather
+than by attributes.
 
 ## Browser surfaces
 
