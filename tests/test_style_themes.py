@@ -181,7 +181,7 @@ ON_ACCENT_SLACK = 0.02
 # reviewed list and a ninth cannot arrive unseen. Reviewed with the in-app
 # confirm port (platform's trash / restart / snapshot / memory deletes all route
 # through it now).
-ON_ACCENT_CONSUMERS = 8
+ON_ACCENT_CONSUMERS = 9
 # The one consumer whose ground is the error colour, by name. Anything else off
 # the accent ground fails the guard below.
 ON_ERROR_CONSUMERS = {".ho-btn.primary.danger"}
@@ -401,22 +401,29 @@ class TestThemeSets(unittest.TestCase):
                 self.assertEqual(name, "--shadow",
                                  f"[{ident}] has a px literal in {name!r}: {line.strip()}")
 
-    def test_registry_css_and_swatch_names_agree(self):
-        """app.js THEMES ids == CSS theme blocks == .sw-<id> swatch rules.
+    def test_registry_and_css_agree_and_the_preview_can_render(self):
+        """app.js THEMES ids == CSS theme blocks, and the card paints from the block.
 
         A theme in CSS but not in THEMES cannot be picked; one in THEMES but not in
-        CSS renders a card that does nothing; one without a swatch renders a card
-        with an empty dot.
+        CSS renders a card that does nothing.
+
+        The third list this test used to compare - one `.sw-<id>` gradient rule per
+        theme - is gone. The Appearance card now previews a theme by nesting
+        `data-theme="<id>"` inside the card, so the sample line is painted by the
+        theme block itself. That removed the stylesheet's only excuse for holding a
+        colour literal outside a token region, which is why the literal budget in
+        `test_color_tokens.py` went to zero.
         """
         css_ids = set(themes())
         reg_ids = set(REGISTRY.findall(APP))
-        sw_ids = set(SWATCH.findall(CSS))
         self.assertEqual(css_ids, reg_ids,
                          f"CSS-only {sorted(css_ids - reg_ids)}, "
                          f"registry-only {sorted(reg_ids - css_ids)}")
-        self.assertEqual(css_ids, sw_ids,
-                         f"CSS-only (no swatch) {sorted(css_ids - sw_ids)}, "
-                         f"swatch-only {sorted(sw_ids - css_ids)}")
+        self.assertEqual(SWATCH.findall(CSS), [],
+                         "a .sw-<theme> rule came back; the preview does not need one")
+        harness = (ROOT / "static" / "harness.js").read_text(encoding="utf-8")
+        self.assertIn('class="theme-prev" data-theme=', harness,
+                      "the Appearance card stopped drawing its own theme")
         self.assertGreaterEqual(len(css_ids), THEME_COUNT,
                                 "the theme count went down from %d" % THEME_COUNT)
 

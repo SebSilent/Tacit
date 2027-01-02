@@ -3200,26 +3200,6 @@ body.compacting #sendBtn { opacity: .55; cursor: progress; }
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: var(--sp-6);
 }
-.sw-graphite { background: linear-gradient(135deg, #619abc 50%, #6dc3bc 50%); }
-.sw-nocturne { background: linear-gradient(135deg, #c0b26c 50%, #79afbd 50%); }
-.sw-kinpaku-dark { background: linear-gradient(135deg, #d9b45c 50%, #6fb3ad 50%); }
-.sw-basalt { background: linear-gradient(135deg, #79c2c9 50%, #d99a5b 50%); }
-.sw-umber { background: linear-gradient(135deg, #e0a05e 50%, #7fb6ae 50%); }
-.sw-moss { background: linear-gradient(135deg, #a3cd7c 50%, #d9b45e 50%); }
-.sw-pewter { background: linear-gradient(135deg, #b9c3cf 50%, #8fa9c9 50%); }
-.sw-damson { background: linear-gradient(135deg, #cf9ac0 50%, #8fbcd4 50%); }
-.sw-olive { background: linear-gradient(135deg, #c7c98a 50%, #7fb6ae 50%); }
-.sw-concrete { background: linear-gradient(135deg, #9fc0d9 50%, #d9a67f 50%); }
-.sw-kinpaku { background: linear-gradient(135deg, #7a5c12 50%, #14676b 50%); }
-.sw-chalk { background: linear-gradient(135deg, #3f51b5 50%, #7f6bb0 50%); }
-.sw-porcelain { background: linear-gradient(135deg, #1e7194 50%, #b86f2e 50%); }
-.sw-spruce { background: linear-gradient(135deg, #22763e 50%, #b36e2a 50%); }
-.sw-calico { background: linear-gradient(135deg, #925222 50%, #278780 50%); }
-.sw-newsprint { background: linear-gradient(135deg, #34659c 50%, #c35a2e 50%); }
-.sw-steel { background: linear-gradient(135deg, #2b5fac 50%, #cc4a41 50%); }
-.sw-kraft { background: linear-gradient(135deg, #843e1b 50%, #227363 50%); }
-.sw-stone { background: linear-gradient(135deg, #27567b 50%, #8b6021 50%); }
-.sw-madder { background: linear-gradient(135deg, #b42d44 50%, #32809d 50%); }
 
 .theme-card {
   display: flex;
@@ -3235,12 +3215,52 @@ body.compacting #sendBtn { opacity: .55; cursor: progress; }
 .theme-card.active {
   border-color: var(--accent);
 }
-.theme-dot {
-  width: 30px;
-  height: 30px;
-  border-radius: var(--radius-sm);
+/* The sample line. Everything inside resolves against the preview's own theme, so this
+   rule names no colour at all: `--bg` is that world's ground, `--accent` its accent,
+   `--on-accent` the text that sits on it, `--muted` and `--line` its tiers. A person
+   choosing a theme reads the thing they are actually choosing. */
+.theme-prev {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
   flex: none;
-  border: 1px solid color-mix(in srgb, var(--shade) 30%, transparent);
+  width: 92px;
+  box-sizing: border-box;
+  padding: var(--sp-5);
+  border: 1px solid var(--line);
+  border-radius: var(--rd-3);
+  background: var(--bg);
+}
+.tp-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-4);
+}
+.tp-badge {
+  font-family: var(--mono);
+  font-size: var(--fs-1);
+  color: var(--accent-2);
+}
+.tp-dim {
+  font-family: var(--mono);
+  font-size: var(--fs-1);
+  color: var(--fadetext);
+  font-variant-numeric: tabular-nums;
+}
+.tp-text {
+  font-size: var(--fs-1);
+  line-height: 1.35;
+  color: var(--muted);
+}
+.tp-fill {
+  align-self: flex-start;
+  font-size: var(--fs-1);
+  font-weight: 600;
+  padding: 0 var(--sp-4);
+  border-radius: var(--rd-2);
+  background: var(--accent);
+  color: var(--on-accent);
 }
 .theme-meta {
   display: flex;
@@ -3257,11 +3277,17 @@ body.compacting #sendBtn { opacity: .55; cursor: progress; }
 }
 .theme-check {
   margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-3);
   color: var(--accent);
-  font-weight: 700;
   font-size: var(--fs-2);
-  text-transform: uppercase;
-  letter-spacing: var(--tr-4);
+  font-weight: 600;
+}
+.theme-check-ic {
+  width: 13px;
+  height: 13px;
+  flex: none;
 }
 
 /* ════════════════════ TERMINAL ════════════════════ */

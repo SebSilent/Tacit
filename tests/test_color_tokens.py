@@ -117,19 +117,20 @@ class TestColorLiterals(unittest.TestCase):
                          "hard-coded colours in shared rules (they freeze the default "
                          "theme's palette): " + ", ".join(f"L{l} {v}" for l, v, _ in bad))
 
-    def test_the_only_literals_are_the_swatch_previews(self):
-        """The exception is pinned, not open-ended.
+    def test_no_literal_survived_the_preview_being_rebuilt(self):
+        """The one excuse for a colour literal outside a token region is gone.
 
-        A swatch previews a palette the reader is not currently wearing, so it cannot
-        use var(). That is the one legitimate reason, and it is exactly one rule per
-        theme, two stops each, so the count moves with the theme count and with
-        nothing else.
+        It used to be the Appearance swatches: a gradient previewing a palette the
+        reader is not wearing cannot use var(), so it had to copy the colours, forty
+        of them. Phase 10 made the card preview a nested `data-theme` subtree instead,
+        which reads the theme block directly, so the copies went and the exception
+        closed. `kept` is asserted empty rather than small: a new literal outside a
+        token region now needs a reason that is not "it is a swatch".
         """
         kept = [r for r in self._outside() if r[2]]
-        self.assertEqual(len(self.swatches), THEME_COUNT,
-                         f"expected {THEME_COUNT} .sw-<theme> rules")
-        self.assertEqual(len(kept), THEME_COUNT * 2,
-                         f"swatches hold {len(kept)} literals; a swatch is two stops")
+        self.assertEqual(self.swatches, [], "a .sw-<theme> rule came back")
+        self.assertEqual(kept, [],
+                         f"colour literals outside token regions: {kept}")
 
     def test_bare_root_holds_only_the_named_theme_independent_colours(self):
         bare = re.search(r"^:root\s*\{(.*?)^\}", self.text, re.M | re.S).group(1)

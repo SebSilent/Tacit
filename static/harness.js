@@ -98,11 +98,21 @@ function renderAppearancePanel() {
   const T = window.TacitTheme;
   if (!T) { panel.innerHTML = '<div class="ho-empty">Theme engine unavailable.</div>'; return; }
   const cur = T.current();
+  // The preview is a nested `data-theme` subtree, so every colour in it comes from the
+  // theme block itself: the ground, the accent on its own badge, the accent filled with
+  // its own `--on-accent`, the muted tier, the hairline. A swatch painted from a literal
+  // gradient was a second, hand-copied description of the palette, and it was the only
+  // reason the stylesheet was allowed to hold colour literals outside the theme blocks.
   const card = t => `
-      <button class="card theme-card ${t.id === cur ? 'active' : ''}" data-theme="${esc(t.id)}">
-        <span class="theme-dot sw-${esc(t.id)}"></span>
+      <button class="card theme-card ${t.id === cur ? 'active' : ''}" data-theme="${esc(t.id)}"${
+        t.id === cur ? ' aria-current="true"' : ''}>
+        <span class="theme-prev" data-theme="${esc(t.id)}" aria-hidden="true">
+          <span class="tp-row"><span class="tp-badge">read_file</span><span class="tp-dim">1.2s</span></span>
+          <span class="tp-text">Runs the suite before it answers</span>
+          <span class="tp-fill">Report</span>
+        </span>
         <span class="theme-meta"><b>${esc(t.name)}</b><small>${esc(t.hint)}</small></span>
-        <span class="theme-check">${t.id === cur ? 'Active' : ''}</span>
+        <span class="theme-check">${t.id === cur ? icon('check', 'theme-check-ic') + 'Active' : ''}</span>
       </button>`;
   // Twenty cards in one undifferentiated grid is the problem: the eye has no way to
   // rule out half of them, so every scan re-reads the whole set. Grouping by tone
