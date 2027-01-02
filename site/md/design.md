@@ -27,10 +27,11 @@ Three consequences:
 One file. `static/style.css` opens with a `:root` block carrying the scale (type,
 spacing, radius, tracking, motion, elevation) plus the two theme-independent colours
 `--on-accent` and `--shade` (`static/style.css:13-20`). Below it sits one
-`[data-theme="…"]` block per world, eleven today: the three surviving dark worlds
-(`static/style.css:124`, `static/style.css:155`, `static/style.css:186`), the seven the
-dark set added (`static/style.css:218` onward), and the surviving light world
-(`static/style.css:441`).
+`[data-theme="…"]` block per world, twenty today: ten dark and ten light. Three dark
+worlds and one light world survived the cut (`static/style.css:124`,
+`static/style.css:155`, `static/style.css:186`, `static/style.css:441`); the rest were
+authored from the contract rather than regenerated from each other, darks at
+`static/style.css:218` onward and lights after the surviving paper world.
 
 `static/app.js` holds the registry of id, name, tone and hint
 (`static/app.js:83`), and the theme is applied by setting `data-theme` on `<html>` from
@@ -47,7 +48,7 @@ works inside rather than around: hierarchy comes from size, weight and measure.
 
 A theme declares 28 tokens, all of them, every time. The set is compared against the
 default's declared set and a difference fails the run
-(`tests/test_style_themes.py:213`), so a theme cannot skip a surface and inherit one by
+(`tests/test_style_themes.py:222`), so a theme cannot skip a surface and inherit one by
 accident.
 
 | Group | Tokens |
@@ -67,19 +68,19 @@ Two rules with teeth:
 - **A theme may recolour and re-shade; it may not re-space, re-type or re-time.** No
   theme block defines an `--fs-*`, `--sp-*`, `--rd-*`, `--tr-*`, duration or curve, and
   the guard is proven by appending a fake block that redefines `--sp-9` and asserting the
-  test notices (`tests/test_style_themes.py:232`).
-- **`color-scheme` matches the ground** (`tests/test_style_themes.py:243`). The browser
+  test notices (`tests/test_style_themes.py:241`).
+- **`color-scheme` matches the ground** (`tests/test_style_themes.py:252`). The browser
   picks form controls and default scrollbars from it, and the Appearance panel's tone
   label is read back out of the same property rather than written by hand, so the picker
   cannot disagree with the stylesheet.
 
 The `*-rgb` companions exist because `rgba()` needs components and a theme that forgot
 one would paint a stale colour from another world; each companion is parsed against its
-hex and a mismatch fails (`tests/test_style_themes.py:294`).
+hex and a mismatch fails (`tests/test_style_themes.py:342`).
 
 ## Contrast
 
-Measured against each theme's own ground by `tests/test_style_themes.py:282`:
+Measured against each theme's own ground by `tests/test_style_themes.py:330`:
 
 | Pair | Floor |
 |---|---|
@@ -87,19 +88,28 @@ Measured against each theme's own ground by `tests/test_style_themes.py:282`:
 | `--muted` on `--bg` | 4.5:1 |
 | `--fadetext` on `--bg` | 4.5:1 |
 | `--accent` on `--bg` | 3:1 |
-| `--on-accent` on `--accent` | 4.5:1 (`tests/test_style_themes.py:155`) |
+| `--on-accent` on `--accent` | 4.5:1 (`tests/test_style_themes.py:164`) |
 
 `--fadetext` now carries its own floor, 4.5:1, measured by the same loop
-(`tests/test_style_themes.py:41`). It had none, and every world failed it: the four
+(`tests/test_style_themes.py:51`). It had none, and every world failed it: the four
 survivors measured 3.77, 3.78, 4.11 and 3.81 before the dark set was authored, which is
 the quietest tier of real text (the composer hint, the filter placeholder, search result
-metadata) sitting under the bar the louder tiers clear. All eleven now land between 4.63
-and 4.84 against their own ground, derived from that ground's hue rather than borrowed as
-one grey, so the tier reads as part of the palette instead of a smudge over it.
+metadata) sitting under the bar the louder tiers clear. Every world now lands at or above the floor, derived from its own ground hue rather than
+borrowed as one grey: 4.63 to 4.84 across the set, and higher on the two instruments below,
+so the tier reads as part of the palette instead of a smudge over it.
 
-**Open:** no theme clears an AAA bar. The pair that did was deleted with the rest of the
-old set and its test went with it, so nothing measures an accessibility instrument until
-one is authored deliberately and its floor comes back with it.
+One world in each tone group is an accessibility instrument, and the word has a number in
+it: `graphite` for the darks, `chalk` for the lights, both held to 7:1 on text, secondary,
+the quiet tier and the bubble's own text (`tests/test_style_themes.py:51`). The pair that
+used to carry that promise in its *name* was deleted with the rest of the old set; these two
+carry it in a measurement instead, and `graphite` is the default, so a person who never
+opens Settings gets the instrument without choosing it.
+
+A light theme is not an inverted dark one. Its accent has to be dark enough to hold 4.5:1
+as text rather than 3:1 as a mark, and its raised surface has to separate from the ground by
+luminance alone, because on paper a border is not what says "this is a card"
+(`tests/test_style_themes.py:55`). Paper grounds carry a warm ramp and screen grounds a cool
+one; mixing them inside one world is what makes a light theme look dirty.
 
 ## Ground, surface, float
 
@@ -109,7 +119,7 @@ enough to read as a colour change reads instead as a different panel. Borders ca
 edge. Shadows are reserved for things that float above the page, and every shadow carries
 an offset plus a soft blur mixed from the theme's own `--shade`, so a warm ground casts a
 warm shadow rather than a black one (`static/style.css:97`). A zero-offset coloured halo
-is decoration and is not used; `tests/test_style_themes.py:324` allows one pixel literal
+is decoration and is not used; `tests/test_style_themes.py:372` allows one pixel literal
 in the whole sheet, in a shadow.
 
 ## Naming

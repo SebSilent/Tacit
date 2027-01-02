@@ -92,6 +92,15 @@ const THEMES = [
   { id: 'olive', name: 'Olive', tone: 'dark', hint: 'olive drab, straw accent' },
   { id: 'concrete', name: 'Concrete', tone: 'dark', hint: 'concrete grey, daylight blue accent' },
   { id: 'kinpaku', name: 'Kinpaku', tone: 'light', hint: 'gold-leaf paper, patina teal' },
+  { id: 'chalk', name: 'Chalk', tone: 'light', hint: 'chalk white, ultramarine accent, AAA' },
+  { id: 'porcelain', name: 'Porcelain', tone: 'light', hint: 'porcelain blue-white, harbour teal accent' },
+  { id: 'spruce', name: 'Spruce', tone: 'light', hint: 'spruce glaze, leaf green accent' },
+  { id: 'calico', name: 'Calico', tone: 'light', hint: 'calico weave, sienna accent' },
+  { id: 'newsprint', name: 'Newsprint', tone: 'light', hint: 'newsprint grey, ink blue accent' },
+  { id: 'steel', name: 'Steel', tone: 'light', hint: 'steel casing, cobalt accent' },
+  { id: 'kraft', name: 'Kraft', tone: 'light', hint: 'kraft card, burnt sienna accent' },
+  { id: 'stone', name: 'Stone', tone: 'light', hint: 'stone dust, petrol accent' },
+  { id: 'madder', name: 'Madder', tone: 'light', hint: 'madder lake, crimson accent' },
 ];
 const DEFAULT_THEME = 'graphite';
 // The appearance revamp replaced every palette the old world shipped and renamed

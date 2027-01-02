@@ -44,6 +44,15 @@ MIN_FADE = 4.5
 # 4.3 apart in CIE76 and everything new clears 4.5 against everything else. Below that a
 # theme is a rounding error on its neighbour and belongs in the registry as one entry.
 MIN_GROUND_DELTA = 4.0
+# The accessibility instruments. Phase 2 deleted the pair that promised a ratio in its
+# name, which left the suite measuring no AAA world at all; Phase 5 authored one back in
+# each tone group rather than reviving a name. graphite is the default, so a person who
+# never opens Settings gets the instrument; chalk is its light twin.
+MIN_AAA = 7.0
+AAA_INSTRUMENTS = ("graphite", "chalk")
+# A light theme's raised surface has to separate from its ground without a border, or the
+# card disappears into the page. Measured as a luminance ratio, not a hex delta.
+MIN_RAISE = 1.06
 
 # The theme the bare `:root` is fused with, and therefore the one every other theme's
 # token SET is compared against. It was `midnight` until the 2026-10-13 appearance
@@ -60,7 +69,7 @@ DEFAULT_THEME = "graphite"
 # went too. The eighteen removed ids are carried to a survivor in app.js rather than
 # dropped, and the phases that follow author the replacement sets.
 # A swatch is two stops, so four themes is eight literals and not one more.
-THEME_COUNT = 11
+THEME_COUNT = 20
 
 
 def themes():
@@ -278,6 +287,45 @@ class TestThemeSets(unittest.TestCase):
             worst, MIN_GROUND_DELTA,
             f"{pair[0]} and {pair[1]} share a ground at deltaE {worst:.1f}; "
             f"the bar is {MIN_GROUND_DELTA}")
+
+    def test_the_instruments_clear_aaa(self):
+        """One world per tone group is an instrument, and the word has a number in it.
+
+        Text, secondary and the quiet tier all clear 7:1 on the ground, and the user
+        bubble clears it on its own tinted background. This is the bar the deleted
+        `contrast` pair used to promise by name and, for a while, did not meet.
+        """
+        th = themes()
+        for theme_id in AAA_INSTRUMENTS:
+            self.assertIn(theme_id, th, f"{theme_id} is no longer a world")
+            t = th[theme_id]
+            bg = t["--bg"]
+            for tok in ("--text", "--muted", "--fadetext"):
+                ratio = contrast(t[tok], bg)
+                self.assertGreaterEqual(
+                    ratio, MIN_AAA,
+                    f"[{theme_id}] {tok} on --bg is {ratio:.2f}:1, below {MIN_AAA}:1")
+            bubble = contrast(t["--user-bubble-text"], t["--user-bubble"])
+            self.assertGreaterEqual(
+                bubble, MIN_AAA,
+                f"[{theme_id}] --user-bubble-text on its bubble is {bubble:.2f}:1")
+
+    def test_light_grounds_separate_from_their_raised_surface(self):
+        """A light theme cannot lean on a border to say "this is a card".
+
+        The page and the panel are the same family of paper, so the only honest cue is
+        luminance: the raised stop has to be measurably lighter than the ground it sits
+        on. Below this the card reads as a smudge on the page.
+        """
+        th = themes()
+        for theme_id, t in th.items():
+            if t.get("color-scheme") != "light":
+                continue
+            ground, raised = luminance(t["--bg"]), luminance(t["--bg-2"])
+            hi, lo = max(ground, raised), min(ground, raised)
+            self.assertGreaterEqual(
+                hi / lo, MIN_RAISE,
+                f"[{theme_id}] --bg-2 against --bg is {hi / lo:.3f}, below {MIN_RAISE}")
 
     def test_body_and_secondary_text_clear_wcag_aa(self):
         """--text/--bg and --muted/--bg must reach 4.5:1 in every theme."""

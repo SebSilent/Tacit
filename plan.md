@@ -224,6 +224,26 @@ Acceptance:
 - The Appearance panel's dark group holds ten cards, and each renders correctly at
   390 px.
 
+## Phase 5 - Author ten light themes - DONE (2.35.0)
+
+Ten light worlds ship: kinpaku as the surviving paper, plus chalk, porcelain, spruce,
+calico, newsprint, steel, kraft, stone and madder. Grounds were placed by CIE76 distance
+(closest pair 5.2, bar 4.0) and each accent is derived to clear 4.5:1 as text on its own
+ground, which is the light-side rule the dark set does not carry.
+
+The accessibility instrument came back, authored rather than revived: `chalk` in the light
+set and `graphite` in the dark set, both held to 7:1 on text, secondary, the quiet tier and
+bubble text by a new test. graphite is the default, so the instrument is what a person gets
+without ever opening Settings. Measured in a browser: graphite's quiet tier went 3.77 to
+7.38, chalk's is 7.43.
+
+Two of the plan's rules turned out to be stale rather than mine to invent. The phase text
+says "vellum, signal, kinpaku survive"; Phase 2 had already deleted vellum and signal, so
+nine light worlds were authored, not seven. And `THEME_CARRIED` in app.js is a live list of
+retired ids that the theme test refuses to let a new world reuse: `celadon` and `jade` were
+both taken, which is how `spruce` got its name. A global find-and-rename across app.js is
+how the carried `celadon` entry got clobbered and then restored; the test caught it.
+
 ## Phase 5 - Author ten light themes
 
 Goal: the same discipline on the other side of the sun, and the accessibility
