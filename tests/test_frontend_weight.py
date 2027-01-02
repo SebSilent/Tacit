@@ -177,10 +177,28 @@ GZIP_BASELINE = 115_372
 # instead of drawing it, and a click that lands on the message that matched
 # rather than on the top of that transcript. The headroom is the same ~4% every
 # figure above was set with; the previous line had been spent to 1.4 KB.
-RAW_BUDGET = 672_000
-GZIP_BUDGET = 188_000
-SHIPPED_RAW_BUDGET = 704_000
-SHIPPED_GZIP_BUDGET = 195_000
+# Re-measured at the end of Phase 11, on the same basis as every figure above: the page
+# loads 660,389 raw / 185,612 gzip, and the union of static/ ships 691,664 / 192,930. Each
+# budget here is that measurement plus ~4%, the margin the notes have claimed since the first
+# one, and which the previous four numbers had stopped actually carrying: at 672,000 against a
+# 660,389 page the headroom was 1.7%, and gzip was at 1.1%. The file's own note says a spent
+# budget reads as a passing test rather than a warning, so the number was lying about the
+# margin it guarded.
+#
+# What the growth since the last line bought, named rather than waved at: sixteen theme blocks
+# (Phases 4 and 5, ~1.5 KB of tokens each), the icon set with fifteen marks (Phase 8), the
+# Appearance panel's live previews and tone filter (Phase 10), and six new test files whose
+# bytes are not in this measurement at all. What Phase 11 gave back: 1,983 B of dead rules,
+# the 20 hand-copied swatch gradients that let the stylesheet's colour-literal exception close,
+# and a theme switch that went from 111 ms to 1.2 ms on a 240-row transcript.
+#
+# The ceiling this file cannot see is `tests/test_css_integrity.py`, which pins style.css
+# itself at its size entering Phase 11 so the stylesheet cannot grow past what it was while
+# these page totals still have room.
+RAW_BUDGET = 687_000
+GZIP_BUDGET = 193_000
+SHIPPED_RAW_BUDGET = 719_000
+SHIPPED_GZIP_BUDGET = 200_500
 
 # What one delegated handler on the transcript surface is allowed to route.
 # `.msg-snap` joined this set with PLAN item 4: the undo-point control on a message.
