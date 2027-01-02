@@ -124,7 +124,9 @@
   --fs-uirow: var(--fs-3);
   --fs-meta: var(--fs-2);
   --sp-row: var(--sp-5);
-  --sp-turn: var(--sp-5);
+  /* A turn needs more air than a line of it. At 8px the gap between turns was smaller than
+     the 29.7px leading inside the answer, so a long session read as one block from one author. */
+  --sp-turn: var(--sp-9);
   --sp-gap: var(--sp-10);
   /* How much of a long, collapsible thing you get before it scrolls. The reasoning
      body and the tool-call block read this because they make the same promise: one
@@ -888,7 +890,7 @@ input, textarea {
   --fs-uirow: var(--fs-2);
   --fs-meta: var(--fs-1);
   --sp-row: var(--sp-3);
-  --sp-turn: var(--sp-3);
+  --sp-turn: var(--sp-5);
   --sp-gap: var(--sp-7);
 }
 [data-density="roomy"] {
@@ -896,7 +898,7 @@ input, textarea {
   --fs-uirow: var(--fs-4);
   --fs-meta: var(--fs-2);
   --sp-row: var(--sp-6);
-  --sp-turn: var(--sp-6);
+  --sp-turn: var(--sp-11);
   --sp-gap: var(--sp-11);
 }
 
@@ -6140,7 +6142,7 @@ input, textarea, .ctl-select, .as-input, .rename-input, .mcp-in {
   background: var(--bg-3);
   border: 1px solid var(--line);
   border-radius: var(--radius-pill);
-  padding: var(--sp-3) var(--sp-7);
+  padding: var(--sp-4) var(--sp-8);
   transition: background-color var(--dur-2) var(--ease-out),
               border-color var(--dur-2) var(--ease-out),
               color var(--dur-2) var(--ease-out);
