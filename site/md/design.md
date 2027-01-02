@@ -22,6 +22,13 @@ Three consequences:
 - Motion is information or it is nothing. A transition says that something moved,
   appeared, or is working. Nothing animates to look alive.
 
+The first two consequences are stances rather than rules: "familiar patterns" and "the
+transcript is the densest thing" have no number to assert, and pretending otherwise would put a
+test in place of a decision. What is checked is what follows from them - the card dialects
+(`tests/test_panel_cards.py:213`), the spacing ladder the transcript sits on
+(`tests/test_surfaces.py:230`), and the motion scale's job-per-step pinning
+(`tests/test_motion_contract.py:66`).
+
 ## Where the palette lives
 
 One file. `static/style.css` opens with a `:root` block carrying the scale (type,
@@ -46,8 +53,12 @@ The hosted documentation keeps its own world: `nocturne`, set in the page templa
 purpose: this is the documentation's shell. Say it once here so a reader comparing the site to a
 fresh install does not conclude the default moved.
 
-Nothing is downloaded. Both stacks are system faces, so a stack naming a font the app
-does not ship would be a promise it cannot keep. That is a constraint the type system
+Nothing is downloaded: no font, no icon set, no stylesheet from another host, asserted per
+page (`tests/test_frontend_weight.py:432`). Both stacks are system faces, so a stack naming a
+font the app does not ship would be a promise it cannot keep. The registry, the default, the
+carried ids and the cascade order that lets a theme override `--on-accent` are each pinned by
+`tests/test_style_themes.py:222`, `tests/test_style_themes.py:252` and
+`tests/test_color_tokens.py:144`. That is a constraint the type system
 works inside rather than around: hierarchy comes from size, weight and measure.
 
 ## The token contract
@@ -353,7 +364,31 @@ Not taste. Each of these happened here.
 ## Keeping this page honest
 
 Every number here is measured by a test or by the command that produced it. A rule with
-no check is marked **open** and carries its count. A contribution that breaks a rule
+no check is marked **open** and carries its count.
+
+What enforces each section, so a contributor can find the argument instead of guessing at it:
+
+| Section | Held by |
+|---|---|
+| The surface and its mode | judgement, named as such above; its consequences by `test_panel_cards.py`, `test_surfaces.py`, `test_motion_contract.py` |
+| Where the palette lives | `test_style_themes.py`, `test_frontend_weight.py:432` |
+| The token contract | `test_style_themes.py:222`, `:241`, `:252`, `:342`; `test_color_tokens.py:120`; `test_css_integrity.py:124` |
+| Contrast | `test_style_themes.py:330`, `:51`, `:164` |
+| Ground, surface, float | `test_color_tokens.py`, `test_css_integrity.py:124` |
+| Naming | `test_style_themes.py` registry and carried-id tests; `test_panel_cards.py:392` |
+| Motion | `test_motion_contract.py` (12 tests), `test_reduced_motion.py` |
+| Icons | `test_icons.py` (12 tests) |
+| Browser surfaces | `test_surfaces.py` (13 tests), `test_style_themes.py:330` |
+| Layout | `test_surfaces.py:260`, `test_frontend_weight.py` for the weight ceilings |
+| Copy | `test_ui_copy.py` (9 tests), `scripts/check_prose.py` |
+| Refusals | each bullet names its own test; the two that remain judgement say so |
+
+Three things this page does **not** claim. It does not say the numbers are right - a duration of 220ms is a
+decision with a diff behind it, and no measurement proves it is the right one. It does not say a rule with a
+test is a good rule; `test_the_guards_can_fail` exists in several files because a guard that
+cannot fail is decoration. And it does not say the interface is finished: the sections marked
+**open** are the ones where the code and the page disagree, and the count in each is the size of
+the disagreement. A contribution that breaks a rule
 either fixes the code or amends this page and says why in the commit message. The last
 two palette changes left this page describing a world that had already moved twice, which
 is the failure mode the marking exists to catch.
