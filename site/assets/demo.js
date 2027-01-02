@@ -1441,10 +1441,7 @@
     graphite: '#1a1712',
     nocturne: '#14171d',
     'kinpaku-dark': '#100e0a',
-    contrast: '#000000',
-    kinpaku: '#f6f2e7',
-    'contrast-light': '#ffffff'
-  };
+    kinpaku: '#f6f2e7'  };
 
   const PROMPTS = window.TACIT_PROMPTS || [];
   function renderPrompts() {

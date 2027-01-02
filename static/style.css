@@ -1,8 +1,10 @@
 /* ════════════════════════════════════════════════════════════════════
    Tacit Web - one token layer drives every surface and every theme.
-   8 themes via [data-theme] on <html>. Colour, type, tracking, spacing,
+   Every theme is a [data-theme] block on <html>. Colour, type, tracking, spacing,
    elevation and motion are all tokens; a theme may recolour and re-shade,
-   and may never re-space, re-type or re-time.
+   and may never re-space, re-type or re-time. How many worlds ship is counted
+   by tests/test_style_themes.py, not by this comment, because the comment was
+   already stale twice over the last two palette changes.
    ════════════════════════════════════════════════════════════════════ */
 
 :root {
@@ -212,37 +214,6 @@
   --shade: #080705;
   --dim: rgba(8, 7, 5, .62);
 }
-[data-theme="contrast"] {
-  color-scheme: dark;
-  --bg: #000000;
-  --bg-2: #0a0a0a;
-  --bg-3: #171717;
-  --bg-hover: #242424;
-  --line: rgba(255, 255, 255, .45);
-  --line-2: rgba(255, 255, 255, .75);
-  --text: #ffffff;
-  --muted: #e8e8e8;
-  --fadetext: #c4c4c4;
-  --accent: #ffd60a;
-  --accent-rgb: 255, 214, 10;
-  --on-accent: #000;
-  --accent-2: #4ad9ff;
-  --accent2-rgb: 74, 217, 255;
-  --user-bubble: #141414;
-  --user-bubble-text: #ffffff;
-  --err: #ff5c5c;
-  --err-rgb: 255, 92, 92;
-  --warn: #ff9500;
-  --warn-rgb: 255, 149, 0;
-  --ok: #3ef07a;
-  --code-bg: #000000;
-  --code-text: #ffffff;
-  --scroll: #3a3a3a;
-  --scroll-hover: #5c5c5c;
-  --select-arrow: rgba(232, 232, 232, .9);
-  --shade: #000;
-  --dim: rgba(0, 0, 0, .62);
-}
 [data-theme="kinpaku"] {
   color-scheme: light;
   --bg: #f6f2e7;
@@ -273,37 +244,6 @@
   --select-arrow: rgba(92, 83, 65, .9);
   --shade: #211a08;
   --dim: rgba(33, 26, 8, .38);
-}
-[data-theme="contrast-light"] {
-  color-scheme: light;
-  --bg: #ffffff;
-  --bg-2: #f4f4f4;
-  --bg-3: #e6e6e6;
-  --bg-hover: #d9d9d9;
-  --line: rgba(0, 0, 0, .55);
-  --line-2: rgba(0, 0, 0, .85);
-  --text: #000000;
-  --muted: #1f1f1f;
-  --fadetext: #3d3d3d;
-  --accent: #0033cc;
-  --accent-rgb: 0, 51, 204;
-  --on-accent: #fff;
-  --accent-2: #004d40;
-  --accent2-rgb: 0, 77, 64;
-  --user-bubble: #ededed;
-  --user-bubble-text: #000000;
-  --err: #b30000;
-  --err-rgb: 179, 0, 0;
-  --warn: #8a5000;
-  --warn-rgb: 138, 80, 0;
-  --ok: #006b2e;
-  --code-bg: #dcdcdc;
-  --code-text: #000000;
-  --scroll: #8a8a8a;
-  --scroll-hover: #5c5c5c;
-  --select-arrow: rgba(31, 31, 31, .9);
-  --shade: #000;
-  --dim: rgba(0, 0, 0, .38);
 }
 
 /* ── reset / base ─────────────────────────────────────────────── */
@@ -2665,8 +2605,6 @@ body.compacting #sendBtn { opacity: .55; cursor: progress; }
   gap: var(--sp-6);
 }
 .sw-graphite { background: linear-gradient(135deg, #619abc 50%, #6dc3bc 50%); }
-.sw-contrast { background: linear-gradient(135deg, #ffd60a 50%, #4ad9ff 50%); }
-.sw-contrast-light { background: linear-gradient(135deg, #0033cc 50%, #004d40 50%); }
 .sw-nocturne { background: linear-gradient(135deg, #c0b26c 50%, #79afbd 50%); }
 .sw-kinpaku-dark { background: linear-gradient(135deg, #d9b45c 50%, #6fb3ad 50%); }
 .sw-kinpaku { background: linear-gradient(135deg, #7a5c12 50%, #14676b 50%); }

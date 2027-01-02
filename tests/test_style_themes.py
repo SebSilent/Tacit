@@ -32,12 +32,10 @@ SCALE_NAME = re.compile(r"--(?:fs|sp|rd|tr)-\d+$|^--radius[\w-]*$")
 # real labels (hints, timestamps), not decoration.
 MIN_TEXT = 4.5
 MIN_MUTED = 4.5
-# The themes whose entire name is a contrast promise get the AAA bar. Both halves
-# of the accessibility pair, `contrast` (white on black) and `contrast-light`
-# (black on white), because a light high-contrast theme is the one that usually
-# fails: dark-on-light accents picked from a dark palette land at 2:1 on white.
-AAA_THEMES = ("contrast", "contrast-light")
-MIN_AAA = 7.0
+# The AAA pair is gone with the rest of the cut, so no theme promises a ratio in its
+# name and there is no 7:1 bar to hold one to. The AA floors above apply to every
+# surviving theme; an instrument that clears AAA is something Phase 5 has to author
+# on purpose, and its floor comes back with it.
 
 # The theme the bare `:root` is fused with, and therefore the one every other theme's
 # token SET is compared against. It was `midnight` until the 2026-10-13 appearance
@@ -50,11 +48,11 @@ DEFAULT_THEME = "graphite"
 # so six themes is twelve literals and not one more.
 # The count moved 8 -> 10 (amethyst, celadon), 10 -> 20, then 20 -> 22 with the
 # gold-leaf pair. The visual overhaul cut it back to 6: the three worlds worth keeping
-# (graphite, nocturne, kinpaku and its lacquer twin) plus the AAA pair, which is an
-# accessibility setting rather than a look and so was not swept up with the decorative
-# set. The sixteen removed ids are carried to a survivor in app.js rather than dropped,
-# and the phases that follow author the replacement sets.
-THEME_COUNT = 6
+# (graphite, nocturne and the gold-leaf pair) and, on this instruction, the AAA pair
+# went too. The eighteen removed ids are carried to a survivor in app.js rather than
+# dropped, and the phases that follow author the replacement sets.
+# A swatch is two stops, so four themes is eight literals and not one more.
+THEME_COUNT = 4
 
 
 def themes():
@@ -236,18 +234,6 @@ class TestThemeSets(unittest.TestCase):
                     got, floor,
                     f"[{ident}] {tok} on --bg is {got:.2f}:1, below {floor}:1")
 
-    def test_the_high_contrast_theme_is_actually_high_contrast(self):
-        """The AAA bar, on the theme that promises it."""
-        all_themes = themes()
-        for ident in AAA_THEMES:
-            self.assertIn(ident, all_themes, f"theme {ident} no longer exists")
-            tokens = all_themes[ident]
-            for tok in ("--text", "--muted", "--fadetext", "--user-bubble-text"):
-                got = contrast(tokens[tok], tokens["--bg"])
-                self.assertGreaterEqual(
-                    got, MIN_AAA,
-                    f"[{ident}] {tok} on --bg is {got:.2f}:1, this theme's whole "
-                    f"purpose is {MIN_AAA}:1")
 
     def test_the_rgb_companions_match_their_hex(self):
         """`--accent-rgb` must be `--accent`, same for accent2, err and warn.
@@ -422,16 +408,17 @@ class TestOnAccentContrast(unittest.TestCase):
         self.assertLess(r["paper"][0], MIN_ON_ACCENT,
                         "a light-accent theme slipped under the failing-set check")
 
-        # a paid theme re-broken. The old mutation planted `--on-accent: #fff` inside
-        # the contrast block, which no longer exists, so it replaced nothing and
-        # passed on a no-op; the quiet failure mode of every string-anchored
-        # mutation in this file. Assert the anchor moved first, then the ratio.
-        anchor = '--on-accent: #000;\n  --accent-2: #4ad9ff;'
-        regressed = CSS.replace(anchor, '--on-accent: #fff;\n  --accent-2: #4ad9ff;', 1)
+        # A surviving theme re-broken. The old mutation planted `--on-accent: #fff`
+        # inside the contrast block; that theme is gone with the cut, and a mutation
+        # whose anchor no longer exists replaces nothing and passes on a no-op - the
+        # quiet failure mode of every string-anchored mutation in this file. So the
+        # anchor is asserted to have moved before the ratio is read.
+        anchor = '--on-accent: #000;\n  --accent-2: #79afbd;'
+        regressed = CSS.replace(anchor, '--on-accent: #fff;\n  --accent-2: #79afbd;', 1)
         self.assertNotEqual(regressed, CSS,
-                            "the contrast anchor moved, so this mutation proves nothing")
-        self.assertLess(on_accent_ratios(regressed)["contrast"][0], MIN_ON_ACCENT,
-                        "white on contrast's yellow came back and nothing noticed")
+                            "the nocturne anchor moved, so this mutation proves nothing")
+        self.assertLess(on_accent_ratios(regressed)["nocturne"][0], MIN_ON_ACCENT,
+                        "white on a light accent came back and nothing noticed")
 
         # a declaration the token-set parser cannot read. `themes()` scans the RAW
         # file and `DECL` needs the line to end with `;`, so a trailing comment drops
@@ -444,10 +431,10 @@ class TestOnAccentContrast(unittest.TestCase):
         # stricter one is what keeps a commented declaration from passing quietly.
         commented = CSS.replace(anchor,
                                 '--on-accent: #000;  /* white was 1.41:1 */\n'
-                                '  --accent-2: #4ad9ff;', 1)
-        self.assertNotEqual(commented, CSS, "the contrast anchor moved")
+                                '  --accent-2: #79afbd;', 1)
+        self.assertNotEqual(commented, CSS, "the nocturne anchor moved")
         declared = {i: {n for n, _ in DECL.findall(b)} for i, b in THEME.findall(commented)}
-        self.assertNotIn("--on-accent", declared["contrast"],
+        self.assertNotIn("--on-accent", declared["nocturne"],
                          "a commented-out declaration still parsed, so the token-set "
                          "test is not the guard this note claims it is")
         self.assertIn("--on-accent", declared[DEFAULT_THEME],
@@ -507,7 +494,7 @@ class TestThemeGrouping(unittest.TestCase):
         theme onto a dark one, so every retired id names a survivor, and the survivor
         is in the same tone group."""
         block = self.CARRIED.search(APP).group(1)
-        carried = dict(re.findall(r"([\w-]+):\s*'([\w-]+)'", block))
+        carried = dict(re.findall(r"'?'?([\w-]+)'?'?:\s*'([\w-]+)'", block))
         live = {i for i, _ in self.registry()}
         self.assertTrue(carried, "the carried map vanished")
         for old, new in carried.items():
@@ -517,14 +504,14 @@ class TestThemeGrouping(unittest.TestCase):
         # cannot tell which worlds went away without them.
         retired = {"verdigris", "mono", "amethyst", "lagoon", "rosewood", "absinthe",
                    "iris", "slate", "oxide", "vellum", "signal", "celadon", "frost",
-                   "monotype", "foxglove", "sorrel"}
+                   "monotype", "foxglove", "sorrel", "contrast", "contrast-light"}
         self.assertEqual(retired - set(carried), set(),
                          "a deleted theme left its users with no mapping")
 
     def test_a_carried_id_lands_on_the_same_tone(self):
         tones = dict(self.registry())
         block = self.CARRIED.search(APP).group(1)
-        for old, new in re.findall(r"([\w-]+):\s*'([\w-]+)'", block):
+        for old, new in re.findall(r"'?'?([\w-]+)'?'?:\s*'([\w-]+)'", block):
             if old in tones:
                 self.assertEqual(tones[old], tones[new],
                                  f"{old} ({tones[old]}) carried across tones to {new}")

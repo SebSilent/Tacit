@@ -73,19 +73,18 @@ let serverSyncTimer = null;
 let serverRegistryLoaded = false;
 
 // ── themes (apply before first paint) ────────────────────────────────
-// The surviving worlds, until the overhaul authors the rest: three of their own,
-// plus the two AAA instruments, which are an accessibility setting rather than a
-// look and so were not swept up with the decorative set.
+// The surviving worlds, until the overhaul authors the rest. The cut took the
+// decorative set and the accessibility pair with it: a high-contrast instrument is a
+// real thing to ship, and it is Phase 5's job to ship one on purpose rather than to
+// keep one by default because deleting it felt like trimming.
 // Each hint names the ground and the accent, because that is what you are actually
 // choosing between; a hint that names a mood tells you nothing you can pick on.
-// Ordered darks, lights, then the two AAA instruments.
+// Ordered darks, then lights.
 const THEMES = [
   { id: 'graphite', name: 'Graphite', tone: 'dark', hint: 'warm graphite, petrol accent' },
   { id: 'nocturne', name: 'Nocturne', tone: 'dark', hint: 'indigo-slate, one brass lamp' },
   { id: 'kinpaku-dark', name: 'Kinpaku dark', tone: 'dark', hint: 'black lacquer, gold leaf' },
-  { id: 'contrast', name: 'Contrast', tone: 'dark', hint: 'AAA, white on black' },
   { id: 'kinpaku', name: 'Kinpaku', tone: 'light', hint: 'gold-leaf paper, patina teal' },
-  { id: 'contrast-light', name: 'Contrast light', tone: 'light', hint: 'AAA, black on white' },
 ];
 const DEFAULT_THEME = 'graphite';
 // The appearance revamp replaced every palette the old world shipped and renamed
@@ -95,18 +94,20 @@ const DEFAULT_THEME = 'graphite';
 // temperature and lightness instead of falling through to the default, which would
 // quietly move someone who had picked a light theme onto a dark one.
 // Two rounds of removals live in here: the ids the appearance revamp retired, and
-// the sixteen themes this cut deleted. Every one resolves by tone first and then by
+// the eighteen themes this cut deleted. Every one resolves by tone first and then by
 // ground lightness, so a person who chose a light theme is never woken by an upgrade
-// onto a dark one. The AAA pair takes no arrivals: nobody is carried into an
-// accessibility instrument by a distance calculation.
+// onto a dark one. The old AAA pair is carried like any other: it promised a ratio
+// rather than a palette, and the nearest survivor by ground is the honest answer to
+// 'which of the remaining worlds is closest to the black I was reading'.
 const THEME_CARRIED = {
   midnight: 'graphite', ocean: 'graphite', daybreak: 'kinpaku',
   vapor: 'graphite', ember: 'graphite',
   verdigris: 'graphite', mono: 'graphite', absinthe: 'graphite', oxide: 'graphite',
   amethyst: 'nocturne', lagoon: 'nocturne', rosewood: 'nocturne', iris: 'nocturne',
-  slate: 'nocturne',
+  slate: 'nocturne', contrast: 'kinpaku-dark',
   vellum: 'kinpaku', signal: 'kinpaku', celadon: 'kinpaku', frost: 'kinpaku',
   monotype: 'kinpaku', foxglove: 'kinpaku', sorrel: 'kinpaku',
+  'contrast-light': 'kinpaku',
 };
 function resolveTheme(stored) {
   if (stored && THEMES.some(t => t.id === stored)) return stored;

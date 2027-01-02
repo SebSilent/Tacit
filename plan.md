@@ -80,13 +80,15 @@ Acceptance:
 
 ## Phase 2 - Cut the theme set to three anchors - DONE (2.34.1)
 
-Six blocks remain: the three anchor worlds (graphite, nocturne, and the kinpaku pair)
-plus the AAA pair. **Deviation from the instruction, recorded deliberately:** the
-brief listed three worlds, and `contrast` / `contrast-light` were not among them. They
-stayed, because they are not a look - they are the accessibility instrument the
-stylesheet is measured against, and `tests/test_style_themes.py` holds them to 7:1.
-Deleting them would have removed an accessibility setting under a change described as
-visual. Say the word and they go with the decorative set instead.
+Four blocks remain: graphite, nocturne, and the gold-leaf pair. The AAA pair went too,
+on instruction, and its ids are carried like any other - `contrast` to the darkest
+survivor (`kinpaku-dark`), `contrast-light` to the only surviving light world
+(`kinpaku`) - because a preference that promised a ratio is answered here by the
+nearest ground, which is the honest mapping and not a promise kept.
+
+What that removed is a test, not just a palette: `AAA_THEMES` and the 7:1 bar went with
+it, so nothing in the suite now measures an accessibility instrument. Phase 5 owns that
+gap and has to close it on purpose rather than inherit it.
 
 Also landed here: `THEME_CARRIED` now names all sixteen deleted ids plus the four the
 appearance revamp retired, each mapped by tone first and then ground lightness, so
@@ -183,8 +185,8 @@ Acceptance:
 
 ## Phase 5 - Author ten light themes
 
-Goal: the same discipline on the other side of the sun, including the two AAA
-instruments.
+Goal: the same discipline on the other side of the sun, and the accessibility
+instrument back on purpose.
 
 Rules:
 
@@ -192,13 +194,17 @@ Rules:
   the dark values. A light theme is not an inverted dark theme: the accent has to be
   dark enough to hold 4.5:1 as text, and the raised surface has to separate from the
   ground without a border.
-- `contrast-light` stays the AAA instrument and the test that proves it stays.
+- One theme in each set is an accessibility instrument clearing 7:1 on text, muted,
+  faded and bubble text, and its test comes back with it: Phase 2 deleted the old AAA
+  pair along with the decorative set, so until this phase lands the suite measures no
+  AAA instrument at all. That is the gap this phase closes, not an extra feature.
 - Paper grounds carry a warm neutral ramp; screen grounds carry a cool one. Mixing
   them inside one theme is the mistake that makes a light theme look dirty.
 
 Acceptance:
 
-- `THEME_COUNT = 20`, ten per tone, all theme tests green.
+- `THEME_COUNT = 20`, ten per tone, all theme tests green, including the AAA bar this
+  phase reintroduces.
 - Every light theme passes 4.5:1 for body, secondary and placeholder text against
   both the ground and the raised surface.
 - The high-contrast pair still clears AAA in both directions.
