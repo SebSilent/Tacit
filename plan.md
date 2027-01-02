@@ -512,6 +512,43 @@ Acceptance:
   rise above the number recorded in Phase 1.
 - A test asserts no UI string contains a banned word, so the sweep cannot rot.
 
+## Phase 10 - Distill the Appearance panel - DONE (2.35.6)
+
+Four commits, each verified in a browser rather than by reading the diff.
+
+**The card is the theme.** The 30px gradient chip and its 20 `.sw-<theme>` rules are gone: a
+card now nests `data-theme`, so its ground, its accent badge, its `--on-accent` pill, its muted
+tier and its hairline are resolved by the theme block. That deleted the stylesheet's only
+excuse for a colour literal outside a token region, and `test_color_tokens` now asserts that
+region is *empty* rather than bounded at forty. Measured: five previews render five distinct
+grounds and accents, each from its own block.
+
+**Filter and pin.** An `All / Dark / Light` segment (stored in `tacit.tone`, falling back to
+All when a tone no longer exists) and the worn theme leads its group. The first version of the
+pin was wrong in a way only running it caught: `cur` is an id string, so `[cur, ...rest]` put a
+string where a theme object belonged and the `.tone` filter dropped the current theme from its
+own group. `TestAppearancePanelOrdering` now runs the real `inTone()` under node for three worn
+themes and asserts the leader, the membership and the absence of leaks; two plants confirm it.
+
+**Density moved, the essay cut.** Density left General and sits beside report mode, because
+theme, density and report mode are one question. The report-mode description went from ~200
+words to two sentences; every decision it carried was already written in `settings.md`, which
+is where a decision belongs. `settings.md`'s own density line was wrong (it claimed density
+changes how much of a tool result shows before you expand it) and now states what the tokens
+actually move.
+
+**Two layout bugs at 390px.** The settings row squeezed its description to 53px wide against a
+319px column; below the breakpoint it takes the full width under its name (measured 362x53,
+overflow 0 at 390/760/1440). The switch is a 38x20 picture of a switch, so its hit area now
+extends to 54x44 via a pseudo-element on the narrow layout only - confirmed with
+`elementFromPoint` above, below and beside the drawing, and absent at 1440px.
+
+**Guard:** `TestAppearancePanelDialect` asserts the preview is a specimen rather than a nested
+card (`--bg`, `--rd-3`, no shadow), that the active card carries state on border and check only
+(no side bar, no capitals), and that the tone filter is labelled rather than introduced by a
+kicker. Five plants caught. Keyboard at 390px: 9 focusable controls, 0 without a visible ring,
+each ring drawn in the right accent.
+
 ## Phase 10 - Distill the Appearance panel
 
 Goal: the panel that picks the look should itself look like it was designed.

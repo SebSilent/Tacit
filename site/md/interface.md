@@ -23,7 +23,7 @@ The folder you opened a session in is fixed for the life of that session. Switch
 **Main agent** (middle). The transcript holds tool cards with their real output, a task strip while a plan is running, and the composer at the bottom. Mode is `ask`, `plan`, `task` or `agent`. The task strip is a read-only view of the Task List plugin's board and appears only when that plugin is enabled and a plan is running.
 
 While a turn runs, the composer gains a **Queue** button and a **queue dock** appears under it
-(`static/app.js:1253-1313`), but only when queueing is switched on (`queueWhileBusy`,
+(`static/app.js:1257-1317`), but only when queueing is switched on (`queueWhileBusy`,
 `backend/config.py:1347`). A queued message is not a sent one: it does not enter the transcript, it
 waits in the dock with its own row, and the row carries **next** (move it to the head), **send now**
 (run it as soon as the session is idle, or next if it is not) and **drop**. The message starts as
@@ -78,6 +78,20 @@ The panel also says where the checkpoints live and what they cost, because a cap
 ## Settings
 
 Four tabs are always there: **General**, **Providers**, **Skills & Tools**, **Appearance**. The other seven (Capabilities, Learning, MCP, Memory, Plugins, Prompts, Automation) sit behind an `advanced` checkbox, so a first run meets the tabs it needs before the rest. The checkbox is yours to set: the checkbox is remembered in the browser (`static/platform.js:51-76`).
+
+**Appearance** holds one decision in three parts: which world the interface is drawn in,
+how much vertical room the transcript gives its rows, and whether a reply is split into an
+answer and its working. Twenty theme cards are a wall, so they group by tone and an
+`All / Dark / Light` segment filters to the tone you are in; the choice is remembered in the
+browser beside the theme (`tacit.tone`), and a stored tone that no longer exists falls back to
+`All` rather than opening on an empty grid. The theme you are wearing leads its group, and the
+card that shows it is the theme: the card carries `data-theme` and a nested sample line, so its
+ground, accent, `--on-accent` pill and text tiers are the real tokens rather than a description
+of them (`static/harness.js:106-118`).
+
+Density and report mode sit under a Transcript heading in the same panel, because they answer
+the same question as the theme - how much of this screen is working and how much is answer -
+and density left the General tab to be here.
 
 Every skill card in **Skills & Tools** carries the visibility selector (`static/harness.js:478-488`): **Available on demand** (the default) lists the skill to the agent, which reads it with the `skill` tool when the task fits; **Hidden** writes the `hidden: true` flag into the skill's own frontmatter, and the agent then sees it in no list: it opens only when you name it. The panel is one of the ways to flip the flag; a text editor and the agent's own install instructions reach the same state, because the file is the config.
 

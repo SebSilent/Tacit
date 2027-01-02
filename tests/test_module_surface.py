@@ -92,10 +92,11 @@ EXPECTED_EXPORTS = {
     # The top-bar MCP panel. `open` exists so another surface (a keyboard shortcut,
     # a link from a warning) can bring the panel up; `load` re-reads server state.
     "TacitMcp": {"load", "open"},
-    # Report mode. `budget` is a number rather than a function on purpose: the word
-    # ceiling the card measures against is the same fact the standing prompt states,
-    # and a panel that hardcodes its own copy of it is a second number to drift.
-    "TacitReport": {"enabled", "view", "budget", "setEnabled", "setView"},
+    # Report mode. `budget` left the surface with the Appearance panel's essay: the
+    # ceiling is app.js's own fact to print on the card it paints, and once the panel
+    # stopped quoting it the export had no reader outside the file that defines it.
+    # A published name with no consumer is a seam nobody crosses.
+    "TacitReport": {"enabled", "view", "setEnabled", "setView"},
     # Brain Surgeon, after the modes went: there is no event to handle, because the
     # panel reads the session and writes it. `tick` is app.js saying the live bubble
     # moved, `turnEnded` drops the streamed tail so the saved rows can show it once,
@@ -138,10 +139,11 @@ EXPECTED_READS = {
     # itself on one card. Both names are read across files, which is the point.
     "TacitPlatform": {"openSnapshot", "openTab", "render"},
     # Report mode is read entirely from the Appearance panel, which is its only
-    # consumer: the switch, the view control, the word ceiling printed in the row's
-    # own text, and the two writes. The transcript does not read it; app.js owns both
-    # the state and the painting, so there is no second file to keep in step.
-    "TacitReport": {"budget", "enabled", "setEnabled", "setView", "view"},
+    # consumer: the switch, the view control, and the two writes. The transcript does
+    # not read it; app.js owns both the state and the painting, so there is no second
+    # file to keep in step. The word ceiling is not in this set because the panel no
+    # longer prints it - the number belongs in settings.md and on the card itself.
+    "TacitReport": {"enabled", "setEnabled", "setView", "view"},
     # app.js routes the three wire events here and tells the panel when the session
     # changes. It never reads a private member, which is the point of this file: the
     # seam is these two names or it is nothing.

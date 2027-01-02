@@ -132,6 +132,17 @@ choosing between, and a hint that names a feeling selects nothing.
 Ordering is darks then lights, and the panel groups by tone from `color-scheme`, so a
 mislabelled theme is a test failure rather than a confusing picker.
 
+The picker shows a world rather than describing one. Each Appearance card carries the
+`data-theme` it previews, with a nested sample line inside it, so the ground, the accent on a
+badge, the accent filled under `--on-accent`, the muted tier and the hairline are all resolved
+by the theme block itself. That is why the stylesheet holds no colour literals outside the
+token regions: the twenty hand-copied `.sw-<theme>` gradients this replaced were a second,
+unmaintained description of the same palette (`tests/test_color_tokens.py:120`).
+
+The card stays a specimen rather than becoming a second container: `--bg` at `--rd-3` with no
+shadow, where a `.card` is `--bg-3` at `--rd-5`. The active state is the border taking the theme's own accent plus the
+set's check; no bar down one side, no capitals (`tests/test_panel_cards.py:392`).
+
 ## Motion
 
 Four durations and three curves, all in `:root` (`static/style.css:84`):

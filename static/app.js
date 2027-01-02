@@ -451,11 +451,14 @@ function paintReportView() {
     b.classList.toggle('active', b.dataset.view === reportView));
 }
 
-// consumed by the harness "Appearance" panel and by the top bar's view control
+// consumed by the harness "Appearance" panel and by the top bar's view control.
+// `budget` is deliberately absent: the word ceiling is printed by the card app.js paints
+// (from REPORT_BUDGET just above), and the panel stopped quoting it when its description was
+// cut down, so the export had no reader outside this file. A seam nobody crosses is a name
+// that can drift without anything noticing.
 window.TacitReport = {
   enabled: () => reportMode,
   view: () => reportView,
-  budget: REPORT_BUDGET,
   setEnabled: applyReportMode,
   setView: applyReportView,
 };
