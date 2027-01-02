@@ -386,6 +386,37 @@ Acceptance:
   theme block, so a new theme cannot ship without them.
 - Tabular numerals verified on the meter, the dashboard and the tool cards.
 
+## Phase 8 - Icon set - DONE (2.35.3)
+
+One set, authored in `static/app.js`, used everywhere. The contract (24x24 grid, stroke 2,
+`currentColor`, round caps and joins, no fills, `aria-hidden`, `focusable="false"`) is
+written once inside `icon()` rather than repeated per path, so it cannot drift.
+
+Fifteen marks, not ten: the plan's ten plus `circle`, `parent`, `branch`, `external` and
+`pin`, because the call sites Phase 1 counted need them. `trash` and `play` were kept by
+giving them real work rather than leaving them drawn-but-unused: the session and folder
+delete controls now show a trash mark instead of an X (the label always said Delete; the
+picture said close), and `play` sits on the scheduler's Run now button.
+
+Replaced: `▸`/`↰`/`↑`/`✓`/`○`/`×` in app.js, `✗`/`✓`/`→` in delegation.js, `×`/`✓`/`⎇`/`↗`
+in git.js, `×` in harness.js, `×`/`★`/`☆` in platform.js, `✕` in index.html, and the
+`content: "▸"`/`"▾"` disclosure arrows in the sheet, which are a rotated chevron now.
+Twenty-nine inline SVGs that had been drawn at five weights (1.6, 1.7, 1.8, 2, 2.2) are at
+2, and three duplicated paths in JS call the set instead of restating it. The delegation
+caret turns from its own `aria-expanded` attribute rather than a transform written in JS.
+
+`tests/test_icons.py` (10 tests) is the enforcement: glyphs in button positions, CSS
+`content:` glyphs, statuses assigned as characters, one stroke weight, one grid, no svg
+carrying its own colour, every icon control labelled, and the set used. The contract itself
+is executed under node, following the pattern `test_esc_attribute_position.py` established,
+so `fill="none"` and the throw on an unknown name are checked against output rather than
+against the source that produces them.
+
+Verified in a browser: all fifteen marks render at 13px inside a button with stroke 2px,
+`currentColor` inherited from the control's text colour and `fill: none`; geometry is stable
+at `--force-device-scale-factor=2`. Bounding boxes run 6-17 units of the grid, so nothing
+draws empty.
+
 ## Phase 8 - Icon set
 
 Goal: stop typing characters where the rest of the app draws paths.

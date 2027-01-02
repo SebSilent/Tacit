@@ -173,7 +173,7 @@
             · ${esc(t.runs || 0)} run(s)${t.last_status ? ' · last ' + esc(t.last_status) : ''}
             · target ${esc(t.target === 'new' ? 'a new session' : (t.target === 'this' ? 'this session' : t.target))}</span></span>
         <span class="badge">${t.active ? 'active' : 'paused'}</span>
-        <button class="ho-btn small" data-act="sched-run">Run now</button>
+        <button class="ho-btn small" data-act="sched-run">${icon('play')}Run now</button>
         <button class="ho-btn small" data-act="sched-pause">${t.active ? 'Pause' : 'Resume'}</button>
         <button class="ho-btn small danger" data-act="sched-del">Delete</button>
       </div>`;
@@ -288,9 +288,9 @@
       .filter((k) => live[k]).map((k) => item(mode[k], live[k])).join('');
     const extra = (live.blocks || []).map((b) => item(b.name, b.text)).join('');
     panel.innerHTML = personaHtml + (now || extra
-      ? `<details class="pc-group" open><summary>Current prompt</summary>${now}${extra}</details>`
+      ? `<details class="pc-group" open><summary>${icon('chevron', 'pc-ic')}Current prompt</summary>${now}${extra}</details>`
       : '')
-      + (res.groups || []).map((g) => `<details class="pc-group"><summary>${esc(g.label)}</summary>`
+      + (res.groups || []).map((g) => `<details class="pc-group"><summary>${icon('chevron', 'pc-ic')}${esc(g.label)}</summary>`
         + g.items.map((i) => item(i.name, i.text)).join('') + `</details>`).join('');
 
     if (per && per.ok) wirePersona(panel);
@@ -510,7 +510,7 @@
         <span class="badge">${esc(p.cost_display)} tokens</span>
         ${p.active ? '<span class="badge on">active</span>' : `<button class="ho-btn small" data-act="apply">Apply</button>`}
         <span class="prof-desc">${esc(p.description)}</span>
-        ${p.builtin ? '' : '<button class="ho-btn small danger" data-act="del">×</button>'}
+        ${p.builtin ? '' : '<button class="ho-btn small danger icon-only" data-act="del" title="Remove" aria-label="Remove">' + icon('close') + '</button>'}
       </div>`;
     const profiles = (pf.profiles || []).map(profileRow).join('');
 
@@ -1130,7 +1130,7 @@
       <div id="capGwList">${(gw.gateways || []).filter((g) => g.status === 'optional').map((g) =>
         `<div class="prof-row" data-gw="${esc(g.id)}"><span class="prof-name">${esc(g.name)}</span>` +
         `<span class="prof-desc">${esc(g.command)}</span>` +
-        `<button class="ho-btn small danger" data-act="gwdel">×</button></div>`).join('')}</div>
+        `<button class="ho-btn small danger icon-only" data-act="gwdel" title="Remove" aria-label="Remove">${icon('close')}</button></div>`).join('')}</div>
       <div class="mcp-add">
         <input class="mcp-in" id="capGwId" placeholder="id" spellcheck="false">
         <input class="mcp-in" id="capGwCmd" placeholder="command" spellcheck="false">
@@ -1523,7 +1523,7 @@
           : '<button class="ho-btn small primary" data-act="papprove">approve</button>') +
         `<button class="ho-btn small" data-act="preject">reject</button>` +
         `<button class="ho-btn small" data-act="pedit">edit</button>` +
-        `<button class="ho-btn small danger" data-act="pdel">×</button>` +
+        `<button class="ho-btn small danger icon-only" data-act="pdel" title="Remove" aria-label="Remove">${icon('close')}</button>` +
         `</span></div>`).join('') || '<div class="ho-empty sm">Nothing proposed yet.</div>'}</div>
       <div class="mcp-add">
         <input class="mcp-in" id="capPropTitle" placeholder="title" spellcheck="false">
@@ -1847,10 +1847,10 @@
         <span class="badge">${esc(fmt(m.token_estimate))} tok</span>
         <span class="badge">used ${m.use_count}×</span>
         <span class="mem-actions">
-          <button class="ho-btn small" data-act="pin" title="Pin">${m.pinned ? '★' : '☆'}</button>
+          <button class="ho-btn small icon-only" data-act="pin" title="${m.pinned ? 'Unpin' : 'Pin'}" aria-label="${m.pinned ? 'Unpin this memory' : 'Pin this memory'}">${icon('pin')}</button>
           <button class="ho-btn small" data-act="toggle">${m.enabled ? 'on' : 'off'}</button>
           <button class="ho-btn small" data-act="edit">edit</button>
-          <button class="ho-btn small danger" data-act="del">×</button>
+          <button class="ho-btn small danger icon-only" data-act="del" title="Remove" aria-label="Remove">${icon('close')}</button>
         </span>
       </div>`;
 

@@ -101,7 +101,7 @@ function renderBranchBar() {
     ? `<span class="git-track">↑${st.ahead} ↓${st.behind} · ${esc(st.upstream)}</span>`
     : `<span class="git-track dim">no upstream</span>`;
   el.innerHTML = `
-    <div class="git-current"><span class="git-branch-icon">⎇</span><strong>${esc(st.branch || 'HEAD')}</strong>${track}</div>
+    <div class="git-current">${icon('branch', 'git-branch-icon')}<strong>${esc(st.branch || 'HEAD')}</strong>${track}</div>
     <div class="git-branch-row">
       <select id="gitBranchSelect" class="git-select">${options || '<option value="">(no branches)</option>'}</select>
       <button class="ho-btn small" id="gitCheckoutBtn">Checkout</button>
@@ -209,7 +209,7 @@ async function refreshSavedFolders() {
   box.innerHTML = rows.map(f =>
     `<span class="saved-folder" data-path="${esc(f.path)}" title="${esc(f.path)}">` +
       `<button class="sf-pick" data-act="pick">${esc(f.name)}</button>` +
-      `<button class="sf-del" data-act="forget" title="Remove from the list">×</button>` +
+      `<button class="sf-del" data-act="forget" title="Remove from the list" aria-label="Remove this file from the list">${icon('close')}</button>` +
     `</span>`).join('');
   box.querySelectorAll('.saved-folder').forEach(chip => {
     const path = chip.dataset.path;
@@ -353,11 +353,11 @@ function renderProjectStatus() {
     return;
   }
   const gh = ghFullName();
-  const parts = [`<span class="git-badge repo">✓ repository</span>`];
+  const parts = [`<span class="git-badge repo">${icon('check', 'badge-ic')}repository</span>`];
   if (state.status && state.status.branch) parts.push(`<span class="git-badge branch">⎇ ${esc(state.status.branch)}</span>`);
   if (gh) {
     parts.push(`<span class="git-badge gh" id="gitProjVis" data-repo="${esc(gh)}">checking…</span>`);
-    parts.push(`<a class="git-badge link" href="https://github.com/${esc(gh)}" target="_blank" rel="noopener">${esc(gh)} ↗</a>`);
+    parts.push(`<a class="git-badge link" href="https://github.com/${esc(gh)}" target="_blank" rel="noopener">${esc(gh)}${icon('external', 'badge-ic')}</a>`);
   } else {
     parts.push(`<span class="git-badge none">local only, not on GitHub</span>`);
   }

@@ -182,14 +182,30 @@ end up with a pulse that reads as a transition nobody asked for.
 
 ## Icons
 
-Every icon is an inline SVG path on one grid at one stroke weight, taking
-`currentColor`. No library is fetched, so the set is small and hand-drawn, and small is
-correct for what the interface needs: close, check, arrow, chevron, plus, trash, play,
-stop, warning, info.
+One set, authored in `static/app.js:3214`, used everywhere a control needs a mark. The
+contract is written once inside `icon()` rather than repeated per path, so it cannot drift
+between icons: a 24×24 grid, `stroke-width="2"`, `currentColor`, round caps and joins, no
+fills, `aria-hidden="true"` and `focusable="false"`. Fifteen marks: close, check, circle,
+arrow, chevron, parent, branch, external, pin, plus, trash, play, stop, warning, info.
+Circle, parent, branch, external and pin are additions the counted call sites needed; the
+set that cannot describe the app's own controls is decoration.
 
-**Open:** nine controls are a typed character (`×`, `✕`, `▸`) and two more use `✓`/`○` as
-state. Everywhere else the app draws paths, so the mixed language is visible rather than
-merely inconsistent, and a character in a button position is read aloud as a character.
+The typed characters are gone. Nine controls whose entire content was a character (`×`,
+`✕`, `▸`, `↰`, `↑`, `⎇`, `↗`, `★`/`☆`) and two state glyphs (`✓`/`○`, `✓`/`✗`) now draw
+paths, and the CSS `content: "▸"` that made a disclosure arrow out of a font glyph is a
+rotated chevron instead. Twenty-nine inline SVGs that had been drawn at five different
+stroke weights (1.6, 1.7, 1.8, 2, 2.2) are at 2. Three duplicated marks in JS (an X, a
+plus, a caret) now call the set rather than restating it, and the delegation caret turns
+from its own `aria-expanded` attribute instead of a transform written in JS.
+
+An icon is never the label. Every control that draws one carries `title` or `aria-label`,
+or has visible text beside it, and a test checks the tag rather than the rendered DOM
+because the markup is built in strings (`tests/test_icons.py:181`). A screen reader reading
+"multiplication sign" where a person needs "Remove" is the bug, not the inconsistency.
+
+One mark is deliberately unused at 14px in a text button's slot: `stop` sits beside
+`play` at the same size, because a session's running state and a scheduler's run control
+are the same idea and should wear the same drawing.
 
 ## Browser surfaces
 
@@ -272,7 +288,8 @@ Not taste. Each of these happened here.
   the floor above enforces rather than a colour picked by eye.
 - No display face borrowed from the platform. There is no display face here by choice,
   and the constraint is stated rather than smuggled in as a heavy weight of the text face.
-- No emoji or Unicode glyph as an icon. **Open:** nine of them.
+- No emoji or Unicode glyph as an icon. The nine that were are paths now, and
+  `tests/test_icons.py` fails the next character that reaches a button.
 - No modal for a task that needs neither interruption nor protected focus. The confirm
   dialog is the modal this app has; the rest are inline.
 - No light-or-dark chosen by category instead of use scene. The picker offers both groups

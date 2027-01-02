@@ -221,7 +221,7 @@ async function renderProviders() {
   let html = `
     <div class="ho-toolbar">
       <button class="ho-btn primary" id="pvAddBtn">
-        <svg viewBox="0 0 24 24" width="14" height="14"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+        ${icon('plus')}
         Add provider
       </button>
       <span class="ho-sub">Registry: <code>~/.tacit/models.json</code></span>
@@ -293,7 +293,7 @@ async function renderProviders() {
           <span class="model-spacer"></span>
           ${isDefault ? '<span class="badge default">default</span>' : `<button class="ho-btn small" data-act="set-default">Set default</button>`}
           <button class="ho-btn small" data-act="edit-model" title="Edit name, window, reasoning">Edit</button>
-          <button class="ho-btn small danger" data-act="del-model" title="Remove">×</button>
+          <button class="ho-btn small danger icon-only" data-act="del-model" title="Remove this model" aria-label="Remove this model">${icon('close')}</button>
         </div>
         <div class="model-edit" data-edit-for="${esc(m.id)}" hidden>
           <input class="mcp-in me-name" value="${esc(m.name || m.id)}" placeholder="display name" spellcheck="false">
@@ -497,7 +497,7 @@ async function renderSkills(container) {
   let html = `
     <div class="ho-toolbar">
       <button class="ho-btn primary" id="skAddBtn">
-        <svg viewBox="0 0 24 24" width="14" height="14"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+        ${icon('plus')}
         Add user skill
       </button>
       <span class="ho-sub">Skills: <code>${esc(d.user_skills_dir || '')}</code> · Knowledge: <code>${esc(d.knowledge_dir || '')}</code></span>

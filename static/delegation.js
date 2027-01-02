@@ -65,7 +65,7 @@
           <span class="dg-label">${esc(c.label || k)}</span>
           <span class="dg-age">${age}s</span>
           <button class="dg-toggle" title="Expand/collapse" aria-expanded="${open ? 'true' : 'false'}">
-            <svg viewBox="0 0 24 24" width="14" height="14"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg>
+            ${icon('chevron', 'dg-caret')}
           </button>
         </div>
         <div class="dg-activity">${esc(c.activity || 'working…')}</div>
@@ -83,8 +83,10 @@
         const expanded = trace && !trace.hidden;
         if (trace) {
           trace.hidden = expanded;
+          // The arrow turns from the attribute, not from a style written here: the
+          // element already states its own expanded state, and a second copy of it in an
+          // inline transform is the thing that disagrees after a re-render.
           btn.setAttribute('aria-expanded', expanded ? 'false' : 'true');
-          btn.querySelector('svg').style.transform = expanded ? '' : 'rotate(180deg)';
         }
         const c = cards.get(card.getAttribute('data-key'));
         if (c) c.expanded = !expanded;
@@ -111,12 +113,12 @@
       }
       if (ev.type === 'tool_start') {
         const args = ev.args ? `<pre class="dg-args">${esc(JSON.stringify(ev.args, null, 2))}</pre>` : '';
-        return `<div class="dg-tool"><span class="dg-tool-name">→ ${esc(ev.name || 'tool')}</span>${args}</div>`;
+        return `<div class="dg-tool"><span class="dg-tool-name">${icon('arrow', 'dg-tool-ic')}${esc(ev.name || 'tool')}</span>${args}</div>`;
       }
       if (ev.type === 'tool_end') {
-        const status = ev.is_error ? '✗' : '✓';
+        const status = icon(ev.is_error ? 'close' : 'check');
         const result = ev.result ? `<pre class="dg-result">${esc(String(ev.result).slice(0, 2000))}</pre>` : '';
-        return `<div class="dg-tool ${ev.is_error ? 'dg-tool-err' : ''}"><span class="dg-tool-name">${status} ${esc(ev.name || 'tool')}</span>${result}</div>`;
+        return `<div class="dg-tool ${ev.is_error ? 'dg-tool-err' : ''}"><span class="dg-tool-name">${status}${esc(ev.name || 'tool')}</span>${result}</div>`;
       }
       if (ev.type === 'text') {
         return `<div class="dg-text">${esc(ev.delta || '')}</div>`;
@@ -197,7 +199,7 @@
     if (m.type === 'tool_start') {
       activity = '→ ' + (m.name || 'working');
     } else if (m.type === 'tool_end') {
-      activity = (m.is_error ? '✗ ' : '✓ ') + (m.name || '');
+      activity = (m.is_error ? 'failed ' : 'done ') + (m.name || '');
     } else if (m.type === 'reason') {
       activity = 'thinking…';
     } else if (m.type === 'text') {

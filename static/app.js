@@ -1859,7 +1859,7 @@ function refreshPlaceholder() {
     ? 'Compacting this session\'s context…'
     : planModeOn
       ? 'Describe what to plan (research → questions → plan)…'
-      : busy ? 'Steer the running turn… (■ stops it)'
+      : busy ? 'Steer the running turn… (Stop ends it)'
              : 'Message Tacit…';
 }
 
@@ -2201,7 +2201,7 @@ function appendMsg(role, text, origin, ts, msgi) {
     const edit = document.createElement('button');
     edit.className = 'msg-edit';
     edit.title = 'Edit. Rewinds the session to this message and continues from it';
-    edit.innerHTML = '<svg viewBox="0 0 24 24" fill="none"><path d="M4 20h4L19.5 8.5a2.12 2.12 0 0 0-3-3L5 17.05V20z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
+    edit.innerHTML = '<svg viewBox="0 0 24 24" fill="none"><path d="M4 20h4L19.5 8.5a2.12 2.12 0 0 0-3-3L5 17.05V20z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
     body.parentElement.appendChild(edit);
   }
   const inner = ensureInner();
@@ -2730,10 +2730,10 @@ function renderSessionList() {
     el.dataset.sid = s.id;
     el.innerHTML = `
       <span class="s-dot" title="${working ? 'working' : 'idle'}"></span>
-      <svg class="s-icon" viewBox="0 0 24 24" fill="none"><path d="M5 4h14v11H8l-3 3V4z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+      <svg class="s-icon" viewBox="0 0 24 24" fill="none"><path d="M5 4h14v11H8l-3 3V4z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
       <span class="s-title"></span>
-      ${working ? '<button class="s-stop" title="Stop this session\'s turn"><svg viewBox="0 0 24 24" fill="none"><rect x="7" y="7" width="10" height="10" rx="1.5" stroke="currentColor" stroke-width="1.8"/></svg></button>' : ''}
-      <button class="s-del" title="Delete"><svg viewBox="0 0 24 24" fill="none"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>`;
+      ${working ? '<button class="s-stop" title="Stop this session\'s turn" aria-label="Stop this session">' + icon('stop') + '</button>' : ''}
+      <button class="s-del" title="Delete" aria-label="Delete this session">${icon('trash')}</button>`;
     const titleEl = el.querySelector('.s-title');
     titleEl.textContent = s.title || 'untitled';
     titleEl.title = working ? 'Working…' : 'Double-click to rename, drag to file';
@@ -2771,11 +2771,11 @@ function renderSessionList() {
     el.draggable = true;
     el.dataset.folder = f.id;
     el.innerHTML = `
-      <svg class="s-chev" viewBox="0 0 24 24" fill="none"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <svg class="s-icon" viewBox="0 0 24 24" fill="none"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+      ${icon('chevron', 's-chev')}
+      <svg class="s-icon" viewBox="0 0 24 24" fill="none"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
       <span class="s-title"></span>
       <span class="s-count">${kids.length || ''}</span>
-      <button class="s-del" title="Remove folder; its contents move out"><svg viewBox="0 0 24 24" fill="none"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>`;
+      <button class="s-del" title="Remove folder; its contents move out" aria-label="Remove this folder">${icon('trash')}</button>`;
     const titleEl = el.querySelector('.s-title');
     titleEl.textContent = f.name;
     titleEl.title = 'Click to ' + (f.open ? 'collapse' : 'expand') + ', double-click to rename';
@@ -3437,11 +3437,11 @@ function fsInstance(key) {
       <header class="fs-head">
         <span class="fs-title" data-fs="title">Choose folder</span>
         <button class="icon-btn ho-close" data-fs="close" title="Close">
-          <svg viewBox="0 0 24 24" width="16" height="16"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          ${icon('close')}
         </button>
       </header>
       <div class="fs-bar">
-        <button class="ho-btn small" data-fs="up" title="Up one level">↑</button>
+        <button class="ho-btn small icon-only" data-fs="up" title="Up one level" aria-label="Up one level">${icon('parent')}</button>
         <input class="fs-path" data-fs="path" spellcheck="false" autocomplete="off" placeholder="path">
         <button class="ho-btn small" data-fs="gopath">Go</button>
       </div>
@@ -3514,10 +3514,10 @@ async function fsNavigate(inst, path) {
   inst.q('up').disabled = !data.parent;
   const rows = [];
   if (data.parent) {
-    rows.push(`<button class="fs-row" data-path="${esc(data.parent)}"><span class="fs-ic">↰</span><span class="fs-nm">..</span></button>`);
+    rows.push(`<button class="fs-row" data-path="${esc(data.parent)}">${icon('parent', 'fs-ic')}<span class="fs-nm">..</span></button>`);
   }
   for (const d of (data.dirs || [])) {
-    rows.push(`<button class="fs-row" data-path="${esc(String(d.path))}"><span class="fs-ic">▸</span><span class="fs-nm">${esc(String(d.name))}</span></button>`);
+    rows.push(`<button class="fs-row" data-path="${esc(String(d.path))}">${icon('chevron', 'fs-ic')}<span class="fs-nm">${esc(String(d.name))}</span></button>`);
   }
   list.innerHTML = rows.join('') || '<div class="fs-empty">no sub-folders here</div>';
   list.querySelectorAll('.fs-row').forEach(b =>
@@ -3600,7 +3600,7 @@ async function refreshTaskStrip() {
     strip._lastCount = r.count;
     list.innerHTML = tasks.map((t, i) => `
       <div class="task-strip-item ${t.done ? 'done' : ''}">
-        <span class="tick">${t.done ? '✓' : '○'}</span>
+        <span class="tick">${t.done ? icon('check') : icon('circle')}</span>
         <span class="task-text">${esc(t.text || '')}</span>
       </div>`).join('');
   } catch (e) { strip.hidden = true; }
@@ -4321,7 +4321,7 @@ function renderAttachRow() {
     <span class="att-chip">
       <img src="data:${a.mimeType};base64,${a.data}" alt="">
       <span>${esc(a.name)}</span>
-      <button data-i="${i}" title="Remove">×</button>
+      <button data-i="${i}" title="Remove attachment" aria-label="Remove attachment">${icon('close')}</button>
     </span>`).join('');
   attachRow.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
     attachments.splice(+b.dataset.i, 1);

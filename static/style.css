@@ -222,6 +222,59 @@
   --shade: #080705;
   --dim: rgba(8, 7, 5, .62);
 }
+
+/* ── icon sizing ───────────────────────────────────────────────────────────
+   Each control states the box its icon sits in; the markup never carries a width or
+   height attribute, so the same path can be 12px in a row marker and 16px in a button
+   without anyone editing the path. `display: block` on the bare `svg` above still
+   holds: these containers are flex, so the icon is a flex item beside a label. */
+.fs-ic {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+.task-strip-item .tick svg {
+  width: 13px;
+  height: 13px;
+  display: block;
+}
+.badge-ic {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  margin-right: var(--sp-3);
+}
+.git-branch-icon {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+.dg-tool-ic {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  margin-right: var(--sp-4);
+}
+.sf-del svg,
+.att-chip button svg,
+.task-strip-close svg,
+.ho-btn.icon-only svg {
+  width: 13px;
+  height: 13px;
+  display: block;
+}
+/* An icon-only button is still a button: the label moved into aria-label/title, and the
+   padding tightens so a 13px mark does not sit in a 60px field. */
+.ho-btn.icon-only {
+  padding: var(--sp-3) var(--sp-5);
+}
+.att-chip button,
+.sf-del {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
 /* ── theme: basalt (dark), basalt grey-green, sea-glass accent ── */
 [data-theme="basalt"] {
   color-scheme: dark;
@@ -2127,7 +2180,12 @@ body.compacting #sendBtn { opacity: .55; cursor: progress; }
 .task-strip-item .tick {
   color: var(--accent);
   flex: 0 0 auto;
-  font-weight: 700;
+  /* The tick belongs to the first line of a task that may wrap. Height set to the row's
+     own line box, and the icon centres inside it, so a two-line task does not float its
+     mark into the middle of the paragraph. */
+  display: flex;
+  align-items: center;
+  height: 1.45em;
 }
 .task-strip-item.done {
   color: var(--fadetext);
@@ -5040,6 +5098,24 @@ body.compacting #sendBtn { opacity: .55; cursor: progress; }
 .dg-toggle svg {
   transition: transform var(--dur-2) var(--ease-out);
 }
+/* The set's chevron points right; a disclosure caret points down, so the mark turns 90deg
+   to sit and 270deg to open. Rotating one path is why there is one chevron in the set
+   rather than a chevron-down, a chevron-up and a chevron-right that have to be kept in
+   step with each other. */
+.dg-caret {
+  width: 14px;
+  height: 14px;
+  display: block;
+  transform: rotate(90deg);
+}
+.dg-toggle[aria-expanded="true"] .dg-caret { transform: rotate(270deg); }
+/* Icons in the labelled button idiom: the mark rides beside the words, so it is sized
+   smaller than a button's own icon and never carries a width attribute of its own. */
+.ho-btn svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
 .dg-trace {
   margin-top: var(--sp-5);
   padding-top: var(--sp-5);
@@ -5078,6 +5154,11 @@ body.compacting #sendBtn { opacity: .55; cursor: progress; }
   border-color: var(--err);
 }
 .dg-tool-name {
+  /* flex, because the state mark is an icon now and an icon beside a label needs the
+     same alignment the badge rows already use. */
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
   font-weight: 600;
   color: var(--text);
 }
@@ -5602,12 +5683,20 @@ body.compacting #sendBtn { opacity: .55; cursor: progress; }
   transition: color var(--dur-2) var(--ease-out);
 }
 .pc-group > summary::-webkit-details-marker { display: none; }
-.pc-group > summary::before {
-  content: "▸";
+/* The disclosure arrow used to be `content: "▸"` typed into a pseudo-element, which
+   is the same mistake as a glyph button wearing different clothes: the triangle came from
+   the font, at the font's weight, at a size the row's font-size decided. It is now the set's
+   own chevron, and the open state is a rotation of it rather than a second character. */
+.pc-group > summary .pc-ic {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  align-self: center;   /* the summary is baseline-aligned; an arrow is not text */
   color: var(--fadetext);
-  font-size: var(--fs-2);
+  transition: transform var(--dur-2) var(--ease-out),
+              color var(--dur-2) var(--ease-out);
 }
-.pc-group[open] > summary::before { content: "▾"; }
+.pc-group[open] > summary .pc-ic { transform: rotate(90deg); }
 .pc-group > summary:hover { color: var(--accent); }
 .pc-item {
   border-top: 1px solid var(--line);
