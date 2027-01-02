@@ -437,7 +437,7 @@ async function renderProviders() {
       const setDef = row.querySelector('[data-act="set-default"]');
       if (setDef) setDef.addEventListener('click', async () => {
         const r = await post('/api/default', { model: `${prov}/${mid}` });
-        if (r.ok) { setNote(`Default model → ${r.default}`); renderProviders(); refreshSidebar(); }
+        if (r.ok) { setNote(`Default model is now ${r.default}`); renderProviders(); refreshSidebar(); }
         else setNote(r.error || 'Failed', true);
       });
       const me = card.querySelector(`.model-edit[data-edit-for="${CSS.escape(mid)}"]`);

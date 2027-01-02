@@ -202,5 +202,46 @@ class TestLabels(unittest.TestCase):
                          "icon-only controls with no accessible name: " + str(offenders))
 
 
+class TestNoSymbolAnywhereVisible(unittest.TestCase):
+    """The stronger rule: no symbol character in anything static/ shows a person.
+
+    `test_no_glyph_sits_in_a_button` only reads button contents. This reads every string
+    literal in the shipped JS and HTML after comments are stripped, because a glyph also
+    hides in a placeholder, a toast, a tooltip and a status line, and those are exactly the
+    places a character is read aloud as a character.
+
+    Two exceptions are pinned with their reason rather than waved through:
+      - `git.js`'s ahead/behind readout, which is git's own vocabulary (the numbers beside
+        it carry the meaning, and a path drawn there would be slower to read than the
+        two characters), and
+      - the fullwidth colon inside app.js's heading regex, which is data being matched,
+        not text being shown.
+    """
+
+    RANGES = ((0x2190, 0x21FF), (0x2300, 0x23FF), (0x25A0, 0x26FF),
+              (0x2700, 0x27BF), (0x1F000, 0x1FAFF))
+    ALLOWED = {("git.js", "\u2191"), ("git.js", "\u2193")}
+
+    def test_symbols_are_confined_to_the_two_documented_sites(self):
+        found = set()
+        for name, src in list(JS.items()) + [("index.html", HTML)]:
+            body = strip_js_comments(src)
+            for ch in body:
+                if any(lo <= ord(ch) <= hi for lo, hi in self.RANGES):
+                    found.add((name, ch))
+        extra = sorted(found - self.ALLOWED)
+        self.assertEqual(
+            extra, [],
+            "symbol characters in shipped strings: "
+            + ", ".join(f"{n}:{c}" for n, c in extra))
+
+    def test_the_allow_list_is_still_needed(self):
+        """An exception nobody needs is a hole, not a decision."""
+        body = JS.get("git.js", "")
+        for _, ch in sorted(self.ALLOWED):
+            self.assertIn(ch, body,
+                          f"{ch!r} is still allow-listed but no longer shipped")
+
+
 if __name__ == "__main__":
     unittest.main()

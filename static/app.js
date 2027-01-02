@@ -203,7 +203,7 @@ applyDensity(density);
 // separator, so the heading consumed the first line of the report and the card started
 // one bullet short. `[^\n]` on the trailing note for the same reason.
 const REPORT_HEAD =
-  /^ {0,3}#{1,6}[ \t]*(?:\*\*)?(report|findings|results|summary|answer)(?:\*\*)?[ \t]*(?:[:：\u2014\u2013-][ \t]*(?:\S[^\n]*)?)?$/im;
+  /^ {0,3}#{1,6}[ \t]*(?:\*\*)?(report|findings|results|summary|answer)(?:\*\*)?[ \t]*(?:[\uff1a\u2014\u2013-][ \t]*(?:\S[^\n]*)?)?$/im;
 
 // The prompt's ceiling, quoted by the card's meter so the budget is checkable by
 // eye instead of by asking again. This number and the injected instruction are one
@@ -1858,7 +1858,7 @@ function refreshPlaceholder() {
   inputEl.placeholder = compacting
     ? 'Compacting this session\'s context…'
     : planModeOn
-      ? 'Describe what to plan (research → questions → plan)…'
+      ? 'Describe what to plan: research, then questions, then the plan…'
       : busy ? 'Steer the running turn… (Stop ends it)'
              : 'Message Tacit…';
 }
@@ -3649,7 +3649,7 @@ function renderTokMeter() {
     u.speed != null ? `speed: ${fmtTok(u.speed)} tok/s` : '',
     u.compacting ? 'compaction in progress…' :
     autoCompactionOn ? `auto-compaction on. Triggers near ${compactAt.toFixed(0)}%`
-                     : `auto-compaction off. Compacts manually from the ⋮ menu near ${compactAt.toFixed(0)}%`,
+                     : `auto-compaction off. Compacts manually from the session menu near ${compactAt.toFixed(0)}%`,
   ].join('\n');
 }
 
@@ -4253,7 +4253,7 @@ function renderPlanApproved(info) {
     ${planBody(planText || info.text || '')}
     <div class="pr-actions">
       <button class="ho-btn primary" id="plImplement">Implement now</button>
-      <button class="ho-btn" id="plLater">Later (menu → Implement)</button>
+      <button class="ho-btn" id="plLater">Later (choose Implement in the menu)</button>
     </div>`;
   $('#plImplement').addEventListener('click', () => {
     // Stage 1b: the server creates the fresh session and returns its
@@ -4393,7 +4393,7 @@ function handleRpcResponse(m) {
       ? `Context compacted: ${d.compacted} messages, ~${fmtTok(d.saved_tokens || 0)} tokens freed, note by ${d.model || 'the session model'}`
       : ('Compact failed: ' + (m.error || '')), !m.ok);
   } else if (m.command === 'export_html') {
-    if (m.ok && m.data && m.data.path) toast('Exported → ' + m.data.path);
+    if (m.ok && m.data && m.data.path) toast('Exported to ' + m.data.path);
     else toast('Export failed: ' + (m.error || ''), true);
   } else if (m.command === 'get_state') {
     if (m.ok && m.data) renderTokMeter();

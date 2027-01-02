@@ -354,7 +354,7 @@ function renderProjectStatus() {
   }
   const gh = ghFullName();
   const parts = [`<span class="git-badge repo">${icon('check', 'badge-ic')}repository</span>`];
-  if (state.status && state.status.branch) parts.push(`<span class="git-badge branch">⎇ ${esc(state.status.branch)}</span>`);
+  if (state.status && state.status.branch) parts.push(`<span class="git-badge branch">${icon('branch', 'badge-ic')}${esc(state.status.branch)}</span>`);
   if (gh) {
     parts.push(`<span class="git-badge gh" id="gitProjVis" data-repo="${esc(gh)}">checking…</span>`);
     parts.push(`<a class="git-badge link" href="https://github.com/${esc(gh)}" target="_blank" rel="noopener">${esc(gh)}${icon('external', 'badge-ic')}</a>`);
@@ -544,7 +544,7 @@ async function cloneRepo(repo) {
   if (!r.ok) { note(r.error || 'clone failed', true); return; }
   wdOverride = r.target;
   if ($('#gitWorkdir')) $('#gitWorkdir').value = r.target;
-  note('cloned → ' + r.target);
+  note('cloned into ' + r.target);
   rememberFolder(r.dir);
   refresh();
 }
@@ -592,7 +592,7 @@ function wireGithub() {
       onPick: (p) => {
         wdOverride = p;
         if (wdInput) wdInput.value = p;
-        note('workspace → ' + p);
+        note('workspace set to ' + p);
         refresh();
       },
     });

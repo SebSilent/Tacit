@@ -1979,7 +1979,7 @@
       const preview = await post('/api/memory/compress', { apply: false });
       if (!preview.ok) { note(preview.error || 'compress failed', true); return; }
       const html = `
-        <div class="ho-section">Compression preview, ${esc(preview.before_display)} → ${esc(preview.after_display)} (saves ${esc(preview.saved_display)})</div>
+        <div class="ho-section">Compression preview, ${esc(preview.before_display)} to ${esc(preview.after_display)} (saves ${esc(preview.saved_display)})</div>
         <pre class="mem-preview">${esc(preview.after)}</pre>
         <div class="ho-toolbar">
           <span class="ho-sub">Nothing is changed until you apply it.</span>

@@ -197,7 +197,7 @@
     let activity = '';
     let isDone = false;
     if (m.type === 'tool_start') {
-      activity = '→ ' + (m.name || 'working');
+      activity = 'running ' + (m.name || 'tool');
     } else if (m.type === 'tool_end') {
       activity = (m.is_error ? 'failed ' : 'done ') + (m.name || '');
     } else if (m.type === 'reason') {
