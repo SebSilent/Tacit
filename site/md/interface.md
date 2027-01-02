@@ -77,7 +77,7 @@ The panel also says where the checkpoints live and what they cost, because a cap
 
 ## Settings
 
-Four tabs are always there: **General**, **Providers**, **Skills & Tools**, **Appearance**. The other seven (Capabilities, Learning, MCP, Memory, Plugins, Prompts, Automation) sit behind an `advanced` checkbox so a first run does not have to read about systems it does not use. The choice is yours, not the agent's: the checkbox is remembered in the browser (`static/platform.js:51-76`).
+Four tabs are always there: **General**, **Providers**, **Skills & Tools**, **Appearance**. The other seven (Capabilities, Learning, MCP, Memory, Plugins, Prompts, Automation) sit behind an `advanced` checkbox, so a first run meets the tabs it needs before the rest. The checkbox is yours to set: the checkbox is remembered in the browser (`static/platform.js:51-76`).
 
 Every skill card in **Skills & Tools** carries the visibility selector (`static/harness.js:478-488`): **Available on demand** (the default) lists the skill to the agent, which reads it with the `skill` tool when the task fits; **Hidden** writes the `hidden: true` flag into the skill's own frontmatter, and the agent then sees it in no list: it opens only when you name it. The panel is one of the ways to flip the flag; a text editor and the agent's own install instructions reach the same state, because the file is the config.
 
@@ -89,7 +89,7 @@ Four chimes, two switches, both switches server settings rather than per-device 
 
 ## The dashboard
 
-Cost and context live in Settings; the bar above the composer holds the context meter. The meter is a context meter, and it says so: the figure it shows is the window the model reports, not a tokeniser's guess. The dashboard shows what the turn cost, what the standing prompt costs, memory's budget and what was avoided, and the cache hit rate.
+Cost and context live in Settings; the bar above the composer holds the context meter. The meter is a context meter, and it says so: the figure is the window the model reports, which a tokeniser's estimate could not give. The dashboard shows what the turn cost, what the standing prompt costs, memory's budget and what was avoided, and the cache hit rate.
 
 Compaction is visible while it happens. The meter reads `compacting…` and the composer is disabled for
 the session doing it, so a prompt typed during a fold cannot land in the transcript the fold is

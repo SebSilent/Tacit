@@ -150,8 +150,19 @@ def files_for(paths, all_strings=False):
                     out += sorted(x for x in p.rglob(pat) if ".venv" not in x.parts)
         elif p.is_file():
             out.append(p)
-    return [f for f in out
-            if f.suffix in (".md", ".sh", ".ps1", ".bat", ".js", ".html", ".css")]
+    # `site/md` is in the documentation set and `site` is in the string set, so the same
+    # page arrives twice. Counting a file twice reports its warnings twice, which makes the
+    # trend line a lie about the copy: dedupe, keeping first-seen order.
+    seen, out2 = set(), []
+    for f in out:
+        if f.suffix not in (".md", ".sh", ".ps1", ".bat", ".js", ".html", ".css"):
+            continue
+        key = f.resolve()
+        if key in seen:
+            continue
+        seen.add(key)
+        out2.append(f)
+    return out2
 
 
 def scan(path):

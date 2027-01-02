@@ -972,7 +972,7 @@
       result: 'assert child.poll() is None\nE   AssertionError: the grandchild is still running\n'
         + '1 failed, 12 passed in 4.18s',
     });
-    toast('A test caught the race, not the fix: the child was still alive when the assertion ran.', true);
+    toast('A test caught the race before the fix did: the child was still alive when the assertion ran.', true);
     await wait(700);
 
     await content(row, 'The assertion races the kill. Waiting on the child instead of polling once:');
@@ -1093,7 +1093,7 @@
 
   async function scriptAnswer() {
     const row = addAgent();
-    await streamReason(row, 'This is a question about the prompt, not a change to the codebase. '
+    await streamReason(row, 'This is a question about the prompt itself. '
       + 'The honest answer is the inventory, which the app already serves.');
     await tool(row, 'read', 'backend/prompts_catalog.py', {
       ms: 110, meta: '110ms · read-only', tokens: 980,
