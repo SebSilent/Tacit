@@ -331,5 +331,63 @@ class PanelCardLanguage(unittest.TestCase):
         self.assertEqual(px("var(--sp-90)", scale2), px("var(--sp-5)"))
 
 
+class TestAppearancePanelOrdering(unittest.TestCase):
+    """The pinned card, run through the code that pins it.
+
+    `inTone()` in harness.js is the whole of "the theme you are wearing leads its group",
+    and it is easy to write in a way that looks right and drops the current theme: `cur` is
+    an id string, so putting it straight into the array yields a string with no `.tone`, which
+    the trailing filter removes. That is what this function did on its first pass, and no
+    source-level assertion would have noticed.
+    """
+
+    THEMES = [
+        {"id": "graphite", "tone": "dark"}, {"id": "nocturne", "tone": "dark"},
+        {"id": "basalt", "tone": "dark"}, {"id": "kinpaku", "tone": "light"},
+        {"id": "chalk", "tone": "light"},
+    ]
+
+    def slice_inTone(self):
+        src = (ROOT / "static" / "harness.js").read_text(encoding="utf-8")
+        i = src.index("const inTone = tone => {")
+        j = src.index("};", src.index("const worn =")) + 2
+        return src[i:j]
+
+    def panel_order(self, cur):
+        import json
+        import shutil
+        import subprocess
+        import tempfile
+        node = shutil.which("node")
+        if not node:
+            raise unittest.SkipTest("node is not installed; the ordering cannot be executed")
+        d = pathlib.Path(tempfile.mkdtemp())
+        src = (f"const T = {{ themes: {json.dumps(self.THEMES)} }};\n"
+               f"const cur = {json.dumps(cur)};\n" + self.slice_inTone() +
+               "\nconsole.log(JSON.stringify({dark: inTone('dark').map(x => x.id), "
+               "light: inTone('light').map(x => x.id)}));")
+        (d / "t.js").write_text(src, encoding="utf-8")
+        r = subprocess.run([node, str(d / "t.js")], capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, f"harness.js's inTone() does not run: {r.stderr[:300]}")
+        return json.loads(r.stdout)
+
+    def test_the_worn_theme_leads_its_own_group(self):
+        for cur in ("basalt", "nocturne", "chalk"):
+            got = self.panel_order(cur)
+            tone = next(x["tone"] for x in self.THEMES if x["id"] == cur)
+            rest = "light" if tone == "dark" else "dark"
+            self.assertEqual(got[tone][0], cur, f"{cur} is not first in its own group: {got}")
+            self.assertNotIn(cur, got[rest], "the worn theme leaked into the other group")
+            # nothing is lost by moving one card to the front
+            self.assertEqual(sorted(got[tone]),
+                             sorted(x["id"] for x in self.THEMES if x["tone"] == tone),
+                             f"reordering {tone} changed its membership: {got}")
+
+    def test_the_other_group_keeps_registry_order(self):
+        got = self.panel_order("basalt")
+        self.assertEqual(got["light"], ["kinpaku", "chalk"],
+                         "pinning reordered the group the worn theme is not in")
+
+
 if __name__ == "__main__":
     unittest.main()

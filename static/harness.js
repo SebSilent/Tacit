@@ -115,12 +115,30 @@ function renderAppearancePanel() {
         <span class="theme-check">${t.id === cur ? icon('check', 'theme-check-ic') + 'Active' : ''}</span>
       </button>`;
   // Twenty cards in one undifferentiated grid is the problem: the eye has no way to
-  // rule out half of them, so every scan re-reads the whole set. Grouping by tone
-  // lets someone pick a light theme and then only read light themes. Unknown tones
-  // get their own group rather than being silently dropped into one of the others.
+  // rule out half of them, so every scan re-reads the whole set. Grouping by tone lets
+  // someone pick a light theme and then only read light themes. Unknown tones get their
+  // own group rather than being silently dropped into one of the others.
   const tones = [];
   T.themes.forEach(t => { if (!tones.includes(t.tone)) tones.push(t.tone); });
   const LABEL = { dark: 'Dark', light: 'Light' };
+  // The filter is the second half of the same idea. Grouping tells you which ten you are
+  // looking at; filtering lets you stop looking at the other ten. It is stored per browser
+  // beside the theme itself, because it is a way of using the picker rather than a property
+  // of the machine, and it defaults to All so the panel never opens on an empty grid.
+  let toneFilter = 'all';
+  try { toneFilter = localStorage.getItem('tacit.tone') || 'all'; } catch (e) { /* private mode */ }
+  if (toneFilter !== 'all' && !tones.includes(toneFilter)) toneFilter = 'all';
+  const shown = toneFilter === 'all' ? tones : [toneFilter];
+  // Pinned: the theme you are wearing leads its group. Reading twenty names to find out
+  // which one is on the screen is the panel asking you to remember what it already knows.
+  const inTone = tone => {
+    const list = T.themes.filter(x => x.tone === tone);
+    // `cur` is an id string, not a theme, so it has to be looked up before it can lead
+    // the group; putting it in the array as-is dropped it on the floor, because a string
+    // has no `.tone` to survive the filter with.
+    const worn = T.themes.find(x => x.id === cur);
+    return [worn, ...list.filter(x => x.id !== cur)].filter(x => x && x.tone === tone);
+  };
   const R = window.TacitReport;
   const on = R ? R.enabled() : false;
   const view = R ? R.view() : 'both';
@@ -130,12 +148,19 @@ function renderAppearancePanel() {
     working: 'Today. No card, no fold, the whole reply in one column of prose.',
   };
   panel.innerHTML = `
-    <div class="ho-toolbar"><span class="ho-sub">Pick a look, applies instantly, stored per-browser (<code>tacit.theme</code>).</span></div>` +
-    tones.map(tone => `
+    <div class="ho-toolbar">
+      <span class="ho-sub">Applies instantly, stored in this browser (<code>tacit.theme</code>).</span>
+      <span class="seg" id="toneSeg" role="group" aria-label="Show themes of one tone">
+        ${['all'].concat(tones).map(k => `<button data-tone="${esc(k)}"${
+          toneFilter === k ? ' class="active" aria-pressed="true"' : ''}>${
+          esc(k === 'all' ? 'All' : (LABEL[k] || k))}</button>`).join('')}
+      </span>
+    </div>` +
+    shown.map(tone => `
     <div class="theme-group">
       <div class="theme-group-label">${esc(LABEL[tone] || tone)}<span class="theme-group-count">${
-        T.themes.filter(t => t.tone === tone).length}</span></div>
-      <div class="theme-cards">${T.themes.filter(t => t.tone === tone).map(card).join('')}</div>
+        inTone(tone).length}</span></div>
+      <div class="theme-cards">${inTone(tone).map(card).join('')}</div>
     </div>`).join('') + `
     <div class="ho-section">Transcript</div>
     <div class="tool-row ${on ? '' : 'off'}" data-perm="report-mode">
@@ -195,6 +220,14 @@ function renderAppearancePanel() {
     // `persist` is what makes this a machine preference rather than a mood: the
     // handler re-reads the server's answer and corrects the row if they disagree.
     R.setEnabled(!R.enabled(), { persist: true });
+    renderAppearancePanel();
+  });
+  const tSeg = panel.querySelector('#toneSeg');
+  if (tSeg) tSeg.addEventListener('click', e => {
+    const b = e.target.closest('button[data-tone]');
+    if (!b) return;
+    toneFilter = b.dataset.tone;
+    try { localStorage.setItem('tacit.tone', toneFilter); } catch (e2) { /* private mode */ }
     renderAppearancePanel();
   });
   const rSeg = panel.querySelector('#reportViewSeg');
