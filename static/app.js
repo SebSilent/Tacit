@@ -203,7 +203,7 @@ applyDensity(density);
 // separator, so the heading consumed the first line of the report and the card started
 // one bullet short. `[^\n]` on the trailing note for the same reason.
 const REPORT_HEAD =
-  /^ {0,3}#{1,6}[ \t]*(?:\*\*)?(report|findings|results|summary|answer)(?:\*\*)?[ \t]*(?:[:：—–-][ \t]*(?:\S[^\n]*)?)?$/im;
+  /^ {0,3}#{1,6}[ \t]*(?:\*\*)?(report|findings|results|summary|answer)(?:\*\*)?[ \t]*(?:[:：\u2014\u2013-][ \t]*(?:\S[^\n]*)?)?$/im;
 
 // The prompt's ceiling, quoted by the card's meter so the budget is checkable by
 // eye instead of by asking again. This number and the injected instruction are one
@@ -239,7 +239,7 @@ function wordCount(text) {
   // bullet's bare `-` was counting as a word, which put every list a report could
   // have over a budget it had not in fact exceeded. A numbered marker still
   // counts, because `1.` is something the reader reads.
-  return (text || '').replace(/[#*_`>|[\]()~–—-]/g, ' ')
+  return (text || '').replace(/[#*_`>|[\]()~\u2013\u2014-]/g, ' ')
     .split(/\s+/).filter(w => /[A-Za-z0-9]/.test(w)).length;
 }
 

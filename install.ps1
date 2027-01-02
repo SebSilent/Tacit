@@ -77,7 +77,7 @@ foreach ($cand in @('py', 'python', 'python3')) {
     } catch { }
 }
 foreach ($s in $Skipped) {
-    Warn "skipping $s - it is a virtualenv, not a base Python; using one would tie Tacit to that project"
+    Warn "skipping $s: it is a virtualenv. Tacit wants a base Python, so the install belongs to no single project"
 }
 if (-not $Python) {
     Die 'Python 3.10 or newer is required. Install it from https://python.org and re-run.'

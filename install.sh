@@ -76,7 +76,7 @@ for candidate in python3 python; do
     fi
 done
 for s in $SKIPPED; do
-    warn "skipping $s - it is a virtualenv, not a base Python; using one would tie Tacit to that project"
+    warn "skipping $s: it is a virtualenv. Tacit wants a base Python, so the install belongs to no single project"
 done
 [ -n "$PY" ] || die "Python 3.10 or newer is required (a base install, not another project's virtualenv). Install it and re-run."
 ok "prerequisites present ($($PY --version 2>&1))"
