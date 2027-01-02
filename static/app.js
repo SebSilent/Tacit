@@ -3207,7 +3207,7 @@ function editUserMessage(wrap) {
        `title`/`aria-label` or visible text, and a glyph that reads as a character to
        assistive tech is not an icon at all.
 
-   `icon(name)` returns markup, not a node, because every call site here is building a
+   `icon(name)` hands back a markup string, since every call site here is assembling
    string. It is a function rather than 15 constants so the contract above is written
    once and cannot drift between icons.
    ───────────────────────────────────────────────────────────────────────────── */

@@ -676,7 +676,7 @@ async function renderTools(container) {
   // person save into an environment override and believe it applied.
   const ovPinned = d.shellOverlapPinned
     ? `<div class="ho-sub sm"><b>Pinned by <code>TACIT_SHELL_OVERLAP</code> to ${esc(ovCur)}.</b> ` +
-      `Saving here does nothing until that variable is unset.</div>`
+      `Editing here has no effect while that variable is set.</div>`
     : '';
 
   panel.innerHTML = `

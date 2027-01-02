@@ -262,8 +262,8 @@
       </button>
     </header>
     <!-- Autonomous run: the Goal is what the agent works toward while nobody is
-         typing. It is a standing instruction, not a chat message, so it lives
-         outside the thread and is never deleted by clear. -->
+         typing. It is a standing instruction that outlives the thread, so it sits outside
+         the message list and clear never touches it. -->
     <div class="as-run" id="asRun">
       <textarea id="asGoal" rows="2" spellcheck="false"
         placeholder="Goal, what the agent should keep working toward…"></textarea>

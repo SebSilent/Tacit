@@ -238,7 +238,7 @@
       if (act === 'sched-del') {
         const ok = await window.Tacit.confirm({
           title: 'Delete this scheduled task?',
-          body: 'It stops delivering. Nothing already sent is undone.',
+          body: 'It stops delivering. Anything already sent stays sent.',
           okLabel: 'Delete', danger: true });
         if (!ok) return;
         const r = await post('/api/schedule/remove', { id });
@@ -310,7 +310,7 @@
         <p class="ho-sub sm persona-hint">off = nothing added. add = harness prompt, then the persona. replace = the persona takes the place of the identity block only.</p>
         <div id="personaWarnSlot">${warn}</div>
         <textarea id="personaText" class="persona-text" rows="5" spellcheck="false"
-          placeholder="Optional. e.g. Terse. No preamble. Give the command to run, not a paragraph about it.">${esc(p.text || '')}</textarea>
+          placeholder="Optional. e.g. Terse. Lead with the command to run.">${esc(p.text || '')}</textarea>
         <button class="ho-btn small primary" id="personaSave">Save persona</button>
         <span class="ho-sub sm" id="personaNote"></span>
       </div>`;
