@@ -1071,9 +1071,10 @@ input, textarea {
   color: var(--text);
 }
 .session-item.active {
-  background: color-mix(in srgb, var(--accent) 16%, var(--bg-2));
+  background: color-mix(in srgb, var(--accent) 20%, var(--bg-2));
   color: var(--text);
-  border-color: rgba(var(--accent-rgb), .35);
+  font-weight: 500;
+  border-color: rgba(var(--accent-rgb), .45);
 }
 .session-item .s-icon {
   width: 13px;
@@ -1318,8 +1319,11 @@ input, textarea {
   flex: 1 1 auto;
   min-width: 0;
   text-wrap: balance;
-  font-size: var(--fs-4);
+  /* The name of what you are looking at is the one heading the app has, and it was set at
+     the size of a table cell. */
+  font-size: var(--fs-6);
   font-weight: 600;
+  letter-spacing: var(--tr-1);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
