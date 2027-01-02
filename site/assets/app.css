@@ -140,8 +140,8 @@
   --bg-2: #231f19;
   --bg-3: #2b2720;
   --bg-hover: #37312a;
-  --line: rgba(255, 255, 255, .10);
-  --line-2: rgba(255, 255, 255, .19);
+  --line: rgba(255, 255, 255, .15);
+  --line-2: rgba(255, 255, 255, .27);
   --text: #eae7e3;
   --muted: #aca69a;
   --fadetext: #aca69a;
@@ -171,8 +171,8 @@
   --bg-2: #1c1f26;
   --bg-3: #24282f;
   --bg-hover: #2e323b;
-  --line: rgba(255, 255, 255, .10);
-  --line-2: rgba(255, 255, 255, .19);
+  --line: rgba(255, 255, 255, .15);
+  --line-2: rgba(255, 255, 255, .27);
   --text: #e5e8ed;
   --muted: #9aa0ad;
   --fadetext: #74829e;
@@ -202,8 +202,8 @@
   --bg-2: #17140f;
   --bg-3: #1f1b14;
   --bg-hover: #292319;
-  --line: rgba(255, 255, 255, .10);
-  --line-2: rgba(255, 255, 255, .19);
+  --line: rgba(255, 255, 255, .15);
+  --line-2: rgba(255, 255, 255, .27);
   --text: #f0ead8;
   --muted: #a89d81;
   --fadetext: #887b5f;
@@ -287,8 +287,8 @@
   --bg-2: #252d2e;
   --bg-3: #30393b;
   --bg-hover: #3a4547;
-  --line: rgba(255, 255, 255, .10);
-  --line-2: rgba(255, 255, 255, .19);
+  --line: rgba(255, 255, 255, .15);
+  --line-2: rgba(255, 255, 255, .27);
   --text: #e2e8ea;
   --muted: #809ea3;
   --fadetext: #6d8f96;
@@ -319,8 +319,8 @@
   --bg-2: #322b27;
   --bg-3: #3f3631;
   --bg-hover: #4c423b;
-  --line: rgba(255, 255, 255, .10);
-  --line-2: rgba(255, 255, 255, .19);
+  --line: rgba(255, 255, 255, .15);
+  --line-2: rgba(255, 255, 255, .27);
   --text: #ede8e6;
   --muted: #ac9688;
   --fadetext: #a08777;
@@ -351,8 +351,8 @@
   --bg-2: #262d24;
   --bg-3: #303a2f;
   --bg-hover: #3b4739;
-  --line: rgba(255, 255, 255, .10);
-  --line-2: rgba(255, 255, 255, .19);
+  --line: rgba(255, 255, 255, .15);
+  --line-2: rgba(255, 255, 255, .27);
   --text: #e1e8df;
   --muted: #81a17b;
   --fadetext: #709369;
@@ -383,8 +383,8 @@
   --bg-2: #34373b;
   --bg-3: #3f4247;
   --bg-hover: #4a4d53;
-  --line: rgba(255, 255, 255, .10);
-  --line-2: rgba(255, 255, 255, .19);
+  --line: rgba(255, 255, 255, .15);
+  --line-2: rgba(255, 255, 255, .27);
   --text: #f7f7f9;
   --muted: #9da5b1;
   --fadetext: #8c95a4;
@@ -415,8 +415,8 @@
   --bg-2: #2d242a;
   --bg-3: #3a2f36;
   --bg-hover: #473942;
-  --line: rgba(255, 255, 255, .10);
-  --line-2: rgba(255, 255, 255, .19);
+  --line: rgba(255, 255, 255, .15);
+  --line-2: rgba(255, 255, 255, .27);
   --text: #e9e1e7;
   --muted: #ad8ca2;
   --fadetext: #a17c95;
@@ -447,8 +447,8 @@
   --bg-2: #35362a;
   --bg-3: #424334;
   --bg-hover: #4e503e;
-  --line: rgba(255, 255, 255, .10);
-  --line-2: rgba(255, 255, 255, .19);
+  --line: rgba(255, 255, 255, .15);
+  --line-2: rgba(255, 255, 255, .27);
   --text: #f3f4ef;
   --muted: #a0a47d;
   --fadetext: #909668;
@@ -479,8 +479,8 @@
   --bg-2: #3e3c39;
   --bg-3: #4a4744;
   --bg-hover: #56534f;
-  --line: rgba(255, 255, 255, .10);
-  --line-2: rgba(255, 255, 255, .19);
+  --line: rgba(255, 255, 255, .15);
+  --line-2: rgba(255, 255, 255, .27);
   --text: #ffffff;
   --muted: #b2aaa1;
   --fadetext: #a49a8f;
@@ -542,8 +542,8 @@
   --bg-2: #ffffff;
   --bg-3: #f7f7f9;
   --bg-hover: #e8e8ed;
-  --line: rgba(0, 0, 0, .12);
-  --line-2: rgba(0, 0, 0, .22);
+  --line: rgba(0, 0, 0, .17);
+  --line-2: rgba(0, 0, 0, .30);
   --text: #27272e;
   --muted: #4c4c5f;
   --fadetext: #4c4c5f;
@@ -574,8 +574,8 @@
   --bg-2: #f7fafc;
   --bg-3: #ffffff;
   --bg-hover: #d6e6f1;
-  --line: rgba(0, 0, 0, .12);
-  --line-2: rgba(0, 0, 0, .22);
+  --line: rgba(0, 0, 0, .17);
+  --line-2: rgba(0, 0, 0, .30);
   --text: #1c2a32;
   --muted: #416174;
   --fadetext: #4a6c83;
@@ -606,8 +606,8 @@
   --bg-2: #eff4ec;
   --bg-3: #fafcf9;
   --bg-hover: #d6e7ce;
-  --line: rgba(0, 0, 0, .12);
-  --line-2: rgba(0, 0, 0, .22);
+  --line: rgba(0, 0, 0, .17);
+  --line-2: rgba(0, 0, 0, .30);
   --text: #1c2716;
   --muted: #456137;
   --fadetext: #4e6e3e;
@@ -638,8 +638,8 @@
   --bg-2: #f1ebde;
   --bg-3: #f7f3ec;
   --bg-hover: #e7d9bd;
-  --line: rgba(0, 0, 0, .12);
-  --line-2: rgba(0, 0, 0, .22);
+  --line: rgba(0, 0, 0, .17);
+  --line-2: rgba(0, 0, 0, .30);
   --text: #241f14;
   --muted: #625437;
   --fadetext: #705f3f;
@@ -670,8 +670,8 @@
   --bg-2: #efedeb;
   --bg-3: #f8f7f6;
   --bg-hover: #ded9d0;
-  --line: rgba(0, 0, 0, .12);
-  --line-2: rgba(0, 0, 0, .22);
+  --line: rgba(0, 0, 0, .17);
+  --line-2: rgba(0, 0, 0, .30);
   --text: #231f15;
   --muted: #62553a;
   --fadetext: #6f5f41;
@@ -702,8 +702,8 @@
   --bg-2: #e7ebf0;
   --bg-3: #f4f6f8;
   --bg-hover: #cad5e2;
-  --line: rgba(0, 0, 0, .12);
-  --line-2: rgba(0, 0, 0, .22);
+  --line: rgba(0, 0, 0, .17);
+  --line-2: rgba(0, 0, 0, .30);
   --text: #151c25;
   --muted: #3f556f;
   --fadetext: #47617e;
@@ -734,8 +734,8 @@
   --bg-2: #ddd0b9;
   --bg-3: #e3d9c7;
   --bg-hover: #d3be97;
-  --line: rgba(0, 0, 0, .12);
-  --line-2: rgba(0, 0, 0, .22);
+  --line: rgba(0, 0, 0, .17);
+  --line-2: rgba(0, 0, 0, .30);
   --text: #1a150c;
   --muted: #50442d;
   --fadetext: #5d4e34;
@@ -766,8 +766,8 @@
   --bg-2: #d5d4d2;
   --bg-3: #dededd;
   --bg-hover: #c4c2b8;
-  --line: rgba(0, 0, 0, .12);
-  --line-2: rgba(0, 0, 0, .22);
+  --line: rgba(0, 0, 0, .17);
+  --line-2: rgba(0, 0, 0, .30);
   --text: #1a1a16;
   --muted: #4a4633;
   --fadetext: #56523b;
@@ -798,8 +798,8 @@
   --bg-2: #f6edec;
   --bg-3: #fdfafa;
   --bg-hover: #eacfcc;
-  --line: rgba(0, 0, 0, .12);
-  --line-2: rgba(0, 0, 0, .22);
+  --line: rgba(0, 0, 0, .17);
+  --line-2: rgba(0, 0, 0, .30);
   --text: #2a1a18;
   --muted: #784843;
   --fadetext: #87514c;
@@ -2060,6 +2060,9 @@ body.compacting #sendBtn { opacity: .55; cursor: progress; }
   border: 1px solid var(--line);
   border-radius: var(--rd-4);
   background: var(--bg-2);
+  /* One pixel of contact shadow. A stack of these used to read as one grey block because
+     the only thing separating them was a 10% hairline nobody could see against the ground. */
+  box-shadow: var(--sh-1);
   overflow: hidden;
   font-size: var(--fs-uirow);
 }
@@ -2267,9 +2270,13 @@ body.compacting #sendBtn { opacity: .55; cursor: progress; }
   display: flex;
   align-items: flex-end;
   gap: var(--sp-5);
-  background: var(--bg-2);
+  /* The composer is not another row of the transcript: it is the control that sits above
+     it, permanently. It was on the same rung as a settings card with a hairline, which is
+     part of why nothing on the page read as being in front of anything else. */
+  background: var(--bg-3);
   border: 1px solid var(--line-2);
   border-radius: var(--rd-5);
+  box-shadow: var(--sh-2);
   padding: var(--sp-5) var(--sp-5) var(--sp-5) var(--sp-8);
 }
 .composer textarea {
@@ -6020,6 +6027,10 @@ input, textarea, .ctl-select, .as-input, .rename-input, .mcp-in {
   background: var(--bg-3);
   border: 1px solid var(--line-2);
   border-radius: var(--rd-4);
+  /* The report is what a turn produces, so it is the one in-flow surface that lifts off
+     the transcript: a contact shadow under a wider ambient one. The head already carries a
+     rule, which is what makes the answer read as the deliverable before you read a word. */
+  box-shadow: var(--sh-2);
   padding: var(--sp-6) var(--sp-9) var(--sp-8);
   margin-bottom: var(--sp-6);
   transition: background-color var(--dur-3) var(--ease-soft),
@@ -6033,7 +6044,8 @@ input, textarea, .ctl-select, .as-input, .rename-input, .mcp-in {
   padding-bottom: var(--sp-4);
   margin-bottom: var(--sp-6);
   border-bottom: 1px solid var(--line);
-}
+
+  border-bottom: 1px solid var(--line);}
 .report-eyebrow {
   font-size: var(--fs-2);
   font-weight: 700;
