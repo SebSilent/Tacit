@@ -165,6 +165,42 @@ class TestTranscriptContainment(unittest.TestCase):
         self.assertEqual(offenders, [], f"transcript rules transitioning geometry: {offenders}")
 
 
+class TestBoxMath(unittest.TestCase):
+    """A percentage width resolves against the parent's content box, so width: 100% plus a
+    horizontal margin is a box that overflows by the margin. That is how the tool cards lost
+    their right corners: `.work-body` carried `width: 100%` and `margin-left: 16px`, so every
+    card inside it sat 16px past the transcript's right edge and was clipped square on one
+    side and rounded on the other.
+    """
+
+    def test_no_rule_pairs_a_percentage_width_with_a_horizontal_margin(self):
+        offenders = []
+        for sel, body in RULE.findall(masked()):
+            s = " ".join(sel.split())
+            if s.startswith("@") or "keyframes" in s:
+                continue
+            w = re.search(r"(?:^|;)\s*width\s*:\s*([\d.]+)%", body)
+            if not w:
+                continue
+            margin = re.search(r"margin(?:-left|-right)?\s*:\s*([^;]+)", body)
+            if not margin:
+                continue
+            vals = re.findall(r"[-\d.]+(?:px|rem|em)", margin.group(1))
+            if any(float(v.rstrip("pxrem e")) > 0 for v in vals):
+                offenders.append((s[:44], w.group(0).strip()[:18], margin.group(1).strip()[:24]))
+        self.assertEqual(
+            offenders, [],
+            "rules combining width:100% with a horizontal margin (use min-width: 0, or drop "
+            "the width and let the block fill the line):\n"
+            + "\n".join(f"  {a}: {b} + {c}" for a, b, c in offenders))
+
+    def test_the_work_fold_still_indents(self):
+        """The fix must not flatten the indent that says 'this is under the toggle'."""
+        body = re.search(r"\.work-body\s*\{([^}]*)\}", CSS).group(1)
+        self.assertIn("margin: var(--sp-5) 0 0 var(--sp-9)", body)
+        self.assertIn("min-width: 0", body)
+
+
 class TestWeightRatchet(unittest.TestCase):
     def test_the_sheet_stays_inside_its_measured_ceiling(self):
         size = CSS_PATH.stat().st_size

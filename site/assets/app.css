@@ -6134,7 +6134,12 @@ input, textarea, .ctl-select, .as-input, .rename-input, .mcp-in {
 .work-body {
   display: grid;
   grid-template-rows: 0fr;
-  width: 100%;
+  /* No width: 100% here. The box also carries a left margin for the indent, and a
+     percentage width resolves against the parent's content box, so 100% + 16px of margin
+     pushed every tool card 16px past the right edge: the cards read as square-cut on the
+     right and rounded only on the left. A block-level grid already fills the line, and the
+     margin then subtracts from it, which is what the indent was always meant to do. */
+  min-width: 0;
   box-sizing: border-box;
   margin: var(--sp-5) 0 0 var(--sp-9);
   /* The track is the only thing that changes size, and it is a bounded change: one
