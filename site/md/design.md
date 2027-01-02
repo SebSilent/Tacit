@@ -33,12 +33,18 @@ worlds and one light world survived the cut (`static/style.css:124`,
 authored from the contract rather than regenerated from each other, darks at
 `static/style.css:218` onward and lights after the surviving paper world.
 
-`static/app.js` holds the registry of id, name, tone and hint
-(`static/app.js:83`), and the theme is applied by setting `data-theme` on `<html>` from
-`localStorage` under `tacit.theme` (`static/app.js:112-116`). A stored id that no longer
-ships is carried to the nearest surviving world by tone and then ground lightness
-(`static/app.js:102`) rather than falling through to the default, because a person who
+`static/app.js` holds the registry of id, name, tone and hint (`static/app.js:83`), and
+`graphite` is the default (`static/app.js:105`). The theme is applied by setting
+`data-theme` on `<html>` from `localStorage` under `tacit.theme`
+(`static/app.js:136-141`, `static/app.js:487-490`). A stored id that no longer ships is
+carried to the nearest surviving world by tone and then ground lightness
+(`static/app.js:118-134`) rather than falling through to the default, because a person who
 chose a light theme should not be woken by an upgrade onto a dark one.
+
+The hosted documentation keeps its own world: `nocturne`, set in the page template
+(`scripts/build_site.py:37`). The app itself ships `graphite`, so the two differ on
+purpose: this is the documentation's shell. Say it once here so a reader comparing the site to a
+fresh install does not conclude the default moved.
 
 Nothing is downloaded. Both stacks are system faces, so a stack naming a font the app
 does not ship would be a promise it cannot keep. That is a constraint the type system
