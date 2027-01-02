@@ -66,7 +66,7 @@ a schema attached (`backend/agent.py:1183-1189`).
 **Never silently downgrade.** A command either runs under the backend that was chosen or it does not run
 (`backend/sandbox.py:9-10`). Anything the platform cannot enforce is reported as not enforced
 (`backend/sandbox.py:720-735`). Windows has no isolation primitive in the base OS, and the correct fix for
-that is the honest note plus the opt-in container backend, not a fake
+that is an honest note in the docs plus an opt-in container backend
 (`backend/sandbox.py:25-27`, `backend/providers.py:82-90`).
 
 **Blocking code does not run on the event loop.** A handler that shells out, walks a directory or calls a

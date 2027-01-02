@@ -90,7 +90,7 @@ still gets them, because listing and searching are how the model learns what it 
 
 **4. Memory tools follow the memory mode.** Both are removed when the mode is off
 (`backend/agent.py:1178-1182`). `memory_recall` is removed again in `explicit` mode, because that mode
-injects what you approved and retrieves nothing, so the tool could only ever answer "not enabled"
+injects what you approved and leaves retrieval off, so the tool could only ever answer "not enabled"
 (`backend/agent.py:1193-1211`, `backend/memory_modes.py:26-29`).
 
 **5. The archive reader follows its own switch.** `session_archive` is removed when the archive

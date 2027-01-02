@@ -193,7 +193,7 @@ work.
 
 ## Where the published numbers come from
 
-The benchmark section of the README is the evidence for the architecture, not the argument itself: one
+The benchmark section of the README is the evidence behind the architecture: one
 model for every row, GLM 5.2 on the fp8 endpoint, run by OpenBench's own runner with its checker files
 untouched, three tasks, three trials each, one build, both operating systems, all rows Tacit v1.0.0
 (`README.md:197-198`).

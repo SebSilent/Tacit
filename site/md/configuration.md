@@ -34,8 +34,8 @@ so a per-model `temperature` in the catalog beats it for that model
 
 ## Environment variables
 
-Every name below is read out of `os.environ`. The defaults are the ones in the code, not the ones in
-the README.
+Every name below is read out of `os.environ`, and every default shown here is copied from the
+code that reads it, so the code stays the authority when the two disagree.
 
 ### Where things live
 
@@ -55,8 +55,8 @@ which is what the tests use to keep a run off your real data.
 | `TACIT_HOST` | `0.0.0.0` | `backend/config.py:136` |
 | `TACIT_PORT` | `8550` | `backend/config.py:137` |
 
-The default bind is reachable from your network. `127.0.0.1` is a choice you make, not the starting
-point.
+The default bind is reachable from your network; loopback is a choice you make
+explicitly.
 
 ### The agent loop
 

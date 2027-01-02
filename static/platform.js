@@ -180,7 +180,7 @@
     panel.innerHTML = `
       <div class="ho-toolbar">
         <span class="ho-sub">Instructions the harness delivers at a time you set.
-          Off by default; nothing runs and nothing is offered until it is on.</span>
+          Off by default: no run, no offer.</span>
         ${d.pinned
           ? `<span class="badge">pinned ${d.enabled ? 'on' : 'off'} by TACIT_SCHEDULE</span>`
           : `<button class="tgl ${d.enabled ? 'on' : ''}" id="schedToggle" role="switch" aria-checked="${!!d.enabled}"
@@ -307,7 +307,7 @@
     return `<div class="pc-group persona"><div class="persona-head">
         <span class="pc-name">Persona</span>
         <span class="seg" id="personaSeg">${seg}</span></div>
-        <p class="ho-sub sm persona-hint">off = nothing added. add = harness prompt, then the persona. replace = the persona takes the place of the identity block only.</p>
+        <p class="ho-sub sm persona-hint">off: the persona is not sent. add: it follows the harness prompt. replace: it stands in for the identity block.</p>
         <div id="personaWarnSlot">${warn}</div>
         <textarea id="personaText" class="persona-text" rows="5" spellcheck="false"
           placeholder="Optional. e.g. Terse. Lead with the command to run.">${esc(p.text || '')}</textarea>
@@ -1113,7 +1113,7 @@
       <div class="mcp-add">
         <label class="ho-sub sm"><input type="checkbox" id="capGuidance"${gu.enabled ? ' checked' : ''}> Guide the agent mid-turn</label>
       </div>
-      <div class="ho-sub sm">Adds a short note on the step that needs one: after a tool fails, when the same call comes again, as the step budget runs out, and when a step plans instead of acting. Standing prompt ${gu.prompt_chars || 979} chars, unchanged by this.</div>
+      <div class="ho-sub sm">Adds one line to a step that needs it: a failed tool, a repeated call, a nearly spent budget, or a step that only plans. The standing prompt stays ${gu.prompt_chars || 979} chars.</div>
 
       <div class="ho-section">Gateways <span class="ho-sub sm">hand a task to another program</span></div>
       <div class="mcp-add">
@@ -1497,7 +1497,7 @@
         <label class="ho-sub sm"><input type="checkbox" id="capAnalyzer"${an.enabled ? ' checked' : ''}> Auto-analyze finished sessions</label>
         <button class="ho-btn small" id="capAnalyzerRun">Analyze now</button>
       </div>
-      <div class="ho-sub sm">Runs on a timer over finished transcripts and leaves proposals behind. It adds no tool to the agent, makes no model call, and cannot apply anything.</div>
+      <div class="ho-sub sm">Runs on a timer over finished transcripts and leaves proposals for you. Cost: no tool, no model call, and nothing applied on its own.</div>
       <div class="tok-table">
         <div class="tok-row"><span class="tok-label">Sessions read</span><span class="tok-value">${an.sessions_read || 0}</span></div>
         <div class="tok-row"><span class="tok-label">Proposals made</span><span class="tok-value">${an.proposals_made || 0}</span></div>
@@ -1531,7 +1531,7 @@
         <select class="git-select" id="capPropKind">${['rule', 'preference', 'correction', 'skill'].map((k) => `<option value="${k}">${k}</option>`).join('')}</select>
         <button class="ho-btn small" id="capPropAdd">Propose</button>
       </div>
-      <div class="ho-sub sm">A proposal changes nothing until you approve it. Approving a skill writes a skill file; anything else goes to memory, under the memory budget.</div>`;
+      <div class="ho-sub sm">A proposal waits for you: approving a skill writes a skill file, anything else goes to memory under its budget.</div>`;
 
     $('#capLearningSave').addEventListener('click', async () => {
       const r = await post('/api/capabilities/learning', { mode: $('#capLearning').value });
@@ -1864,11 +1864,10 @@
         <button class="ho-btn small" id="mvSummarise">Summarise session</button>
         <button class="ho-btn small" id="mvCompress">Compress startup set</button>
       </div>
-      <div class="ho-sub sm">One switch decides everything: the mode sets what is injected at the
-        start of a turn, whether the agent gets its recall and add tools, and what the preview
-        below shows. <em>Off</em> injects nothing and offers no tools; <em>Explicit</em> injects
-        only what you wrote or approved, with no mid-turn retrieval; <em>JIT</em> and
-        <em>Everything</em> also let the agent search the vault during a turn.</div>
+      <div class="ho-sub sm">The mode decides what a turn starts with and which memory tools the agent gets.
+        <em>Off</em>: nothing injected, no tools. <em>Explicit</em>: only what you wrote or
+        approved. <em>JIT</em> and <em>Everything</em>: the agent can also search the vault
+        mid-turn.</div>
       <div class="tok-table">
         <div class="tok-row"><span class="tok-label">Memories</span><span class="tok-value">${st.count || 0}</span><span class="tok-hint">${st.enabled || 0} enabled, ${st.pinned || 0} pinned</span></div>
         <div class="tok-row"><span class="tok-label">Injected at startup</span><span class="tok-value">${esc(startup.display || fmt(startup.tokens))}</span><span class="tok-hint">of ${rep.budget || 0}-token budget, ${startup.count || 0} note(s)</span></div>

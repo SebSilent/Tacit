@@ -687,9 +687,9 @@ async function renderTools(container) {
         `<option value="${esc(m)}"${m === ovCur ? ' selected' : ''}>${esc(OVERLAP_LABEL[m] || m)}</option>`).join('')}</select>
       <button class="ho-btn small" id="toolOverlapSave">Save</button>
     </div>
-    <div class="ho-sub sm">How to handle a shell command whose every segment is a worse version of
-      an existing tool - the command is refused and the tool call returned instead. Applies to new
-      agent turns; the interception never fires on a chained command, a pipe or a heredoc.</div>
+    <div class="ho-sub sm">When every segment of a shell command duplicates an existing tool, the command is
+      refused and the tool call is returned instead. New turns only; a chain, pipe or heredoc
+      is left alone.</div>
     ${ovPinned}
     <div class="ho-section">Built-in tools <span class="ho-count">${(d.builtin || []).length}</span></div>
     <div class="tool-list">${(d.builtin || []).map(toolRow).join('')}</div>

@@ -29,7 +29,7 @@ connectivity: a configured but stopped server still gets them, because listing a
 the model learns what it could start.
 
 `mcp_call` is the cheap path. It costs no schema tokens, and a destructive tool requires `confirm=true`
-(`backend/agent.py:981-985`). Whether a tool looks destructive is a word list, not a guess: `delete`,
+(`backend/agent.py:981-985`). Whether a tool looks destructive comes from a word list: `delete`,
 `remove`, `drop`, `destroy`, `kill`, `exec`, `shell`, `write`, `create`, `push`, `deploy`, `publish`,
 `rm `, `unlink`, `truncate`, `reset`, `overwrite`, `send`, `post`, `install`
 (`backend/mcp_registry.py:36-38`).

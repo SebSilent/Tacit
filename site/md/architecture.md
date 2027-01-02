@@ -51,8 +51,7 @@ workers on top, with no limit, because they are read-only and independent
 
 A turn is a unit of work a person must be able to kill, and a thread cannot be killed in Python under
 any circumstance (`backend/turn_worker.py:3-7`). A turn blocked in a model read, a stuck shell
-command or a runaway regex holds nothing of the server hostage, because it is not running in the
-server.
+command or a runaway regex leaves the server free, because the server is where it does not run.
 
 The lifecycle is three steps (`backend/turn_worker.py:9-21`):
 
@@ -60,7 +59,7 @@ The lifecycle is three steps (`backend/turn_worker.py:9-21`):
    and nothing secret anywhere in the environment it did not already have.
 2. The worker runs the same `agent.run_turn` the in-process path ran, and streams events to the
    parent as JSON lines on stdout. The parent tracks the terminal `done` event: a clean exit without
-   one is an error, not a silently successful turn (`backend/turn_worker.py:270-310`).
+   one is reported as an error, so a turn cannot pass as successful by falling silent (`backend/turn_worker.py:270-310`).
 3. Stop is two-stage. The parent first sends `{"cancel": true}` on stdin, so the worker stops between
    events, closes its model stream, kills its own shell trees and exits with the partial transcript
    preserved. If it has not exited within the grace period the parent kills the process tree outright,
@@ -180,9 +179,8 @@ arrive at the same refusal.
 
 The retry ladder asks that verdict instead of the number (`backend/ai/engine.py:200`). A rate limit
 keeps the existing backoff; a billing, auth, payload or context-length refusal is sent once and
-reported, because a second identical request is a delay in front of the same answer. A `500` that
-says nothing else is not retried either - the same body fails identically, which is a lesson this
-harness already paid for. A context-length refusal is not a resend problem at all: it is the fold's,
+reported, because a second identical request is a delay in front of the same answer. A bare `500` stays unretried too: resending the same body
+returns the same failure, which is a lesson this harness already paid for. A context-length refusal is not a resend problem at all: it is the fold's,
 and the loop's existing input-ceiling path is what acts on it.
 
 The line the interface shows leads with the category and keeps the raw response underneath it
@@ -196,8 +194,8 @@ again - bounded at two per turn (`backend/agent.py:4618`), and only for a kind a
 transcript, through a `text_reset` event (`backend/agent.py:3813`), because two attempts at one step
 spliced into a single bubble is the failure mode this file keeps meeting.
 
-Nothing here invents a diagnosis it does not have: an error that matches no pattern stays `unknown`,
-says so, and keeps the generic wording.
+A diagnosis is claimed only when a pattern matched: an error that matches none stays
+`unknown`, says so, and keeps the generic wording.
 
 ## Reasoning levels
 

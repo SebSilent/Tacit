@@ -59,7 +59,7 @@ retrieval hit bumps them through `reinforce` (`backend/memory_store.py:46-49`, `
 ## How the startup block is chosen
 
 Priority is pinned, then confidence, then use count, then recency (`backend/memory_store.py:366`), and
-the *rendered* block is what the budget caps, not the pool that was considered
+the budget caps the *rendered* block, which is a smaller set than the pool that was considered
 (`backend/memory_store.py:366-375`). In `jit` and `full` half the budget is held back for mid-turn
 retrieval (`backend/memory_modes.py:25`). An injected item is wrapped with the reason it was injected
 (`backend/memory_modes.py:59-61`), which is what makes "why is this in my prompt" answerable.

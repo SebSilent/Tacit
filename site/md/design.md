@@ -17,7 +17,7 @@ Three consequences:
 
 - Familiar patterns are used rather than invented. A tool card looks like a tool card in
   every theme, because recognition is the feature.
-- Density is a function, not an aesthetic. The transcript is the densest thing on screen
+- Density is a function of what the reader is doing. The transcript is the densest thing on screen
   because it is the thing you read.
 - Motion is information or it is nothing. A transition says that something moved,
   appeared, or is working. Nothing animates to look alive.
@@ -211,7 +211,7 @@ outlive its reason.
 An icon is never the label. Every control that draws one carries `title` or `aria-label`,
 or has visible text beside it, and a test checks the tag rather than the rendered DOM
 because the markup is built in strings (`tests/test_icons.py:181`). A screen reader reading
-"multiplication sign" where a person needs "Remove" is the bug, not the inconsistency.
+"multiplication sign" where a person needs "Remove" is the bug the sweep was for.
 
 Two marks are solid instead of stroked, on purpose: the session menu's three dots and the
 stop square. Both take `fill="currentColor"`, and the colour test reads the whole element
@@ -250,7 +250,7 @@ Numbers that change while you watch them are tabular or mono, tested on the mete
 count, the tool card, the rail sum, the fold's own count, the snapshot figures and the
 session counts (`tests/test_surfaces.py:230`). A mono stack counts on its own terms: its
 digits are already fixed-width. Phase 1's note about "the byte counts in the trash panel"
-was stale, not a gap: there is no trash panel, and the byte figures that do exist are the
+was stale: there is no trash panel, and the byte figures that do exist are the
 tool card's, which are mono.
 
 ## Layout
@@ -266,7 +266,7 @@ The main column carries a measured `min-width: 540px` (`static/style.css:935`), 
 from the top bar rather than from a round number: eight 32px controls, their gaps, the
 workspace glyph and the context bar, with the model line and running total already shed.
 An earlier 400px floor was 90px short, and the controls landed on the panel beside them.
-Below the floor the panels give, not the controls.
+Below the floor the panels give, and the controls follow them.
 
 **Open:** that floor is wider than the narrowest viewport the shell supports. Rendered at
 390px the main column overflows by about 150px. The fix is a second, smaller top bar, not

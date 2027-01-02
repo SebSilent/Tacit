@@ -313,7 +313,7 @@ python scripts/check_prose.py
 ```
 
 The suite runs offline: no network, no real model, no container daemon, no benchmark runner, and Tacit
-installs neither. The count is whatever the suite reports, not a number maintained by hand. The files that
+installs neither. The count is read from the suite at run time, so it cannot drift from a hand-kept figure. The files that
 guard the architecture rather than a feature are `test_turn_worker.py`, `test_session_isolation.py`,
 `test_isolation.py`, `test_engine.py`, `test_docs.py`, `test_frontend_weight.py`, and `test_claims.py`,
 which enforces each behaviour this README claims, including the agent loop end to end.

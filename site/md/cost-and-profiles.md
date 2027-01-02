@@ -188,7 +188,7 @@ None of this was invented here.
   size actually is (`backend/agent.py:1469-1502`). It reads two measures and answers to the larger: the
   *billed* prompt of the last provider call, at the plain fill target, and the *stored* record, at twice
   the target (`TACIT_STORE_COMPACT_FACTOR`). The store is what elision serves from: a store over the
-  target means stubs in the wire, not an over-budget request, and folding it at the plain target
+  target means stubs arrive in the request, and folding it at the plain target
   summarised records whose wire was fine, which is how 1.0.8 came to compact sessions that needed no
   fold: every fold is a model call that replaces verbatim rows with a note. The billed measure keeps no
   headroom because it describes the request the provider will actually make.
@@ -213,7 +213,7 @@ None of this was invented here.
   silently absent from it (`backend/agent.py:1774-1826`).
 - **A failed summary still leaves a note**: a deterministic digest of the paths touched, the calls that
   failed and the most recent activity (`backend/agent.py:1655-1669`).
-- **The note is framed as a record, not an instruction.** A handover that reads as a task list gets
+- **The note is framed as a record.** A handover that reads as a task list gets
   acted on, which is how a compacted session restarts work it already finished.
 - **Compaction runs during a turn, not only between them** (`backend/agent.py:2014-2097`). Checking the
   size once before a turn begins is what let one investigation reach 1.9M prompt tokens on a

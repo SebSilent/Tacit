@@ -89,7 +89,7 @@ Four chimes, two switches, both switches server settings rather than per-device 
 
 ## The dashboard
 
-Cost and context live in Settings, not in a bar above the composer. The meter is a context meter, and it says so: the figure it shows is the window the model reports, not a tokeniser's guess. The dashboard shows what the turn cost, what the standing prompt costs, memory's budget and what was avoided, and the cache hit rate.
+Cost and context live in Settings; the bar above the composer holds the context meter. The meter is a context meter, and it says so: the figure it shows is the window the model reports, not a tokeniser's guess. The dashboard shows what the turn cost, what the standing prompt costs, memory's budget and what was avoided, and the cache hit rate.
 
 Compaction is visible while it happens. The meter reads `compacting…` and the composer is disabled for
 the session doing it, so a prompt typed during a fold cannot land in the transcript the fold is
