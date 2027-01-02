@@ -2772,8 +2772,8 @@ body.compacting #sendBtn { opacity: .55; cursor: progress; }
 }
 .ho-tab.active {
   color: var(--text);
-  background: var(--bg-3);
-  border-color: var(--line-2);
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg-3));
+  border-color: rgba(var(--accent-rgb), .45);
 }
 .ho-close {
   margin-left: auto;
@@ -2829,18 +2829,24 @@ body.compacting #sendBtn { opacity: .55; cursor: progress; }
   font-size: var(--fs-3);
 }
 .ho-section {
-  font-size: var(--fs-1);
+  font-size: var(--fs-2);
   text-transform: uppercase;
   letter-spacing: var(--tr-4);
   color: var(--muted);
   font-weight: 600;
-  margin: var(--sp-10) 0 var(--sp-5);
+  /* A section is a boundary inside a long panel, and at 10px with 20px of air it read as
+     another row of the group it was meant to divide. */
+  padding-top: var(--sp-8);
+  border-top: 1px solid var(--line);
+  margin: var(--sp-12) 0 var(--sp-6);
   display: flex;
   align-items: center;
   gap: var(--sp-5);
 }
 .ho-section:first-child {
   margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
 }
 .ho-count {
   background: rgba(var(--accent-rgb), .10);
