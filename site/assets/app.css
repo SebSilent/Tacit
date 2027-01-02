@@ -2134,7 +2134,7 @@ body.compacting #sendBtn { opacity: .55; cursor: progress; }
 .tool-rail {
   position: relative;
   height: 3px;
-  border-radius: 2px;
+  border-radius: var(--rd-1);
   background: var(--line-2);
   margin: 0 var(--sp-7) var(--sp-5);
 }
@@ -2142,7 +2142,7 @@ body.compacting #sendBtn { opacity: .55; cursor: progress; }
   content: "";
   position: absolute;
   inset: 0;
-  border-radius: 2px;
+  border-radius: var(--rd-1);
   transform-origin: left;
   transform: scaleX(var(--dur, 0));
   background: var(--muted);
@@ -3805,6 +3805,12 @@ body.compacting #sendBtn { opacity: .55; cursor: progress; }
   }
 
   /* header ─────────────────────────────────────────────────────────── */
+  /* A 104px tool column is a quarter of a phone row. The alignment is the point, not the
+     width, so the column narrows and the arguments still start at one x. */
+  .tool-badge {
+    flex: 0 0 84px;
+  }
+
   .topbar {
     padding-left: calc(var(--sp-5) + env(safe-area-inset-left));
     padding-right: calc(var(--sp-5) + env(safe-area-inset-right));
