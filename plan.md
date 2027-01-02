@@ -149,7 +149,7 @@ scrollbars, and the 540px main floor overflowing a 390px viewport.
 `CONTRIBUTING.md` points at the page and records that the root file is ignored on purpose.
 No version bump: this phase changed documentation, not what a person sees in the app.
 
-## Phase 3 - Write the design system down
+### Phase 3 - Write the design system down (brief as written before the work)
 
 Goal: a `DESIGN.md` at the repo root that states the decisions, so the next
 contribution argues with a document instead of with a taste.
@@ -197,7 +197,7 @@ New guard: no two grounds sit closer than 4.0 in CIE76. The bar is set by the cl
 already shipping (graphite and kinpaku-dark at 4.3), so it stops a new theme from being a
 rounding error on its neighbour without retroactively condemning the anchors.
 
-## Phase 4 - Author ten dark themes
+### Phase 4 - Author ten dark themes (brief as written before the work)
 
 Goal: ten dark worlds that are distinguishable at a glance and identical in
 behaviour, built from the token contract rather than around it.
@@ -244,7 +244,7 @@ retired ids that the theme test refuses to let a new world reuse: `celadon` and 
 both taken, which is how `spruce` got its name. A global find-and-rename across app.js is
 how the carried `celadon` entry got clobbered and then restored; the test caught it.
 
-## Phase 5 - Author ten light themes
+### Phase 5 - Author ten light themes (brief as written before the work)
 
 Goal: the same discipline on the other side of the sun, and the accessibility
 instrument back on purpose.
@@ -302,7 +302,7 @@ disabled audit per control. What this phase took from that acceptance line is th
 is a theme property, and it is tested: both accents clear 3:1 on all 20 grounds, so the
 palette-drawn focus ring is visible in every world.
 
-## Phase 6 - Motion contract
+### Phase 6 - Motion contract (brief as written before the work)
 
 Goal: motion that reads as one author, with a single moment that belongs to Tacit.
 
@@ -362,7 +362,7 @@ computes to accent-on-`--on-accent`, `scrollbar-color` resolves to the theme's `
 and the composer's textarea reports `outline-style: none` while its container computes the
 accent border plus a 32% accent ring.
 
-## Phase 7 - Controls, states and browser surfaces
+### Phase 7 - Controls, states and browser surfaces (brief as written before the work)
 
 Goal: the parts of a UI that show whether someone cared.
 
@@ -431,7 +431,7 @@ Browser-verified: all fifteen marks render at 13px inside a button with stroke 2
 at `--force-device-scale-factor=2`. Bounding boxes run 6-17 units of the grid, so nothing
 draws empty.
 
-## Phase 8 - Icon set
+### Phase 8 - Icon set (brief as written before the work)
 
 Goal: stop typing characters where the rest of the app draws paths.
 
@@ -485,7 +485,7 @@ and site under the string set, so every docs page was scanned twice and 12 warni
 really 7. The counts are the acceptance's trend line, so the double count was fixed rather
 than worked around.
 
-## Phase 9 - Copy pass
+### Phase 9 - Copy pass (brief as written before the work)
 
 Goal: every string a person reads, rewritten once, by the rules, and then left
 alone.
@@ -549,7 +549,7 @@ card (`--bg`, `--rd-3`, no shadow), that the active card carries state on border
 kicker. Five plants caught. Keyboard at 390px: 9 focusable controls, 0 without a visible ring,
 each ring drawn in the right accent.
 
-## Phase 10 - Distill the Appearance panel
+### Phase 10 - Distill the Appearance panel (brief as written before the work)
 
 Goal: the panel that picks the look should itself look like it was designed.
 
@@ -618,7 +618,7 @@ this plan asked for. What the phase did instead: -1,983 B of dead rules, the 20 
 whose removal closed the stylesheet's colour-literal exception, a style.css ceiling pinned at its
 size entering the phase, and a switch 90x cheaper.
 
-## Phase 11 - Performance and weight
+### Phase 11 - Performance and weight (brief as written before the work)
 
 Goal: smoother, and smaller than the budget allows.
 
@@ -682,7 +682,7 @@ standing-prompt length). `check_prose --all`: 60 files, 0 banned, 0 warnings. Su
 it does, what each motion step costs and why 220ms is the card beat, and which of those numbers a
 test will argue with them about.
 
-## Phase 12 - Documentation, version, handoff
+### Phase 12 - Documentation, version, handoff (brief as written before the work)
 
 Goal: the published pages say what is now true.
 
