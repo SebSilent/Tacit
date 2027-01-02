@@ -13,6 +13,7 @@ numbers, not a vibe, and `--muted` / `--fadetext` are exactly the tokens that qu
 drop below readability when someone picks a greyscale by eye.
 """
 
+import itertools
 import pathlib
 import re
 import unittest
@@ -32,10 +33,17 @@ SCALE_NAME = re.compile(r"--(?:fs|sp|rd|tr)-\d+$|^--radius[\w-]*$")
 # real labels (hints, timestamps), not decoration.
 MIN_TEXT = 4.5
 MIN_MUTED = 4.5
-# The AAA pair is gone with the rest of the cut, so no theme promises a ratio in its
-# name and there is no 7:1 bar to hold one to. The AA floors above apply to every
-# surviving theme; an instrument that clears AAA is something Phase 5 has to author
-# on purpose, and its floor comes back with it.
+# The quiet tier. `--fadetext` is the lowest text the interface actually uses for
+# meaning (the composer hint, the filter placeholder, search result metadata), and it
+# shipped with no floor at all: measured on the old set it sat at 3.36 to 4.11 against
+# its own ground, under the bar every louder tier clears. Phase 4 raised it with the
+# dark set and pinned it here, so a theme cannot reintroduce text nobody can read.
+MIN_FADE = 4.5
+# The grounds have to be different, not differently named. Phase 4 authored seven new
+# dark worlds, so the closest existing pair sets the bar: graphite and kinpaku-dark sit
+# 4.3 apart in CIE76 and everything new clears 4.5 against everything else. Below that a
+# theme is a rounding error on its neighbour and belongs in the registry as one entry.
+MIN_GROUND_DELTA = 4.0
 
 # The theme the bare `:root` is fused with, and therefore the one every other theme's
 # token SET is compared against. It was `midnight` until the 2026-10-13 appearance
@@ -52,7 +60,7 @@ DEFAULT_THEME = "graphite"
 # went too. The eighteen removed ids are carried to a survivor in app.js rather than
 # dropped, and the phases that follow author the replacement sets.
 # A swatch is two stops, so four themes is eight literals and not one more.
-THEME_COUNT = 4
+THEME_COUNT = 11
 
 
 def themes():
@@ -79,6 +87,32 @@ def luminance(color):
     if len(h) != 6 or any(c not in "0123456789abcdef" for c in h):
         return None
     return (0.2126 * _srgb(h[0:2]) + 0.7152 * _srgb(h[2:4]) + 0.0722 * _srgb(h[4:6]))
+
+
+def delta_e(a, b):
+    """CIE76 distance between two hex colours.
+
+    Perceptual rather than Euclidean in RGB, because the failure this guards is a
+    person seeing two swatches and being unable to tell which is which, and RGB
+    distance does not model that. Adequate for a floor check; not a colour system.
+    """
+    def chan(v):
+        v /= 255.0
+        return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+
+    def lab(h):
+        h = h.lstrip("#")
+        r, g, b = (int(h[i:i + 2], 16) for i in (0, 2, 4))
+        R, G, B = chan(r), chan(g), chan(b)
+        X = (0.4124 * R + 0.3576 * G + 0.1805 * B) / 0.95047
+        Y = 0.2126 * R + 0.7152 * G + 0.0722 * B
+        Z = (0.0193 * R + 0.1192 * G + 0.9505 * B) / 1.08883
+        f = lambda v: v ** (1 / 3) if v > 0.008856 else 7.787 * v + 16 / 116
+        fx, fy, fz = f(X), f(Y), f(Z)
+        return 116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)
+
+    la, lb = lab(a), lab(b)
+    return sum((x - y) ** 2 for x, y in zip(la, lb)) ** 0.5
 
 
 def contrast(a, b):
@@ -224,10 +258,32 @@ class TestThemeSets(unittest.TestCase):
                              f"by background luminance ({bg:.3f}) but declares "
                              f"{tokens['color-scheme']}")
 
+    def test_no_two_grounds_are_the_same_place(self):
+        """Eleven worlds have to be eleven places.
+
+        CIE76 over the ground colour only: two themes 4 apart are the same panel
+        under two names, and the registry owes the reader a real choice instead of a
+        coin flip. The bar is set by the closest pair already shipping (graphite and
+        kinpaku-dark, 4.3), so this guards the additions rather than retroactively
+        condemning the anchors.
+        """
+        th = themes()
+        grounds = {i: t.get("--bg") for i, t in th.items()}
+        worst, pair = 99.0, ()
+        for a, b in itertools.combinations(sorted(grounds), 2):
+            d = delta_e(grounds[a], grounds[b])
+            if d < worst:
+                worst, pair = d, (a, b)
+        self.assertGreaterEqual(
+            worst, MIN_GROUND_DELTA,
+            f"{pair[0]} and {pair[1]} share a ground at deltaE {worst:.1f}; "
+            f"the bar is {MIN_GROUND_DELTA}")
+
     def test_body_and_secondary_text_clear_wcag_aa(self):
         """--text/--bg and --muted/--bg must reach 4.5:1 in every theme."""
         for ident, tokens in sorted(themes().items()):
-            for tok, floor in (("--text", MIN_TEXT), ("--muted", MIN_MUTED)):
+            for tok, floor in (("--text", MIN_TEXT), ("--muted", MIN_MUTED),
+                               ("--fadetext", MIN_FADE)):
                 got = contrast(tokens[tok], tokens["--bg"])
                 self.assertIsNotNone(got, f"[{ident}] {tok} is not a hex")
                 self.assertGreaterEqual(

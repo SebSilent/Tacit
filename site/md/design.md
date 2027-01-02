@@ -27,8 +27,10 @@ Three consequences:
 One file. `static/style.css` opens with a `:root` block carrying the scale (type,
 spacing, radius, tracking, motion, elevation) plus the two theme-independent colours
 `--on-accent` and `--shade` (`static/style.css:13-20`). Below it sits one
-`[data-theme="…"]` block per world, four today (`static/style.css:124`,
-`static/style.css:155`, `static/style.css:186`, `static/style.css:217`).
+`[data-theme="…"]` block per world, eleven today: the three surviving dark worlds
+(`static/style.css:124`, `static/style.css:155`, `static/style.css:186`), the seven the
+dark set added (`static/style.css:218` onward), and the surviving light world
+(`static/style.css:441`).
 
 `static/app.js` holds the registry of id, name, tone and hint
 (`static/app.js:83`), and the theme is applied by setting `data-theme` on `<html>` from
@@ -45,7 +47,7 @@ works inside rather than around: hierarchy comes from size, weight and measure.
 
 A theme declares 28 tokens, all of them, every time. The set is compared against the
 default's declared set and a difference fails the run
-(`tests/test_style_themes.py:179`), so a theme cannot skip a surface and inherit one by
+(`tests/test_style_themes.py:213`), so a theme cannot skip a surface and inherit one by
 accident.
 
 | Group | Tokens |
@@ -65,32 +67,35 @@ Two rules with teeth:
 - **A theme may recolour and re-shade; it may not re-space, re-type or re-time.** No
   theme block defines an `--fs-*`, `--sp-*`, `--rd-*`, `--tr-*`, duration or curve, and
   the guard is proven by appending a fake block that redefines `--sp-9` and asserting the
-  test notices (`tests/test_style_themes.py:198`).
-- **`color-scheme` matches the ground** (`tests/test_style_themes.py:209`). The browser
+  test notices (`tests/test_style_themes.py:232`).
+- **`color-scheme` matches the ground** (`tests/test_style_themes.py:243`). The browser
   picks form controls and default scrollbars from it, and the Appearance panel's tone
   label is read back out of the same property rather than written by hand, so the picker
   cannot disagree with the stylesheet.
 
 The `*-rgb` companions exist because `rgba()` needs components and a theme that forgot
 one would paint a stale colour from another world; each companion is parsed against its
-hex and a mismatch fails (`tests/test_style_themes.py:238`).
+hex and a mismatch fails (`tests/test_style_themes.py:294`).
 
 ## Contrast
 
-Measured against each theme's own ground by `tests/test_style_themes.py:227`:
+Measured against each theme's own ground by `tests/test_style_themes.py:282`:
 
 | Pair | Floor |
 |---|---|
 | `--text` on `--bg` | 4.5:1 |
 | `--muted` on `--bg` | 4.5:1 |
+| `--fadetext` on `--bg` | 4.5:1 |
 | `--accent` on `--bg` | 3:1 |
-| `--on-accent` on `--accent` | 4.5:1 (`tests/test_style_themes.py:121`) |
+| `--on-accent` on `--accent` | 4.5:1 (`tests/test_style_themes.py:155`) |
 
-**Open:** `--fadetext` has no floor. Measured on the four surviving worlds it lands at
-3.77 (graphite), 3.78 (nocturne), 4.11 (kinpaku-dark) and 3.81 (kinpaku), all under 4.5.
-That token is what the composer hint, the session filter's placeholder and the search
-result metadata render as, so the quietest tier of real text currently fails the bar the
-other tiers clear.
+`--fadetext` now carries its own floor, 4.5:1, measured by the same loop
+(`tests/test_style_themes.py:41`). It had none, and every world failed it: the four
+survivors measured 3.77, 3.78, 4.11 and 3.81 before the dark set was authored, which is
+the quietest tier of real text (the composer hint, the filter placeholder, search result
+metadata) sitting under the bar the louder tiers clear. All eleven now land between 4.63
+and 4.84 against their own ground, derived from that ground's hue rather than borrowed as
+one grey, so the tier reads as part of the palette instead of a smudge over it.
 
 **Open:** no theme clears an AAA bar. The pair that did was deleted with the rest of the
 old set and its test went with it, so nothing measures an accessibility instrument until
@@ -104,7 +109,7 @@ enough to read as a colour change reads instead as a different panel. Borders ca
 edge. Shadows are reserved for things that float above the page, and every shadow carries
 an offset plus a soft blur mixed from the theme's own `--shade`, so a warm ground casts a
 warm shadow rather than a black one (`static/style.css:97`). A zero-offset coloured halo
-is decoration and is not used; `tests/test_style_themes.py:268` allows one pixel literal
+is decoration and is not used; `tests/test_style_themes.py:324` allows one pixel literal
 in the whole sheet, in a shadow.
 
 ## Naming
@@ -140,7 +145,7 @@ Four durations and three curves, all in `:root` (`static/style.css:84`):
 - Status pulses stay, because they are a state and not an effect: the session dot, the
   delegation dot and the context meter pulse only while something is genuinely running.
 - One blanket `prefers-reduced-motion` rule at the end of the sheet
-  (`static/style.css:5474`) switches animations and transitions off in a single place.
+  (`static/style.css:5705`) switches animations and transitions off in a single place.
   The per-selector version is the one that rots, and it had already rotted here: the
   session dot had an off state while the meter, the delegation dot and every width
   transition did not.
@@ -160,11 +165,11 @@ merely inconsistent, and a character in a button position is read aloud as a cha
 
 ## Browser surfaces
 
-- Selection takes `--accent` with `--on-accent` once, globally (`static/style.css:287`).
-  **Open:** one panel overrides it with `--bg-hover` (`static/style.css:5510`), which is a
+- Selection takes `--accent` with `--on-accent` once, globally (`static/style.css:511`).
+  **Open:** one panel overrides it with `--bg-hover` (`static/style.css:5741`), which is a
   second selection colour and either gets justified or goes.
-- Caret colour is themed (`static/style.css:300`).
-- **Open:** scrollbars are styled for WebKit only (`static/style.css:326`). Firefox shows
+- Caret colour is themed (`static/style.css:524`).
+- **Open:** scrollbars are styled for WebKit only (`static/style.css:550`). Firefox shows
   a default bar against a tinted ground; `scrollbar-color` and `scrollbar-width` are the
   missing pair.
 - Focus-visible draws a 2px ring from `--accent` with a 2px offset. Five rules set
@@ -184,7 +189,7 @@ operate surface wants (`static/style.css:34`). Tracking in `em` only, four steps
 0.06em: a pixel tracking value means one thing at 10px and another at 20px, which is how
 thirteen values that were all the same decision once ended up in one file.
 
-The main column carries a measured `min-width: 540px` (`static/style.css:711`), derived
+The main column carries a measured `min-width: 540px` (`static/style.css:935`), derived
 from the top bar rather than from a round number: eight 32px controls, their gaps, the
 workspace glyph and the context bar, with the model line and running total already shed.
 An earlier 400px floor was 90px short, and the controls landed on the panel beside them.
@@ -220,7 +225,8 @@ Not taste. Each of these happened here.
 - No kicker above a heading. The heading is the label.
 - No bar down one side of a rounded box. Use a full border, a tint, or a leading icon.
 - No gray text on a coloured surface. Tint the secondary from that hue or from the
-  foreground. **Open:** `--fadetext` is a gray and it sits on tinted grounds.
+  foreground. Every world derives its text tiers from its own ground hue, which is what
+  the floor above enforces rather than a colour picked by eye.
 - No display face borrowed from the platform. There is no display face here by choice,
   and the constraint is stated rather than smuggled in as a heavy weight of the text face.
 - No emoji or Unicode glyph as an icon. **Open:** nine of them.

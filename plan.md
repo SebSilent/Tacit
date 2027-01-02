@@ -176,6 +176,27 @@ Acceptance:
   number, or a `path:line` the citation test resolves.
 - No claim in it that the tests cannot check.
 
+## Phase 4 - Author ten dark themes - DONE (2.34.3)
+
+Ten dark worlds ship: graphite, nocturne and kinpaku dark as the anchors, plus basalt,
+umber, moss, pewter, damson, olive and concrete. Names are materials, hints name ground
+and accent, and every one declares the same 28 tokens with `color-scheme: dark`, rgb
+companions derived from their own hex, and no scale token touched.
+
+The plan's acceptance line said `THEME_COUNT = 12`; the real number is **11**, because
+the AAA removal in Phase 2 left one surviving light world rather than two. Recorded here
+rather than corrected silently, since the document is what the next phase reads.
+
+Also closed in this phase, from the Phase 1 findings: `--fadetext` had no floor and every
+world failed it (3.77 to 4.11). It now has a 4.5:1 guard in the existing contrast loop,
+and all eleven grounds derive their quiet tier from their own hue instead of borrowing one
+grey. Measured after the change: 4.63 to 4.84. Verified in a browser render, not only in
+the parser.
+
+New guard: no two grounds sit closer than 4.0 in CIE76. The bar is set by the closest pair
+already shipping (graphite and kinpaku-dark at 4.3), so it stops a new theme from being a
+rounding error on its neighbour without retroactively condemning the anchors.
+
 ## Phase 4 - Author ten dark themes
 
 Goal: ten dark worlds that are distinguishable at a glance and identical in
@@ -513,8 +534,8 @@ concentrated in the settings and configuration pages, which is where the UI copy
 
 ### What each later phase now has to answer
 
-- Phase 4 and 5: the `--fadetext` floor, per theme, with the quiet tier raised to 4.5 and
-  a guard test that fails if a new theme ships below it.
+- ~~Phase 4: the `--fadetext` floor~~ **closed in Phase 4**: 4.5:1 guard added, all eleven
+  grounds raised and render-verified. Phase 5 carries the same floor into the light set.
 - Phase 6: 22 raw durations to zero, `ask-hint-flicker` off paint properties, the three
   `width` transitions moved to transform or a bounded grid change.
 - Phase 7: `scrollbar-color` and `scrollbar-width` for Firefox, the duplicate

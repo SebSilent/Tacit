@@ -84,6 +84,13 @@ const THEMES = [
   { id: 'graphite', name: 'Graphite', tone: 'dark', hint: 'warm graphite, petrol accent' },
   { id: 'nocturne', name: 'Nocturne', tone: 'dark', hint: 'indigo-slate, one brass lamp' },
   { id: 'kinpaku-dark', name: 'Kinpaku dark', tone: 'dark', hint: 'black lacquer, gold leaf' },
+  { id: 'basalt', name: 'Basalt', tone: 'dark', hint: 'basalt grey-green, sea-glass accent' },
+  { id: 'umber', name: 'Umber', tone: 'dark', hint: 'burnt umber ground, ochre accent' },
+  { id: 'moss', name: 'Moss', tone: 'dark', hint: 'moss black, lichen green accent' },
+  { id: 'pewter', name: 'Pewter', tone: 'dark', hint: 'pewter metal, chalk silver accent' },
+  { id: 'damson', name: 'Damson', tone: 'dark', hint: 'damson skin, orchid accent' },
+  { id: 'olive', name: 'Olive', tone: 'dark', hint: 'olive drab, straw accent' },
+  { id: 'concrete', name: 'Concrete', tone: 'dark', hint: 'concrete grey, daylight blue accent' },
   { id: 'kinpaku', name: 'Kinpaku', tone: 'light', hint: 'gold-leaf paper, patina teal' },
 ];
 const DEFAULT_THEME = 'graphite';

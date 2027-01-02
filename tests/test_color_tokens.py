@@ -42,7 +42,7 @@ BARE_ROOT_COLORS = {"--on-accent", "--shade"}
 
 # Kept in step with test_style_themes.THEME_COUNT: a swatch is two stops, so the
 # literal allowance below is this times two and moves with the theme count only.
-THEME_COUNT = 4
+THEME_COUNT = 11
 
 
 def blank_comments(text):
