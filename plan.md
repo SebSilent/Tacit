@@ -639,6 +639,49 @@ Acceptance:
 - Style bytes go down or hold while theme count goes up.
 - Theme switch measured under 16ms at 1440 px on a long transcript.
 
+## Phase 12 - Documentation, version, handoff - DONE (2.36.0)
+
+The minor the plan reserved for the set of phases that ships a theme system. Phases 4 and 5
+built twenty worlds; 6 to 11 made the interface behave as one author; this one writes down what
+is now true.
+
+**Hosted demo fixed on the way.** `site/assets/demo.js` still built its picker from
+`.theme-dot sw-<id>` classes that Phase 10 deleted, so the documentation had been showing twenty
+invisible chips, a tone group for the High-contrast pair deleted in Phase 2, and an `INK` map
+naming four grounds while twenty ship. It mirrors the app now - nested previews, the tone filter,
+the pinned card, `theme-color` read back from the sheet - and renders 20 distinct grounds and 20
+distinct accent fills in a browser. The class-name check that missed it only looked at
+`classList`; it reads markup strings now, and two plants confirm it catches the exact shape that
+shipped.
+
+**Pages changed, with the reason each needed it:**
+- `settings.md`: the Appearance tab's row and section rewritten against the code, every claim
+  cited to the lines that implement it (grouping 121-131, segment 153-157, filter fallback
+  128-131, pinning 134-141, card 106-116 with style.css:3251, preview release 206-213).
+- `interface.md`: the picker paragraph it never had.
+- `data-and-privacy.md`: a second table. The page answered "what does Tacit store" from the
+  server's side only, while nine `localStorage` keys - one of them new in this plan - live in the
+  browser. The two that must not be there (report mode, memory budget) are named where a reader
+  would look.
+- `design.md`: the last **Open** item closed in Phase 11, the hosted site's own `nocturne` shell
+  named once beside the app's `graphite` default, and a section-by-section map of which test
+  enforces which rule - with two sections saying plainly that they hold stances with no number
+  to assert.
+
+**Citations corrected rather than trusted:** six in the new enforcement map landed on a `return`
+statement, a dict comprehension, two mid-test lines, a blank line and the wrong test. The
+palette section's three `app.js` ranges had drifted into comments during this plan's edits.
+
+**Acceptance.** `test_docs` green: no citation on a blank line, no citation past EOF, every
+exception still needed, published figures re-derived (the 28-token claim, the profile table, the
+standing-prompt length). `check_prose --all`: 60 files, 0 banned, 0 warnings. Suite 2515 tests,
+7 failures, all seven pre-existing before this plan began (`test_evidence` x3,
+`test_mechanism_switches` x2, `TestCommitIdentity` x2) and untouched by it.
+
+**What a reader gets from the docs alone:** which control does what, why the picker looks the way
+it does, what each motion step costs and why 220ms is the card beat, and which of those numbers a
+test will argue with them about.
+
 ## Phase 12 - Documentation, version, handoff
 
 Goal: the published pages say what is now true.
