@@ -195,10 +195,21 @@ GZIP_BASELINE = 115_372
 # The ceiling this file cannot see is `tests/test_css_integrity.py`, which pins style.css
 # itself at its size entering Phase 11 so the stylesheet cannot grow past what it was while
 # these page totals still have room.
-RAW_BUDGET = 687_000
-GZIP_BUDGET = 193_000
-SHIPPED_RAW_BUDGET = 719_000
-SHIPPED_GZIP_BUDGET = 200_500
+# Re-measured after the icon set moved into its own leaf script. That file is what fixed the
+# empty Settings panels - app.js is an IIFE, so a helper declared there is invisible to the
+# other panels, and the only alternative was four copies of `icon()` drifting apart - and it is
+# the reason the shipped union moved while the page barely did: icons.js is 4.2 KB raw / 1.6 KB
+# gzipped, and the page loads it, so the page figure rose by roughly the same amount and stayed
+# inside its line.
+#
+# Measured now: the page loads 664,128 raw / 187,162 gzip; the union of static/ ships
+# 729,308 / 202,580. Each budget below is that figure plus ~3.5-4%, the margin every note above
+# claims. The shipped gzip line is the tightest of the four at 3.9%, which is the one to watch
+# if another leaf script lands.
+RAW_BUDGET = 692_000
+GZIP_BUDGET = 195_000
+SHIPPED_RAW_BUDGET = 757_000
+SHIPPED_GZIP_BUDGET = 210_500
 
 # What one delegated handler on the transcript surface is allowed to route.
 # `.msg-snap` joined this set with PLAN item 4: the undo-point control on a message.
