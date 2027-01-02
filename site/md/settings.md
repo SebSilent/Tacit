@@ -7,7 +7,7 @@ Nine tabs, four of them visible until you ask for the rest. Every one of them wr
 | **General** | Profile selector, project roots, permissions, the fallback model, the Interface section with both sound switches, their audition button and transcript density, server, updater, Restart server | `prefs.json`, `.env`, and this browser's `localStorage` for density (`static/app.js:115-122`) |
 | **Providers** | Endpoints, keys, per-model capabilities | `models.json`, `.env` |
 | **Skills & Tools** | Skills (each with its visibility selector), knowledge, the tool list with a cost figure per tool, shell-overlap mode, and the language servers this machine offers | `~/.tacit/skills/`, `~/.tacit/knowledge/`, `prefs.json`, `~/.tacit/lsp.json` |
-| **Appearance** | Theme, grouped by tone so a light theme can be picked without reading the dark ones; Report mode, with the view control beside it | theme in this browser's `localStorage` (`tacit.theme` (`static/harness.js:104-111`), while Report mode lives in `prefs.json` (`backend/config.py:624`), because it changes what the agent is told |
+| **Appearance** | Twenty theme cards grouped by tone behind an `All / Dark / Light` filter, each card drawing its own colours; transcript density; Report mode with its view control beside it | theme, tone filter and density in this browser's `localStorage` (`tacit.theme`, `tacit.tone`, `tacit.density`), while Report mode lives in `prefs.json` (`backend/config.py:624`), because it changes what the agent is told |
 | **Capabilities** | Sandbox backend, container image, PID ceiling, turn timeout | `capabilities.json` |
 | **Learning** | The mode selector, the proposal queue, the analyzer | `learning.json` (`backend/config.py:119`) |
 | **MCP** | Servers, allow and deny lists, Direct MCP, the audit log | `~/.tacit/mcp.json`, `mcp_audit.jsonl` |
@@ -118,10 +118,30 @@ Each plugin shows what it contributes and what that costs, enabled or not. A plu
 
 ## Appearance
 
-Theme, transcript density and Report mode. Density moves the transcript's own rhythm: the
-reading size, the row size and the space between turns (`static/style.css:881`), three aliases
-that leave the type and spacing ladders alone. It changes nothing the agent sees, and it is
-stored in this browser, so a fork or a reload of the same session keeps your choice.
+Theme, transcript density and Report mode: three controls over one question, which is how much
+of this screen is working and how much is answer. That is why density lives here and not under
+General.
+
+Twenty theme cards is a wall, so the panel groups them by tone (`static/harness.js:121-131`, `static/harness.js:158-164`) and
+offers an `All / Dark / Light` segment above them (`static/harness.js:153-157`). The filter is
+remembered in `tacit.tone`, it defaults to All so the panel never opens on an empty grid, and a
+stored tone that no longer ships falls back rather than showing nothing
+(`static/harness.js:128-131`). The theme you are wearing leads its group
+(`static/harness.js:134-141`).
+
+Each card draws the world it selects. The card carries `data-theme`, and inside it a sample line
+built from that theme's own tokens: a tool name in `--accent-2`, a duration in `--fadetext`, a
+sentence in `--muted`, and a filled pill in `--accent` under `--on-accent`
+(`static/harness.js:106-116`, `static/style.css:3251`). Nothing is a description of a colour, so
+nothing can disagree with the theme it describes. Hovering or keyboard-focusing a card previews
+it live in the transcript, and the preview is released before the choice is committed, so a
+pointer resting on a card cannot strand the interface in someone else's palette
+(`static/harness.js:206-213`).
+
+Density moves the transcript's own rhythm: the reading size, the row size and the space between
+turns (`static/style.css:881`), three aliases that leave the type and spacing ladders alone. It
+changes nothing the agent sees, and it is stored in this browser, so a fork or a reload of the
+same session keeps your choice.
 
 Report mode does change what the agent sees, which is why it is the only switch on this
 page stored on the server rather than in this browser. Off, the standing prompt is the
