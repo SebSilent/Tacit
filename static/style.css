@@ -2102,6 +2102,15 @@ body.compacting #sendBtn { opacity: .55; cursor: progress; }
   border: 1px solid rgba(var(--accent2-rgb), .3);
   border-radius: var(--rd-3);
   padding: var(--sp-2) var(--sp-5);
+  /* One column width for every call, so the arguments start at the same x and the rails
+     below line up into a bar chart of time. Without it a pile of four calls is four
+     different left edges and nothing to scan against. */
+  flex: 0 0 104px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
 }
 .tool-card.err .tool-badge {
   color: var(--err);
@@ -2124,13 +2133,16 @@ body.compacting #sendBtn { opacity: .55; cursor: progress; }
    decoration, and the strongest colour owns a deliberate region). */
 .tool-rail {
   position: relative;
-  height: 2px;
+  height: 3px;
+  border-radius: 2px;
   background: var(--line-2);
+  margin: 0 var(--sp-7) var(--sp-5);
 }
 .tool-rail::after {
   content: "";
   position: absolute;
   inset: 0;
+  border-radius: 2px;
   transform-origin: left;
   transform: scaleX(var(--dur, 0));
   background: var(--muted);
