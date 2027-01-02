@@ -1,0 +1,241 @@
+# Design
+
+The visual system: where colour lives, what a theme is allowed to change, which
+contrast a surface has to clear, and what the interface refuses to do. This page is
+the specification a contribution is measured against. Where a rule has no check
+behind it yet, the page says so and gives the number, because a document that
+describes an ideal while the code does something else is how a design system rots.
+
+## The surface and its mode
+
+Tacit is an operate surface with a reading surface inside it. You are not looking at a
+page; you are watching a program of work. The transcript is the artifact and everything
+else (sidebar, composer, settings overlay, panels) is chrome whose job is to get out of
+the way and to report state honestly.
+
+Three consequences:
+
+- Familiar patterns are used rather than invented. A tool card looks like a tool card in
+  every theme, because recognition is the feature.
+- Density is a function, not an aesthetic. The transcript is the densest thing on screen
+  because it is the thing you read.
+- Motion is information or it is nothing. A transition says that something moved,
+  appeared, or is working. Nothing animates to look alive.
+
+## Where the palette lives
+
+One file. `static/style.css` opens with a `:root` block carrying the scale (type,
+spacing, radius, tracking, motion, elevation) plus the two theme-independent colours
+`--on-accent` and `--shade` (`static/style.css:13-20`). Below it sits one
+`[data-theme="…"]` block per world, four today (`static/style.css:124`,
+`static/style.css:155`, `static/style.css:186`, `static/style.css:217`).
+
+`static/app.js` holds the registry of id, name, tone and hint
+(`static/app.js:83`), and the theme is applied by setting `data-theme` on `<html>` from
+`localStorage` under `tacit.theme` (`static/app.js:112-116`). A stored id that no longer
+ships is carried to the nearest surviving world by tone and then ground lightness
+(`static/app.js:102`) rather than falling through to the default, because a person who
+chose a light theme should not be woken by an upgrade onto a dark one.
+
+Nothing is downloaded. Both stacks are system faces, so a stack naming a font the app
+does not ship would be a promise it cannot keep. That is a constraint the type system
+works inside rather than around: hierarchy comes from size, weight and measure.
+
+## The token contract
+
+A theme declares 28 tokens, all of them, every time. The set is compared against the
+default's declared set and a difference fails the run
+(`tests/test_style_themes.py:179`), so a theme cannot skip a surface and inherit one by
+accident.
+
+| Group | Tokens |
+|---|---|
+| Ground | `--bg`, `--bg-2`, `--bg-3`, `--bg-hover` |
+| Lines | `--line`, `--line-2` |
+| Text | `--text`, `--muted`, `--fadetext` |
+| Accent | `--accent`, `--accent-rgb`, `--on-accent`, `--accent-2`, `--accent2-rgb` |
+| Bubbles | `--user-bubble`, `--user-bubble-text` |
+| Status | `--err`, `--err-rgb`, `--warn`, `--warn-rgb`, `--ok` |
+| Code | `--code-bg`, `--code-text` |
+| Chrome | `--scroll`, `--scroll-hover`, `--select-arrow` |
+| Composite | `--shade`, `--dim` |
+
+Two rules with teeth:
+
+- **A theme may recolour and re-shade; it may not re-space, re-type or re-time.** No
+  theme block defines an `--fs-*`, `--sp-*`, `--rd-*`, `--tr-*`, duration or curve, and
+  the guard is proven by appending a fake block that redefines `--sp-9` and asserting the
+  test notices (`tests/test_style_themes.py:198`).
+- **`color-scheme` matches the ground** (`tests/test_style_themes.py:209`). The browser
+  picks form controls and default scrollbars from it, and the Appearance panel's tone
+  label is read back out of the same property rather than written by hand, so the picker
+  cannot disagree with the stylesheet.
+
+The `*-rgb` companions exist because `rgba()` needs components and a theme that forgot
+one would paint a stale colour from another world; each companion is parsed against its
+hex and a mismatch fails (`tests/test_style_themes.py:238`).
+
+## Contrast
+
+Measured against each theme's own ground by `tests/test_style_themes.py:227`:
+
+| Pair | Floor |
+|---|---|
+| `--text` on `--bg` | 4.5:1 |
+| `--muted` on `--bg` | 4.5:1 |
+| `--accent` on `--bg` | 3:1 |
+| `--on-accent` on `--accent` | 4.5:1 (`tests/test_style_themes.py:121`) |
+
+**Open:** `--fadetext` has no floor. Measured on the four surviving worlds it lands at
+3.77 (graphite), 3.78 (nocturne), 4.11 (kinpaku-dark) and 3.81 (kinpaku), all under 4.5.
+That token is what the composer hint, the session filter's placeholder and the search
+result metadata render as, so the quietest tier of real text currently fails the bar the
+other tiers clear.
+
+**Open:** no theme clears an AAA bar. The pair that did was deleted with the rest of the
+old set and its test went with it, so nothing measures an accessibility instrument until
+one is authored deliberately and its floor comes back with it.
+
+## Ground, surface, float
+
+Separation between page, card and floating panel is 1.05 to 1.10 in measured contrast.
+Deliberately narrow: those levels describe position, not meaning, and a jump large
+enough to read as a colour change reads instead as a different panel. Borders carry the
+edge. Shadows are reserved for things that float above the page, and every shadow carries
+an offset plus a soft blur mixed from the theme's own `--shade`, so a warm ground casts a
+warm shadow rather than a black one (`static/style.css:97`). A zero-offset coloured halo
+is decoration and is not used; `tests/test_style_themes.py:268` allows one pixel literal
+in the whole sheet, in a shadow.
+
+## Naming
+
+Names come from material and light: `graphite`, `nocturne`, `kinpaku`. Never a mood,
+never a genre, never an adjective that could describe two of them. A hint names the
+ground and the accent (`warm graphite, petrol accent`) because that is what you are
+choosing between, and a hint that names a feeling selects nothing.
+
+Ordering is darks then lights, and the panel groups by tone from `color-scheme`, so a
+mislabelled theme is a test failure rather than a confusing picker.
+
+## Motion
+
+Four durations and three curves, all in `:root` (`static/style.css:84`):
+
+| Token | Value | Job |
+|---|---|---|
+| `--dur-1` | 90ms | press and hover feedback |
+| `--dur-2` | 150ms | colour, border, small transform |
+| `--dur-3` | 220ms | a card or panel changing shape |
+| `--dur-4` | 320ms | an overlay arriving, the sidebar |
+| `--ease-out` | `cubic-bezier(.16, 1, .3, 1)` | default; arriving things decelerate |
+| `--ease-soft` | `cubic-bezier(.33, 1, .68, 1)` | larger travel |
+| `--ease-in-out` | `cubic-bezier(.65, 0, .35, 1)` | state that returns |
+
+- Only `transform` and `opacity` animate. A transition on `width` or `height` re-lays out
+  every frame. **Open:** three of those exist today.
+- One authored moment per surface. The transcript's is the work card: it opens when a
+  turn starts, stays open while it runs, closes under the answer when it finishes. The
+  behaviour predates this page; what is specified here is the choreography, and the rule
+  that nothing else competes with it.
+- Status pulses stay, because they are a state and not an effect: the session dot, the
+  delegation dot and the context meter pulse only while something is genuinely running.
+- One blanket `prefers-reduced-motion` rule at the end of the sheet
+  (`static/style.css:5474`) switches animations and transitions off in a single place.
+  The per-selector version is the one that rots, and it had already rotted here: the
+  session dot had an off state while the meter, the delegation dot and every width
+  transition did not.
+- **Open:** 22 raw durations and curves sit outside the scale across 11 lines. That is
+  the difference between a system and a habit.
+
+## Icons
+
+Every icon is an inline SVG path on one grid at one stroke weight, taking
+`currentColor`. No library is fetched, so the set is small and hand-drawn, and small is
+correct for what the interface needs: close, check, arrow, chevron, plus, trash, play,
+stop, warning, info.
+
+**Open:** nine controls are a typed character (`×`, `✕`, `▸`) and two more use `✓`/`○` as
+state. Everywhere else the app draws paths, so the mixed language is visible rather than
+merely inconsistent, and a character in a button position is read aloud as a character.
+
+## Browser surfaces
+
+- Selection takes `--accent` with `--on-accent` once, globally (`static/style.css:287`).
+  **Open:** one panel overrides it with `--bg-hover` (`static/style.css:5510`), which is a
+  second selection colour and either gets justified or goes.
+- Caret colour is themed (`static/style.css:300`).
+- **Open:** scrollbars are styled for WebKit only (`static/style.css:326`). Firefox shows
+  a default bar against a tinted ground; `scrollbar-color` and `scrollbar-width` are the
+  missing pair.
+- Focus-visible draws a 2px ring from `--accent` with a 2px offset. Five rules set
+  `outline: none`; four are deliberate (the element is the box, and the container's border
+  is the indicator, strengthened so it survives the removal) and one is a duplicate of
+  another. Removing a ring with no substitute indicator is not a style choice.
+- Numbers that change while you watch them get `tabular-nums`: the context meter, token
+  counts, tool durations. **Open:** the byte counts in the trash and snapshot panels do
+  not.
+
+## Layout
+
+A 12-step spacing ladder on a 4-unit base, including the 2px middle steps an 8-only scale
+misses (`static/style.css:48`). A 6-step radius ladder allowed to skip the grid at the
+small end, because corners are optical. A 9-step type ladder at a 1.125 ratio, the band an
+operate surface wants (`static/style.css:34`). Tracking in `em` only, four steps, widest
+0.06em: a pixel tracking value means one thing at 10px and another at 20px, which is how
+thirteen values that were all the same decision once ended up in one file.
+
+The main column carries a measured `min-width: 540px` (`static/style.css:711`), derived
+from the top bar rather than from a round number: eight 32px controls, their gaps, the
+workspace glyph and the context bar, with the model line and running total already shed.
+An earlier 400px floor was 90px short, and the controls landed on the panel beside them.
+Below the floor the panels give, not the controls.
+
+**Open:** that floor is wider than the narrowest viewport the shell supports. Rendered at
+390px the main column overflows by about 150px. The fix is a second, smaller top bar, not
+a smaller floor.
+
+## Copy
+
+The product's own language, active voice, the same words for the same thing everywhere.
+
+- A control names its action: `Save changes`, `Remove`, `Run now`. Never `OK` on a button
+  that deletes something.
+- An error names the problem and the recovery. A provider failure is classified before it
+  is shown, so the line says which category it is and keeps the raw response underneath;
+  an unclassified one says it could not classify rather than inventing a cause.
+- A description answers three things (what happens, when it applies, what it costs) and
+  stops. Where a setting's copy explains a design decision, that sentence belongs on this
+  page.
+- Numbers come from the tool that measures them. A published figure in these pages is
+  re-derived by a test on every run; a number in the interface comes from the server.
+- The interface does not describe itself. It shows a byte count and a duration and lets
+  you decide.
+
+## Refusals
+
+Not taste. Each of these happened here.
+
+- No nested cards. A card inside a card is a container apologising for itself.
+- No gradient text. Weight or size says what a gradient is trying to say.
+- No kicker above a heading. The heading is the label.
+- No bar down one side of a rounded box. Use a full border, a tint, or a leading icon.
+- No gray text on a coloured surface. Tint the secondary from that hue or from the
+  foreground. **Open:** `--fadetext` is a gray and it sits on tinted grounds.
+- No display face borrowed from the platform. There is no display face here by choice,
+  and the constraint is stated rather than smuggled in as a heavy weight of the text face.
+- No emoji or Unicode glyph as an icon. **Open:** nine of them.
+- No modal for a task that needs neither interruption nor protected focus. The confirm
+  dialog is the modal this app has; the rest are inline.
+- No light-or-dark chosen by category instead of use scene. The picker offers both groups
+  and remembers which one you are in.
+
+## Keeping this page honest
+
+Every number here is measured by a test or by the command that produced it. A rule with
+no check is marked **open** and carries its count. A contribution that breaks a rule
+either fixes the code or amends this page and says why in the commit message. The last
+two palette changes left this page describing a world that had already moved twice, which
+is the failure mode the marking exists to catch.
+
+Next: [Interface](interface.md) for what the panels do, [Cost and profiles](cost-and-profiles.md)
+for what a turn costs.

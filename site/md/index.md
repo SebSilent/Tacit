@@ -6,6 +6,7 @@ setting lives, and which line of code decides it. Every citation is a file and a
 | Page | What it answers |
 |---|---|
 | [Install](install.md) | getting it running, and what the installers do |
+| [Design](design.md) | the token contract, the contrast floors, the motion scale, and what the interface refuses |
 | [Interface](interface.md) | the three regions, snapshots, restart, sounds |
 | [Settings](settings.md) | which tab owns which switch and which file it writes |
 | [Configuration](configuration.md) | every environment variable, every preference key, and which one wins |

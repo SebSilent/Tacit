@@ -28,6 +28,7 @@ runner, and Tacit installs neither (`README.md:315-316`).
 | `scripts/` | `check_prose.py`, `bump_version.py`, `build_site.py`, `demo_shell.py` (the mock's shell, patched out of `static/index.html`), `make_demo_gif.js` (the README's GIF), the two measurement scripts, and the two doc checkers |
 | `install.sh`, `install.ps1`, `run.sh`, `run.bat`, `restart.ps1` | installers and launchers |
 | `VERSION` | the release identity; `package.json` mirrors it (`package.json:4`) |
+| `DESIGN.md` | ignored on purpose: a local working copy. The shipped specification is `site/md/design.md` |
 
 `package.json` is the Playwright driver's manifest for the `browser` tool and nothing else. It is
 optional and only needed for browser automation (`package.json:6-10`). `scripts/bump_version.py` writes

@@ -128,6 +128,27 @@ Acceptance:
   (the existing three-way agreement test covers this; it must still pass).
 - The Appearance panel renders three cards, grouped as they are today.
 
+## Phase 3 - Write the design system down - DONE
+
+The specification ships as `site/md/design.md`, not as a root `DESIGN.md`. The repo
+already ignores `DESIGN.md` in `.gitignore` (lines 14 and 33, "design notes … are working
+copies, not shipped"), so writing the file there and force-adding it would have
+overridden a decision the repository had already made. The docs page is the opposite
+call: it is shipped, reachable from `site/md/index.md`, gated by the citation and link
+tests, and covered by the prose denylist because `site/md/` already is.
+
+It states the mode, the token contract (28 tokens, compared against the default's set),
+the contrast floors with the numbers each surviving theme actually measures, the ground /
+surface / float band, naming, the motion scale and its rules, icons, browser surfaces,
+layout, copy and the refusals. Where a rule has no check yet it is marked **open** with
+its measured count rather than written as an ideal: `--fadetext` at 3.77-4.11 with no
+floor, no AAA instrument, 22 raw durations across 11 lines, three `width` transitions,
+nine glyph controls, one stray selection override, a duplicated `outline: none`, WebKit-only
+scrollbars, and the 540px main floor overflowing a 390px viewport.
+
+`CONTRIBUTING.md` points at the page and records that the root file is ignored on purpose.
+No version bump: this phase changed documentation, not what a person sees in the app.
+
 ## Phase 3 - Write the design system down
 
 Goal: a `DESIGN.md` at the repo root that states the decisions, so the next
@@ -151,9 +172,8 @@ Contents, each with the reason and the number that backs it:
 
 Acceptance:
 
-- `DESIGN.md` exists, is referenced from `CONTRIBUTING.md` as a path (not a link, so
-  the doc-link test stays out of it), and every rule in it is either a token name, a
-  number, or a file the reader can open.
+- The specification is a shipped docs page, and every rule in it is either a token name, a
+  number, or a `path:line` the citation test resolves.
 - No claim in it that the tests cannot check.
 
 ## Phase 4 - Author ten dark themes
