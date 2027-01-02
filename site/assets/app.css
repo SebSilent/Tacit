@@ -1782,11 +1782,22 @@ body.compacting #sendBtn { opacity: .55; cursor: progress; }
   line-height: 1.65;
   overflow-wrap: break-word;
 }
+/* The user's side. Right-aligned, with a stronger tint than the 7% that used to
+   distinguish it - at that value both speakers read as one column of text from one author,
+   and the first thing a transcript has to say is who is talking. The tight corner now points
+   at the avatar instead of away from it. */
+.msg.user {
+  flex-direction: row-reverse;
+}
+.msg.user .msg-body {
+  flex: 0 1 auto;
+  min-width: 0;
+}
 .msg.user .msg-content {
   white-space: pre-wrap;
-  background: rgba(var(--accent-rgb), .07);
-  border: 1px solid rgba(var(--accent-rgb), .2);
-  border-radius: var(--rd-2) var(--radius) var(--radius) var(--radius);
+  background: rgba(var(--accent-rgb), .12);
+  border: 1px solid rgba(var(--accent-rgb), .32);
+  border-radius: var(--radius) var(--rd-2) var(--radius) var(--radius);
   padding: var(--sp-6) var(--sp-8);
 }
 
@@ -2777,7 +2788,14 @@ body.compacting #sendBtn { opacity: .55; cursor: progress; }
 .ho-empty {
   color: var(--muted);
   font-size: var(--fs-3);
-  padding: var(--sp-8) 0;
+  /* A dashed frame is this sheet's existing grammar for a boundary that is structural
+     rather than a thing with content in it (the provisional memory row uses it too), so an
+     empty panel reads as a place waiting to be filled instead of a load that failed. */
+  border: 1px dashed var(--line-2);
+  border-radius: var(--rd-4);
+  padding: var(--sp-9);
+  text-align: center;
+  margin: var(--sp-5) 0;
 }
 .ho-empty.sm {
   padding: var(--sp-4) 0;
