@@ -451,6 +451,40 @@ Acceptance:
   that greps for the specific characters.
 - Every icon shares one stroke weight and one grid, checked in a render at 1x and 2x.
 
+## Phase 9 - Copy pass - DONE (2.35.5)
+
+`check_prose --all`: 0 banned, 0 warnings across 60 files. Phase 1 recorded 2 banned and 45
+warnings, so the ceiling held with room.
+
+The 2 banned hits were em dashes inside regex character classes in app.js, where the dash is
+data. They are \u2013/\u2014 escapes now, and the installer's virtualenv warning - which carried
+both a bare ` - ` and a sentence explaining itself by negation - says what Tacit wants and why.
+
+UI strings first, then the docs. Five shipped strings argued with themselves (the pinned
+shell-overlap note, the scheduled-task confirm, the persona placeholder, two comments), eight
+settings descriptions were cut to what happens / when it applies / what it costs (the autonomy
+dial from 50 words to four clauses, the schedule, persona modes, mid-turn guidance, the
+analyzer, proposals, memory modes, shell overlap), and three error strings gained the recovery
+they lacked: the queue action failure says the message stays in the queue, and both 'could not
+load the new session' paths say to reload or open it from the list.
+
+`tests/test_ui_copy.py` (9 tests) is the anti-rot piece the acceptance asked for. It extracts
+the strings a person reads from attributes, toasts, notes, confirms, `textContent` writes and
+control labels, then runs the brief's denylist - imported from `scripts/check_prose.py`, not
+restated - and fails the two judgment warnings outright for UI copy. Em dashes: ratcheted to
+zero with the one-per-500-words budget asserted beside it. Controls name an action, scoped to
+buttons and options, because status copy is allowed to say what happens next. Errors: a way
+out unless the call ends in a server message, and no invented cause (firewall, proxy, DNS).
+The extractor must find 120+ strings and four known words, so a silent regex failure reports
+itself. Six plants caught: banned word in a toast, 'X, not Y' in a tooltip, an em dash in a
+placeholder, a button reading 'Chatting will start', an error stripped of its recovery, an
+error blaming the network.
+
+One instrument bug surfaced on the way: check_prose listed site/md under the documentation set
+and site under the string set, so every docs page was scanned twice and 12 warnings were
+really 7. The counts are the acceptance's trend line, so the double count was fixed rather
+than worked around.
+
 ## Phase 9 - Copy pass
 
 Goal: every string a person reads, rewritten once, by the rules, and then left

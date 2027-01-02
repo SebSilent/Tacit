@@ -288,6 +288,18 @@ The product's own language, active voice, the same words for the same thing ever
   re-derived by a test on every run; a number in the interface comes from the server.
 - The interface does not describe itself. It shows a byte count and a duration and lets
   you decide.
+- No em dash in UI copy, and the budget the brief allows (one per 500 words) is asserted
+  alongside a ratchet at zero, so the first one is a decision rather than an allowance the
+  ratio happens to grant.
+
+These four are not aspirations filed in a page. `tests/test_ui_copy.py` pulls the strings a
+person reads out of `static/` - attributes, toasts, notes, confirms, `textContent` writes,
+button and option text - and runs the brief's own denylist over them, imported from
+`scripts/check_prose.py` so a rule added to the brief bites the interface on the same commit.
+It fails the two patterns the brief treats as judgment calls in prose, because a tooltip has
+no argument to preserve. Its extractor is required to find over 120 strings and the words
+`Save`, `Delete`, `Close` and `session`, so a regex that quietly stops matching reports itself
+instead of certifying the copy clean (`tests/test_ui_copy.py:72`).
 
 ## Refusals
 
