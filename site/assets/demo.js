@@ -1412,36 +1412,72 @@
   });
 
   const THEMES = window.TACIT_THEMES || [];
-  const TONES = [['dark', 'Dark'], ['light', 'Light'], ['aaa', 'High contrast']];
-  function inTone(t, tone) { return tone === 'dark' ? t.tone === 'dark' : t.tone === tone; }
+  // The filter is the app's, so the demo's is too: All plus whichever tones ship. The
+  // 'aaa' / High-contrast group went with the pair it named, and a tone list that promises a
+  // world the sheet no longer carries renders an empty group.
+  const TONES = [['all', 'All'], ['dark', 'Dark'], ['light', 'Light']];
+  let toneFilter = 'all';
+  function inTone(t, tone) { return tone === 'all' || t.tone === tone; }
   function renderAppearance() {
-    const cur = document.documentElement.dataset.theme || 'nocturne';
-    const cards = (tone) => THEMES.filter((t) => inTone(t, tone)).map((t) =>
+    const cur = document.documentElement.dataset.theme || 'graphite';
+    // Same shape as the app's card: the preview is a nested data-theme subtree, so its
+    // ground, accent, on-accent pill and text tiers come from the theme block itself.
+    // (It used to be `<span class="theme-dot sw-<id>">`, a class the stylesheet stopped
+    // carrying in the same commit that deleted the swatch rules - the picker shipped with
+    // twenty invisible chips until the class-name check was widened to catch it.)
+    const card = (t) =>
       '<button class="card theme-card' + (t.id === cur ? ' active' : '') + '" data-theme="'
-      + esc(t.id) + '" type="button"><span class="theme-dot sw-' + esc(t.id) + '"></span>'
+      + esc(t.id) + '" type="button"' + (t.id === cur ? ' aria-current="true"' : '') + '>'
+      + '<span class="theme-prev" data-theme="' + esc(t.id) + '" aria-hidden="true">'
+      + '<span class="tp-row"><span class="tp-badge">read_file</span><span class="tp-dim">1.2s</span></span>'
+      + '<span class="tp-text">Runs the suite before it answers</span>'
+      + '<span class="tp-fill">Report</span></span>'
       + '<span class="theme-meta"><b>' + esc(t.name) + '</b><small>' + esc(t.hint) + '</small></span>'
-      + '<span class="theme-check">' + (t.id === cur ? 'Active' : '') + '</span></button>').join('');
+      + '<span class="theme-check">' + (t.id === cur ? 'Active' : '') + '</span></button>';
+    const worn = THEMES.find((x) => x.id === cur);
+    const inGroup = (tone) => {
+      const list = THEMES.filter((x) => inTone(x, tone) && x.tone === tone);
+      return [worn].concat(list.filter((x) => x.id !== cur)).filter((x) => x && x.tone === tone);
+    };
+    const seg = TONES.filter((pair) => pair[0] === 'all' || THEMES.some((t) => t.tone === pair[0]))
+      .map((pair) => '<button data-tone="' + pair[0] + '"' + (toneFilter === pair[0]
+        ? ' class="active" aria-pressed="true"' : '') + '>' + pair[1] + '</button>').join('');
+    const groups = (toneFilter === 'all' ? [['dark', 'Dark'], ['light', 'Light']] : [[toneFilter, TONES.find((p) => p[0] === toneFilter)[1]]])
+      .filter((pair) => inGroup(pair[0]).length)
+      .map((pair) => '<div class="theme-group"><div class="theme-group-label">' + pair[1]
+        + '<span class="theme-group-count">' + inGroup(pair[0]).length
+        + '</span></div><div class="theme-cards">' + inGroup(pair[0]).map(card).join('')
+        + '</div></div>').join('');
     $('#panel-appearance').innerHTML =
-      '<div class="ho-toolbar"><span class="ho-sub">Pick a look, it applies instantly. This is the '
-      + 'app\'s own theme sheet, so every surface on the page changes with it.</span></div>'
-      + TONES.filter((pair) => THEMES.some((t) => inTone(t, pair[0]))).map((pair) =>
-        '<div class="theme-group"><div class="theme-group-label">' + pair[1]
-        + '<span class="theme-group-count">' + THEMES.filter((t) => inTone(t, pair[0])).length
-        + '</span></div><div class="theme-cards">' + cards(pair[0]) + '</div></div>').join('');
+      '<div class="ho-toolbar"><span class="ho-sub">Applies instantly. This is the app\'s own '
+      + 'theme sheet, so every surface on the page changes with it.</span>'
+      + '<span class="seg" id="toneSeg" role="group" aria-label="Show themes of one tone">'
+      + seg + '</span></div>' + groups;
     $$('#panel-appearance .theme-card').forEach((b) => {
       b.addEventListener('click', () => {
         document.documentElement.dataset.theme = b.dataset.theme;
-        $('#meta-theme').setAttribute('content', INK[b.dataset.theme] || '#14171d');
+        // The ground is read back from the sheet after the switch rather than looked up in a
+        // copy kept here: a literal list of grounds is how this file ended up naming four
+        // themes while twenty shipped.
+        $('#meta-theme').setAttribute('content',
+          rgbToHex(getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()));
         renderAppearance();
       });
     });
+    const tSeg = $('#panel-appearance #toneSeg');
+    if (tSeg) tSeg.addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-tone]');
+      if (!b) return;
+      toneFilter = b.dataset.tone;
+      renderAppearance();
+    });
   }
-  // Ground per surviving theme, read from the stylesheet rather than remembered:
-  const INK = {
-    graphite: '#1a1712',
-    nocturne: '#14171d',
-    'kinpaku-dark': '#100e0a',
-    kinpaku: '#f6f2e7'  };
+  function rgbToHex(v) {
+    if (v.charAt(0) === '#') return v;
+    const m = v.match(/\d+/g);
+    if (!m || m.length < 3) return '#14171d';
+    return '#' + m.slice(0, 3).map((n) => Number(n).toString(16).padStart(2, '0')).join('');
+  }
 
   const PROMPTS = window.TACIT_PROMPTS || [];
   function renderPrompts() {

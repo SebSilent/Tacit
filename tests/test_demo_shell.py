@@ -106,10 +106,43 @@ class DriverQueriesRealNodes(unittest.TestCase):
         css = (ROOT / "site" / "assets" / "app.css").read_text(encoding="utf-8")
         demo_css = (ROOT / "site" / "assets" / "demo.css").read_text(encoding="utf-8")
         styled = set(re.findall(r"\.([A-Za-z][\w-]*)", css + demo_css))
-        # Only classes the driver assigns through classList, where a typo is invisible.
+        # Classes the driver writes anywhere text reaches the DOM: through classList, and
+        # through class="..." inside an innerHTML string. The second family is the one that
+        # mattered - `theme-dot sw-<id>` lived only in a template string, so a check scoped
+        # to classList watched the Appearance panel ship twenty invisible chips.
         toggled = set(re.findall(r"classList\.(?:add|remove|toggle)\('([\w-]+)'", DEMO_JS))
+        # Literal class runs, with comments stripped first: this file documents a removed
+        # class by name, and prose is not markup. A run that ends inside a JS expression
+        # (`class="card theme-card' + (t.id === cur ? ...`) contributes the words before the
+        # quote closes, which is exactly the half that reaches the DOM as a literal.
+        src = re.sub(r"/\*.*?\*/", "", DEMO_JS, flags=re.S)
+        src = "\n".join(re.sub(r"^\s*//.*$", "", ln) for ln in src.splitlines())
+        written = set()
+        for m in re.finditer(r'class="([A-Za-z0-9 _-]*)', src):
+            written.update(w for w in m.group(1).split() if CLASSWORD.fullmatch(w))
         self.assertGreater(len(toggled), 5, "this check went vacuous")
-        self.assertEqual({c for c in toggled if c not in styled}, set())
+        self.assertGreater(len(written), 20,
+                           f"only {len(written)} classes read from markup strings; the scan broke")
+        # Classes the app itself emits are the app's business, not the demo's invention:
+        # `.model-add-ctx` and `.model-add-reason` are read by harness.js through
+        # querySelector, and are covered by the generic input rules rather than by a class
+        # rule of their own. They are listed so the check stays about the demo.
+        app_src = "".join(
+            f.read_text(encoding="utf-8") for f in (ROOT / "static").glob("*.js")
+        )
+        mirrors_app = {c for c in written if f'class="{c}' in app_src or f" {c}" in
+                       "".join(re.findall(r'class="([^"]*)"', app_src))}
+        names = (toggled | written) - mirrors_app
+        unknown = sorted(c for c in names if c not in styled)
+        self.assertEqual(unknown, [],
+                         f"the demo writes classes nothing styles: {unknown}")
+
+
+# A class attribute written into a JS string can be split by whitespace, by the quote
+# characters that close and reopen the literal, or by the + that joins them. All three
+# appear in demo.js, and the scan has to see through them.
+SPLIT_ON = re.compile("[\\s'\"+]+")
+CLASSWORD = re.compile(r"[A-Za-z][\w-]*")
 
 
 class DocsAreText(unittest.TestCase):
