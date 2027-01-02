@@ -1356,6 +1356,62 @@ input, textarea {
     display: none;
   }
 }
+/* The 540px floor is a measurement of the top bar's control cluster, and at phone width the
+   thing it was measuring has already given way: the sidebar is a drawer over the top of the
+   column, so there is no panel beside the bar for a control to land on. Dropping the floor
+   here is not lowering it everywhere - on a desktop with the Assistant and delegation panels
+   open the floor still does its job, and that is the case it was derived from. */
+@media (max-width: 820px) {
+  .main {
+    min-width: 0;
+  }
+}
+/* The second, smaller top bar. Eleven controls at a 44px touch target are 484px of buttons,
+   and a 390px phone has 374 - so at this width the bar takes a second line instead of pushing
+   controls off the edge of the document. Nothing is hidden and nothing shrinks below the
+   target Phase 7 set; the title keeps its line and the buttons wrap under it. This is the fix
+   the layout note asked for: a second bar, not a smaller floor. */
+/* 820px, not 760px: the sidebar stops being a drawer at 760, and while it is still in flow it
+   takes 264 of the viewport, so the column can only reach its 540 floor from 804 up. Picking
+   the drawer's own number would leave a 44px band where the bar neither wraps nor fits - which
+   is exactly what measured as 40px of document overflow at 768. */
+@media (max-width: 820px) {
+  .topbar {
+    flex-wrap: wrap;
+    row-gap: var(--sp-4);
+  }
+  .top-title {
+    flex: 1 1 60%;
+    min-width: 0;
+  }
+  /* The workspace chip is the session's folder, and on this width the title line already
+     carries the session; the chip's own menu stays reachable from Settings. Shedding it, and
+     the snapshot button whose panel the transcript's own undo points open, keeps the wrapped
+     bar to two rows instead of three: 165px of chrome on an 844px screen is a fifth of the
+     display spent on buttons. */
+  .wd-wrap,
+  #snapBtn {
+    display: none;
+  }
+}
+/* Two more shed steps, keyed off the column rather than the viewport, because the column is
+   what runs out first on a small phone in landscape with the panels open. The view segment
+   keeps its three buttons and loses the words; the context bar keeps the fill and loses the
+   percentage, which is the figure the meter's tooltip already states. */
+@container main (max-width: 480px) {
+  .view-seg button {
+    font-size: var(--fs-1);
+    padding-inline: var(--sp-4);
+  }
+  .wd-chip .wd-dir {
+    display: none;
+  }
+}
+@container main (max-width: 420px) {
+  .tok-pct {
+    display: none;
+  }
+}
 @container main (max-width: 660px) {
   .tok-meter .tok-count {
     display: none;

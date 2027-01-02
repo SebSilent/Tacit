@@ -257,5 +257,39 @@ class TestNumbersAndTargets(unittest.TestCase):
                 f"{sel} is still under 44px where a thumb has to hit it")
 
 
+class TestTheBarFitsItsColumn(unittest.TestCase):
+    """The top bar wraps before it spills, and the breakpoint is arithmetic.
+
+    `.main` carries a 540px floor because eight 32px controls, their gaps, the workspace
+    glyph and the context bar need it. While the sidebar is still in flow it takes 264px of
+    the viewport, so the column can only reach its floor from 804px up. Below that the bar
+    has to take a second line: measured at 768px with the wrap keyed to the drawer's old
+    760px breakpoint, one icon button sat 40px outside the document.
+    """
+
+    def test_the_wrap_breakpoint_covers_the_floor_plus_the_sidebar(self):
+        sidebar = int(re.search(r"--sidebar-w:\s*(\d+)px", CSS).group(1))
+        floor = int(re.search(r"\.main\s*\{[^}]*min-width:\s*(\d+)px", CSS).group(1))
+        m = re.search(r"@media \(max-width: (\d+)px\) \{\s*\.topbar \{\s*flex-wrap: wrap;", CSS)
+        self.assertIsNotNone(m, "the top bar no longer wraps at any breakpoint")
+        bp = int(m.group(1))
+        self.assertGreaterEqual(
+            bp, sidebar + floor,
+            f"the bar wraps below {bp}px, but the column cannot reach its {floor}px floor "
+            f"until {sidebar + floor}px - between those two a control sits outside the page")
+
+    def test_the_floor_drops_with_the_wrap(self):
+        """Dropping the floor without the wrap is worse: the controls spill instead of the box."""
+        m = re.search(r"@media \(max-width: (\d+)px\) \{\s*\.main \{\s*min-width: 0;", CSS)
+        self.assertIsNotNone(m, ".main keeps its 540px floor at every width")
+        wrap = re.search(r"@media \(max-width: (\d+)px\) \{\s*\.topbar \{\s*flex-wrap: wrap;", CSS)
+        self.assertEqual(m.group(1), wrap.group(1),
+                         "the floor drops at one breakpoint and the bar wraps at another")
+
+    def test_the_desktop_floor_is_still_there(self):
+        """None of this loosens the measured floor where the panels are beside the column."""
+        self.assertRegex(CSS, r"\.main\s*\{[^}]*min-width: 540px")
+
+
 if __name__ == "__main__":
     unittest.main()
