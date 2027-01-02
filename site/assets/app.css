@@ -3795,6 +3795,38 @@ body.compacting #sendBtn { opacity: .55; cursor: progress; }
   .msg-edit {
     min-width: 44px;
   }
+  /* A settings row is name, description, control in one line. At 390px the description is
+     the part that loses: measured here at 53px wide against a 319px column, which is a
+     paragraph set in a gutter. Below the narrow breakpoint the description takes the full
+     width under the row it describes, and the control stays on the first line where the
+     name points at it. */
+  .tool-row {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+  .tool-row .tool-name {
+    flex: 1 1 auto;
+  }
+  .tool-row .tool-desc {
+    order: 3;
+    flex: 1 1 100%;
+  }
+  .tool-row .seg,
+  .tool-row .tgl,
+  .tool-row .git-select {
+    order: 2;
+  }
+  /* The switch is a 38x20 picture of a switch. The thumb needs a target, so the hit area
+     grows past the drawing rather than the drawing growing: a 44px pill would read as a
+     slider you could park a car in, and the visual is already legible at 38. */
+  .tgl {
+    position: relative;
+  }
+  .tgl::after {
+    content: "";
+    position: absolute;
+    inset: -12px -8px;
+  }
 
   /* Toast and jump button are both bottom-anchored fixed elements, which is */
   .toast {

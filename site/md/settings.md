@@ -118,7 +118,10 @@ Each plugin shows what it contributes and what that costs, enabled or not. A plu
 
 ## Appearance
 
-Theme, transcript density and Report mode. Density changes how much of a tool result sits in the transcript before you expand it; it does not change what the agent sees.
+Theme, transcript density and Report mode. Density moves the transcript's own rhythm: the
+reading size, the row size and the space between turns (`static/style.css:881`), three aliases
+that leave the type and spacing ladders alone. It changes nothing the agent sees, and it is
+stored in this browser, so a fork or a reload of the same session keeps your choice.
 
 Report mode does change what the agent sees, which is why it is the only switch on this
 page stored on the server rather than in this browser. Off, the standing prompt is the

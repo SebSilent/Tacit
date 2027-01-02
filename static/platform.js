@@ -624,22 +624,6 @@
         <button class="ho-btn small" id="chimePreviewBtn">Hear them</button>
       </div>
 
-      <div class="tool-row" data-perm="density">
-        <span class="tool-name">Transcript density</span>
-        <span class="tool-desc">How much vertical room the transcript gives its rows.
-          Compact fits more of a turn on screen; roomy is easier to read for long.
-          Applies to this browser only - it is a view preference, not part of the session,
-          so a fork or reload of the same session keeps your choice and nothing about the
-          transcript changes.</span>
-        <!-- The order matches the Bonsai console's control, same three states, so the
-             two settings pages read as one platform and a hand that learned one knows the other. -->
-        <div class="seg" id="densitySeg">
-          <button data-dens="compact">Compact</button>
-          <button data-dens="default">Default</button>
-          <button data-dens="roomy">Roomy</button>
-        </div>
-      </div>
-
       <div class="ho-section">Server</div>
       <div class="tool-row" data-perm="restart">
         <span class="tool-name">Restart</span>
@@ -888,18 +872,6 @@
       window.Tacit.previewChimes();
       note('playing: finished · error · warning · tick');
     });
-
-    // Density: the current value is read off the document rather than through a second
-    // exported getter, so the panel does not need its own idea of what is set.
-    const dseg = panel.querySelector('#densitySeg');
-    if (dseg) dseg.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
-      if (!(window.Tacit && window.Tacit.setDensity)) {
-        note('the chat client is not loaded, so density cannot be set', true);
-        return;
-      }
-      const now = window.Tacit.setDensity(b.dataset.dens);
-      note('density: ' + now);
-    }));
 
     const trSave = panel.querySelector('#trSave');
     if (trSave) trSave.addEventListener('click', async () => {

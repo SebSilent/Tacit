@@ -163,23 +163,22 @@ function renderAppearancePanel() {
       <div class="theme-cards">${inTone(tone).map(card).join('')}</div>
     </div>`).join('') + `
     <div class="ho-section">Transcript</div>
+    <div class="tool-row" data-perm="density">
+      <span class="tool-name">Density</span>
+      <span class="tool-desc">Compact fits more of a turn on screen; roomy is easier to read
+        for long. This browser only, so a fork or a reload keeps your choice.</span>
+      <div class="seg" id="densitySeg">
+        <button data-dens="compact">Compact</button>
+        <button data-dens="default">Default</button>
+        <button data-dens="roomy">Roomy</button>
+      </div>
+    </div>
     <div class="tool-row ${on ? '' : 'off'}" data-perm="report-mode">
       <span class="tool-name">Report mode</span>
-      <span class="tool-desc">Off by default. Splits an assistant reply into the part that
-        answers and the part that says what it is about to read next. The answer becomes a card
-        at the top of the row; the running commentary folds under one control beside the thinking
-        trace and the tool cards, and closes itself when the turn ends. The agent marks the split
-        with a heading, so with this off that heading is just a heading - the stored transcript,
-        the markdown export and what the model re-reads next turn are all unchanged, and a reply
-        that carries no heading is not treated as one: it stays ordinary output and the card
-        says <em>No report written, check the output</em>. The card counts its own words against
-        a ${R ? R.budget : 180}-word budget and turns amber when the reply goes over, so the
-        limit is something you can read off the screen instead of asking for again. With it on,
-        every turn is also told to close with a heading reading <code>## Report</code> and put
-        the answer under it, in 317 characters of standing instruction asked last and absent
-        entirely when the switch is off. Stored on the server, because it changes
-        what the agent sends and not only what this browser shows: every device pointed at
-        this install gets the same instruction and the same fold.</span>
+      <span class="tool-desc">Splits a reply into the answer, shown as a card, and the working,
+        folded under one control that closes itself when the turn ends. Costs 317 characters of
+        standing instruction per turn; the transcript, the export and what the model re-reads
+        stay as they are.</span>
       <button class="tgl ${on ? 'on' : ''}" id="reportModeTgl" role="switch" aria-checked="${on}"
         title="${on ? 'Disable' : 'Enable'}"><span class="tgl-knob"></span></button>
     </div>
@@ -222,6 +221,21 @@ function renderAppearancePanel() {
     R.setEnabled(!R.enabled(), { persist: true });
     renderAppearancePanel();
   });
+  // The current value is read off the document rather than through a second exported
+  // getter, so the panel never holds its own idea of what is set. `applyDensity` paints the
+  // segment by id, and this is the only #densitySeg in the app now.
+  const dens = document.documentElement.dataset.density || 'default';
+  const dSeg = panel.querySelector('#densitySeg');
+  if (dSeg) {
+    dSeg.querySelectorAll('button').forEach(b =>
+      b.classList.toggle('active', b.dataset.dens === dens));
+    dSeg.addEventListener('click', e => {
+      const b = e.target.closest('button[data-dens]');
+      if (!b) return;
+      if (!(window.Tacit && window.Tacit.setDensity)) { toast('The chat client is not loaded, so density cannot be set. Reload the page', true); return; }
+      window.Tacit.setDensity(b.dataset.dens);
+    });
+  }
   const tSeg = panel.querySelector('#toneSeg');
   if (tSeg) tSeg.addEventListener('click', e => {
     const b = e.target.closest('button[data-tone]');

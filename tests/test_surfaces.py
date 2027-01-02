@@ -245,6 +245,10 @@ class TestNumbersAndTargets(unittest.TestCase):
         self.assertIsNotNone(body, "the narrow layout block moved or closed")
         want = (".work-toggle", ".reason-toggle", ".tool-head", ".qd-act", ".msg-edit",
                 "#sendBtn", ".icon-btn", ".session-item")
+        # …and the settings row, which at this width puts its description under the name
+        # instead of squeezing it into a gutter.
+        self.assertIn("flex-wrap: wrap", body, "the narrow settings row never wraps")
+        self.assertIn(".tool-row .tool-desc", body, "the description has no narrow-layout rule")
         for sel in want:
             hit = [b for s, b in re.findall(r"([^{}]+)\{([^{}]*)\}", body) if sel in s]
             self.assertTrue(hit, f"{sel} has no touch target on the narrow layout")
