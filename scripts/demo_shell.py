@@ -89,9 +89,13 @@ window.TACIT_PROMPTS = @@PROMPTS@@;
 </body>
 """
 
+# The app's own load order, so the demo runs the same bundle. `icons.js` is in it because the
+# panels call `icon()` bare and app.js's scope is an IIFE: a demo that skipped the file would
+# reproduce the exact bug this list exists to keep honest about.
 APP_SCRIPTS = """\
 <script src="/static/transport.js"></script>
 <script src="/static/markdown.js"></script>
+<script src="/static/icons.js"></script>
 <script src="/static/app.js"></script>
 <script src="/static/git.js"></script>
 <script src="/static/harness.js"></script>

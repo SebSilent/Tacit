@@ -49,9 +49,13 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 STATIC = ROOT / "static"
 JS = {p.name: p.read_text(encoding="utf-8") for p in sorted(STATIC.glob("*.js"))}
 
+# `TacitIcons` joined with the icon set's own file: the helpers declared inside app.js's IIFE
+# are private to it, so a panel that calls one needs a publisher. icons.js is that publisher,
+# and it is also registered as a bare `window.icon` (see TestBareHelpersResolve).
 NAMESPACES = ["Tacit", "TacitTheme", "TacitAssistant", "TacitDelegation",
               "TacitGit", "TacitHarness", "TacitMcp", "TacitPlatform",
-              "TacitTransport", "TacitMarkdown", "TacitReport", "TacitBrain"]
+              "TacitTransport", "TacitMarkdown", "TacitReport", "TacitBrain",
+              "TacitIcons"]
 
 # The surface as measured on 2026-10-13. Pinned so a dropped or renamed member is a
 # reviewed change rather than a panel that quietly stops responding.
@@ -97,6 +101,10 @@ EXPECTED_EXPORTS = {
     # stopped quoting it the export had no reader outside the file that defines it.
     # A published name with no consumer is a seam nobody crosses.
     "TacitReport": {"enabled", "view", "setEnabled", "setView"},
+    # The icon set: one function and the tables behind it, so a caller can enumerate the
+    # marks rather than guessing names. `icon` is also published bare, because every call
+    # site in this bundle writes `icon('close')` and not a namespace read.
+    "TacitIcons": {"icon", "paths", "GRID", "STROKE"},
     # Brain Surgeon, after the modes went: there is no event to handle, because the
     # panel reads the session and writes it. `tick` is app.js saying the live bubble
     # moved, `turnEnded` drops the streamed tail so the saved rows can show it once,
@@ -144,6 +152,10 @@ EXPECTED_READS = {
     # file to keep in step. The word ceiling is not in this set because the panel no
     # longer prints it - the number belongs in settings.md and on the card itself.
     "TacitReport": {"enabled", "setEnabled", "setView", "view"},
+    # Nothing reads TacitIcons as a namespace: callers use the bare `window.icon` the same
+    # file publishes. It is listed because a namespace with no row here would read as
+    # "never measured" rather than as "nobody reads it".
+    "TacitIcons": set(),
     # app.js routes the three wire events here and tells the panel when the session
     # changes. It never reads a private member, which is the point of this file: the
     # seam is these two names or it is nothing.
@@ -366,6 +378,61 @@ class TestModuleSurface(unittest.TestCase):
         found = {m.group(1) for m in re.finditer(r"window\.(Tacit\w*)\s*=",
                                                 strip_comments(ghost))}
         self.assertEqual(found - set(NAMESPACES), {"TacitGhost"})
+
+
+# Bare helpers called across files. These are not namespace reads: a call to `icon(...)`
+# resolves against the global scope, so it works only if the caller defines the name itself
+# or some script publishes it on `window`.
+BARE_HELPERS = ("icon", "esc", "fmtTok", "fmt", "md", "inlineMd")
+
+
+def defines(text, name):
+    return bool(re.search(r"function\s+%s\s*\(" % re.escape(name), text)
+                or re.search(r"\b(?:const|let|var)\s+%s\s*=" % re.escape(name), text))
+
+
+def publishes(files, name):
+    return any(re.search(r"window\.%s\s*=" % re.escape(name), src) for src in files.values())
+
+
+class TestBareHelpersResolve(unittest.TestCase):
+    """A helper inside app.js's IIFE is invisible to every other script.
+
+    That is how the shipped bug worked: the icon set was declared inside `app.js`, and
+    harness.js, platform.js, git.js and delegation.js called `icon()` from it. Every file
+    parses, every test that reads one file at a time passes, and the Appearance panel renders
+    nothing at all because the call throws `ReferenceError` the moment a person opens the tab.
+    `esc` is defined four times in this bundle for exactly this reason - the duplication is
+    ugly, and an unpublished helper is worse.
+    """
+
+    def setUp(self):
+        self.files = {f.name: strip_comments(f.read_text(encoding="utf-8"))
+                      for f in sorted((ROOT / "static").glob("*.js"))}
+
+    def test_every_bare_helper_call_has_a_definition_behind_it(self):
+        unresolved = []
+        for name, src in sorted(self.files.items()):
+            for helper in BARE_HELPERS:
+                if not re.search(r"(?<![\w.$])%s\s*\(" % re.escape(helper), src):
+                    continue
+                if defines(src, helper) or publishes(self.files, helper):
+                    continue
+                unresolved.append("%s calls %s() with no local definition and no window.%s"
+                                  % (name, helper, helper))
+        self.assertEqual(unresolved, [], "\n".join(unresolved))
+
+    def test_the_icon_helper_is_published_from_one_file(self):
+        """One definition, not a copy per panel: that is what icons.js is for."""
+        owners = [n for n, src in self.files.items() if defines(src, "icon")]
+        self.assertEqual(owners, ["icons.js"],
+                         f"icon() is defined in {owners}; a second copy drifts")
+        self.assertIn("window.icon", self.files.get("icons.js", ""),
+                      "icons.js does not publish icon()")
+
+    def test_the_bundle_loads_the_helper_provider(self):
+        html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        self.assertIn('src="/static/icons.js', html, "index.html never loads the icon set")
 
 
 if __name__ == "__main__":

@@ -15,6 +15,7 @@ name are all checked against output rather than against the source that produces
 import json
 import pathlib
 import re
+import textwrap
 import shutil
 import subprocess
 import tempfile
@@ -26,6 +27,9 @@ JS = {p.name: p.read_text(encoding="utf-8")
 HTML = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
 CSS = (ROOT / "static" / "style.css").read_text(encoding="utf-8")
 APP = JS["app.js"]
+# The icon set moved to its own leaf script: app.js is an IIFE, so a helper declared there is
+# invisible to the other panels. See tests/test_module_surface.TestBareHelpersResolve.
+ICONS = JS["icons.js"]
 
 # The set the plan named. Anything else in ICON_PATHS is here because a call site needed
 # it; the list is a floor, not a ceiling, and it fails if a named mark goes missing.
@@ -49,15 +53,19 @@ def strip_js_comments(src):
 
 
 def icon_source():
-    """The real ICON_* declarations and icon(), sliced out of app.js.
+    """The real ICON_* declarations and icon(), sliced out of icons.js.
 
-    app.js touches `document` at load, so the whole file cannot be required. Slicing from
-    the anchor to the closing brace of `function icon` keeps the harness running the shipped
-    code rather than a copy that can drift.
+    The file is an IIFE that touches `window`, so the whole thing cannot be required under
+    node; slicing from the anchor to the closing brace of `function icon` keeps the harness
+    running the shipped code rather than a copy that can drift.
     """
-    start = APP.index("const ICON_GRID")
-    end = APP.index("\n}", APP.index("function icon(name, cls)")) + 2
-    src = APP[start:end]
+    start = ICONS.index("const ICON_GRID")
+    # The function closes with an indented brace inside icons.js's IIFE. Anchoring on a
+    # bare "\n}" would run the slice to the file's last line and hand node a stray `}`.
+    fn = ICONS.index("function icon(name, cls)")
+    end = ICONS.index("\n  }", fn) + 4
+    # icons.js keeps the block indented inside its IIFE; node needs it flush.
+    src = textwrap.dedent(ICONS[start:end])
     for needed in ("ICON_PATHS", "stroke=\"currentColor\"", "aria-hidden"):
         assert needed in src, f"sliced block is not the icon set: missing {needed}"
     return src
@@ -112,7 +120,7 @@ class TestNoTypedGlyphs(unittest.TestCase):
 
     def test_the_set_is_used(self):
         """An icon nobody calls is a second icon font, which is what this phase removed."""
-        block = APP[APP.index("const ICON_PATHS"):APP.index("function icon(name, cls)")]
+        block = ICONS[ICONS.index("const ICON_PATHS"):ICONS.index("function icon(name, cls)")]
         keys = set(re.findall(r"^  (\w+):", block, re.M))
         used = set(re.findall(r"icon\('(\w+)'", "\n".join(JS.values())))
         dead = sorted(k for k in keys - used if k not in ("stop", "warning", "info", "plus"))
