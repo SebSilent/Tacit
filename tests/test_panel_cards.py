@@ -389,5 +389,68 @@ class TestAppearancePanelOrdering(unittest.TestCase):
                          "pinning reordered the group the worn theme is not in")
 
 
+class TestAppearancePanelDialect(unittest.TestCase):
+    """The panel that picks the look was itself picked apart.
+
+    Three refusals the design page states, checked where they could be broken: no card
+    inside a card, no side bar on the active card, no kicker above a heading. Each one is
+    the kind of thing that returns as a one-line improvement six months later.
+    """
+
+    HARNESS = (ROOT / "static" / "harness.js").read_text(encoding="utf-8")
+
+    def panel_markup(self):
+        i = self.HARNESS.index("function renderAppearancePanel")
+        return self.HARNESS[i:self.HARNESS.index("\n}\n", i + 10)]
+
+    def test_the_preview_is_a_specimen_not_a_nested_card(self):
+        """`--bg`, `--rd-3` and no shadow: the sample is content wearing the theme.
+
+        A `.card` is `--bg-3`, `--rd-5` and sits in the surface tier. The preview has to
+        differ from that, or the panel is a card holding a card holding a card, which is
+        the container apologising for itself.
+        """
+        body = body_of(CSS, ".theme-prev")
+        self.assertIsNotNone(body, ".theme-prev has no rule")
+        self.assertIn("var(--bg)", body, "the preview is not painted on the theme's ground")
+        self.assertNotIn("shadow", body, "the preview grew a card shadow")
+        radius = decl(body, "border-radius") or ""
+        self.assertEqual(radius, "var(--rd-3)",
+                         f"the preview shares the card radius ({radius}); it is not a card")
+        self.assertNotIn('class="card theme-prev', self.panel_markup())
+        self.assertNotIn("theme-prev card", self.panel_markup())
+
+    def test_the_active_card_carries_state_on_border_and_check_only(self):
+        """No accent bar down one side. The border takes the accent; the check says active."""
+        active = body_of(CSS, ".theme-card.active")
+        self.assertIsNotNone(active)
+        self.assertIn("border-color: var(--accent)", active)
+        for prop in ("border-left", "border-right", "border-inline-start",
+                     "border-inline-end", "box-shadow"):
+            self.assertNotIn(prop, active, f"the active card grew a {prop} bar")
+        check = body_of(CSS, ".theme-check")
+        self.assertIn("color: var(--accent)", check,
+                      "the active mark is not tinted from the theme's own accent")
+        self.assertNotIn("text-transform", check or "",
+                         "the check is shouting in caps; a mark and a word are enough")
+
+    def test_no_kicker_sits_above_the_group_heading(self):
+        """The group heading is the label. Nothing gets to introduce it."""
+        markup = self.panel_markup()
+        self.assertNotIn("report-eyebrow", markup)
+        self.assertNotIn("ho-eyebrow", markup)
+        seg = re.search(r'<span class="seg" id="toneSeg".*?</span>', markup, re.S)
+        self.assertIsNotNone(seg, "the tone filter vanished from the panel")
+        # The filter is a control, so it is labelled for a screen reader rather than by a
+        # small caps line above it.
+        self.assertIn("aria-label=", seg.group(0))
+
+    def test_the_guard_reads_the_panel_it_claims_to(self):
+        """Anti-vacuity: the slice has to contain the markup, not an empty window."""
+        markup = self.panel_markup()
+        for probe in ("theme-card", "theme-prev", "toneSeg", "densitySeg", "reportModeTgl"):
+            self.assertIn(probe, markup, f"the panel slice no longer reaches {probe}")
+
+
 if __name__ == "__main__":
     unittest.main()
