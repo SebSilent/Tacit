@@ -1525,7 +1525,7 @@ function handle(m) {
       // rather than on a delta that arrived while this window was closed.
       if (m.enabled != null) queueEnabled = !!m.enabled;
       renderQueueDock(m.items || []);
-      if (m.ok === false && m.action) toast(`could not ${m.action} the queued message`, true);
+      if (m.ok === false && m.action) toast(`could not ${m.action} the queued message. It stays in the queue, so try again`, true);
       break;
 
     case 'state_delta':
@@ -2969,7 +2969,7 @@ function stopSession(id) {
 async function adoptSession(sid, label) {
   try {
     const rec = await (await fetch(`/api/sessions/${sid}`)).json();
-    if (!rec || !rec.id) { toast('could not load the new session', true); return; }
+    if (!rec || !rec.id) { toast('could not load the new session. Reload the page, or open it from the list', true); return; }
     if (!sessions.find(s => s.id === rec.id)) {
       sessions.unshift({
         id: rec.id, title: rec.title || 'Session', model: rec.model, mode: rec.mode,
@@ -2993,7 +2993,7 @@ async function adoptSession(sid, label) {
     attachCurrent();
     if (label) toast(label);
   } catch (e) {
-    toast('could not load the new session', true);
+    toast('could not load the new session. Reload the page, or open it from the list', true);
   }
 }
 
