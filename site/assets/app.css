@@ -1388,22 +1388,6 @@ input, textarea {
   height: 18px;
 }
 
-/* per-session tool-set chip */
-.toolset-chip {
-  flex: none;
-  font-size: var(--fs-2);
-  font-weight: 600;
-  font-family: var(--mono);
-  color: var(--warn);
-  background: transparent;
-  border: 1px solid var(--warn);
-  border-radius: var(--radius-pill);
-  padding: var(--sp-2) var(--sp-6);
-}
-.toolset-chip:hover {
-  background: rgba(var(--warn-rgb), .12);
-}
-
 /* token meter, cumulative tokens + live context-fill bar (topbar) */
 .tok-meter {
   flex: none;
@@ -3064,27 +3048,6 @@ body.compacting #sendBtn { opacity: .55; cursor: progress; }
   padding: var(--sp-5) var(--sp-6);
 }
 
-/* extensions */
-.ext-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-3);
-}
-.ext-row {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-6);
-  background: var(--bg-3);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  padding: var(--sp-5) var(--sp-6);
-  font-size: var(--fs-3);
-}
-.ext-name {
-  font-family: var(--mono);
-  font-size: var(--fs-3);
-}
-
 /* tools toggles */
 .tool-list {
   display: flex;
@@ -3856,9 +3819,6 @@ body.compacting #sendBtn { opacity: .55; cursor: progress; }
    and the transcript's hover-revealed meta line (item 5's note) is the other
    place where "hover" is a thing that does not exist here. */
 @media (hover: none) and (pointer: coarse) {
-  .msg-turn-meta, .msg-tools-meta {
-    opacity: 1;
-  }
 }
 
 /* ── message edit (go back in time) ─────────────────────────────── */
@@ -4494,14 +4454,6 @@ body.compacting #sendBtn { opacity: .55; cursor: progress; }
   box-shadow: var(--sh-3);
   padding: var(--sp-5);
 }
-.wd-head {
-  font-size: var(--fs-2);
-  color: var(--muted);
-  padding: var(--sp-2) var(--sp-3) var(--sp-5);
-  display: flex;
-  justify-content: space-between;
-  gap: var(--sp-5);
-}
 .wd-sec {
   font-size: var(--fs-1);
   text-transform: uppercase;
@@ -4512,13 +4464,6 @@ body.compacting #sendBtn { opacity: .55; cursor: progress; }
   justify-content: space-between;
   gap: var(--sp-5);
   overflow: hidden;
-  white-space: nowrap;
-}
-.wd-root {
-  font-family: var(--mono);
-  color: var(--fadetext);
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .wd-list {
@@ -4554,11 +4499,6 @@ body.compacting #sendBtn { opacity: .55; cursor: progress; }
   font-size: var(--fs-2);
   font-family: var(--mono);
   color: var(--fadetext);
-}
-.wd-empty {
-  font-size: var(--fs-3);
-  color: var(--muted);
-  padding: var(--sp-5) var(--sp-3);
 }
 
 /* ── workspace folder browser (our own explorer, same on every OS) ── */
@@ -4717,26 +4657,6 @@ body.compacting #sendBtn { opacity: .55; cursor: progress; }
 .tok-hint {
   color: var(--fadetext);
   font-size: var(--fs-2);
-}
-.tok-hero {
-  display: flex;
-  align-items: baseline;
-  gap: var(--sp-6);
-  margin: var(--sp-9) 0 var(--sp-3);
-  padding: var(--sp-8) var(--sp-9);
-  border: 1px solid rgba(var(--accent-rgb), .35);
-  border-radius: var(--radius);
-  background: rgba(var(--accent-rgb), .08);
-}
-.tok-hero-num {
-  font-size: var(--fs-9);
-  font-weight: 700;
-  color: var(--accent);
-  font-family: var(--mono);
-}
-.tok-hero-label {
-  color: var(--muted);
-  font-size: var(--fs-3);
 }
 
 .mcp-list, .mem-list {
@@ -5967,13 +5887,8 @@ body.compacting #sendBtn { opacity: .55; cursor: progress; }
               opacity var(--dur-2) var(--ease-out),
               transform var(--dur-1) var(--ease-out),
               box-shadow var(--dur-1) var(--ease-out);
-}
-
-/* Rows and list items: background and rule only. A row that slides or scales on
-   hover is asking to be looked at, and these are looked through. */
-.session-item, .tool-row, .model-row, .mem-row, .prof-row, .audit-row, .snap-card,
-.git-commit-row, .git-gh-row, .git-id-row, .wd-item, .fs-row, .ext-row, .tok-row,
-.task-strip-item, .attach-row, .as-run-row, .ctl-row {
+}and these are looked through. */
+.session-item, .tool-row, .model-row, .mem-row, .prof-row, .audit-row, .snap-card, .git-commit-row, .git-gh-row, .git-id-row, .wd-item, .fs-row, .tok-row, .task-strip-item, .attach-row, .as-run-row, .ctl-row{
   transition: background-color var(--dur-2) var(--ease-out),
               border-color var(--dur-2) var(--ease-out),
               color var(--dur-2) var(--ease-out);
@@ -5986,10 +5901,8 @@ body.compacting #sendBtn { opacity: .55; cursor: progress; }
   transition: background-color var(--dur-3) var(--ease-soft),
               border-color var(--dur-3) var(--ease-soft),
               box-shadow var(--dur-3) var(--ease-soft);
-}
-
-/* Chips and badges. */
-.att-chip, .wd-chip, .toolset-chip, .chip, .badge, .tool-badge {
+}/* Chips and badges. */
+.att-chip, .wd-chip, .chip, .badge, .tool-badge{
   transition: background-color var(--dur-2) var(--ease-out),
               border-color var(--dur-2) var(--ease-out),
               color var(--dur-2) var(--ease-out);
@@ -6337,10 +6250,10 @@ html[data-report="working"] .work-body {
   font: 500 var(--fs-meta)/1.6 var(--mono); letter-spacing: .02em;
   padding: var(--sp-1) var(--sp-5); border-radius: var(--radius-pill);
   background: var(--bg-3); color: var(--muted); }
-.br-role-user { background: var(--bg-hover); color: var(--accent); }
-.br-role-assistant { background: var(--bg-hover); color: var(--ok); }
-.br-role-tool { background: var(--bg-hover); color: var(--warn); }
-.br-role-system { background: var(--bg-hover); color: var(--accent-2); }
+.br-role.br-user { background: var(--bg-hover); color: var(--accent); }
+.br-role.br-assistant { background: var(--bg-hover); color: var(--ok); }
+.br-role.br-tool { background: var(--bg-hover); color: var(--warn); }
+.br-role.br-system { background: var(--bg-hover); color: var(--accent-2); }
 .br-pinnable { border: 1px dashed var(--line-2); }
 .br-tok { opacity: .8; }
 .br-md, .br-code { padding: var(--sp-5) var(--sp-6); font-size: var(--fs-3);
@@ -6354,8 +6267,6 @@ html[data-report="working"] .work-body {
 .br-call { font: 500 var(--fs-meta)/1.6 var(--mono); padding: var(--sp-1) var(--sp-5);
   border-radius: var(--sp-3); background: var(--bg-3); color: var(--warn); }
 .br-tools { border-top: 1px solid var(--line); padding: var(--sp-5) var(--sp-6); }
-.br-tools-h { font-size: var(--fs-meta); color: var(--muted); margin-bottom: var(--sp-4); }
-.br-tools-list { display: flex; gap: var(--sp-3); flex-wrap: wrap; }
 .brain-foot { display: flex; align-items: center; gap: var(--sp-5);
   padding: var(--sp-5) var(--sp-6); border-top: 1px solid var(--line); }
 .brain-foot .as-sub { flex: 1; }
