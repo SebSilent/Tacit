@@ -2170,6 +2170,12 @@ body.compacting #sendBtn { opacity: .55; cursor: progress; }
 .tool-args {
   color: var(--muted);
   flex: 1;
+  /* A flex item's automatic minimum size is its content width, so a single 180-character
+     token with no break opportunity would push the row past the card and clip its right
+     edge - the same symptom the fold's margin caused, by a different route. `overflow:
+     hidden` already reduces that minimum to zero; saying it out loud means the ellipsis
+     contract does not depend on a side effect. */
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

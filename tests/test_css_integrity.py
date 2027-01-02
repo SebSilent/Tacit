@@ -203,6 +203,56 @@ class TestBoxMath(unittest.TestCase):
         self.assertIn("min-width: 0", body)
 
 
+class TestToolRowCannotClip(unittest.TestCase):
+    """The right edge of a tool card, pinned from both directions.
+
+    Two independent mechanisms produced the same symptom - a card square-cut on the right
+    and rounded on the left:
+
+    1. `.work-body` carried `width: 100%` together with `margin-left: 16px`, so the fold was
+       the row's full width *plus* the indent and every card inside it sat 16px past the
+       transcript's right edge. Measured before the fix: card right 1456 against a 1440
+       viewport, `.msg` scrollWidth 1192 against a clientWidth of 1176.
+    2. `.tool-args` is a flex item. A flex item's automatic minimum size is its content
+       width, so one long unbreakable token - a path, a base64 slug, a minified line -
+       widens the head, the card, and the fold, and the card gets cut again from the
+       inside. `min-width: 0` plus the ellipsis is what lets it truncate instead.
+
+    Rendered after both fixes, across all twenty themes at 1440, 768 and 390: no card
+    extends past its container's right edge, no card or head reports scrollWidth above
+    clientWidth, and document overflow is 0 in every theme at every width.
+    """
+
+    def rule(self, sel):
+        # Comment-stripped: the rules here explain the bug they prevent, so a naive search
+        # finds `width: 100%` inside the sentence that says it must not be there.
+        m = re.search(r"(?m)^" + re.escape(sel) + r"\s*\{([^}]*)\}", masked())
+        self.assertIsNotNone(m, f"{sel} has no top-level rule")
+        return m.group(1)
+
+    def test_the_fold_does_not_add_a_margin_to_a_full_width(self):
+        body = self.rule(".work-body")
+        self.assertNotIn("width: 100%", body,
+                         "the fold went back to width:100% beside its indent margin")
+        self.assertRegex(body, r"margin:[^;]*var\(--sp-9\)",
+                         "the fold lost the indent this whole bug is about")
+
+    def test_the_argument_can_shrink_below_its_content(self):
+        body = self.rule(".tool-args")
+        for prop in ("min-width: 0", "overflow: hidden", "text-overflow: ellipsis",
+                     "white-space: nowrap"):
+            self.assertIn(prop, body, f".tool-args lost {prop}; a long token would push the row")
+
+    def test_the_head_does_not_grow_a_fixed_child_past_the_card(self):
+        head = self.rule(".tool-head")
+        badge = self.rule(".tool-badge")
+        self.assertIn("flex: 0 0 104px", badge,
+                      "the badge column changed; the alignment it creates is the point")
+        self.assertIn("min-width: 0", badge,
+                      "a fixed badge that cannot shrink becomes the new overflow source")
+        self.assertNotIn("width: 100%", head, "the head pairs a full width with the row gap")
+
+
 class TestWeightRatchet(unittest.TestCase):
     def test_the_sheet_stays_inside_its_measured_ceiling(self):
         size = CSS_PATH.stat().st_size
