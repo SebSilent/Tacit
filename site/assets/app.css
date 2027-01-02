@@ -27,7 +27,7 @@
   --radius: 12px;
   --radius-sm: 8px;
   --sidebar-w: 264px;
-  --content-w: 800px;
+  --content-w: 760px;
 
   /* ── scale: type, spacing, radius, tracking. :root only, no [data-theme]
      block redefines these, so a theme can never move the layout. ── */
@@ -115,7 +115,12 @@
 
   /* Purpose aliases: the seam a density change is allowed to move. Named by role,
      not by step, because a step number says nothing about why a size exists. */
-  --fs-read: var(--fs-4);
+  /* The transcript's prose is the only thing in the app a person reads for minutes at a
+     time, and it was set at the same 14.25px as a table row. 18px with a 1.65 leading is
+     where comfortable prose starts on a desktop; the working stays dense around it, which is
+     the difference between an operate surface with a reading surface inside it and a log
+     viewer that happens to have paragraphs. */
+  --fs-read: var(--fs-6);
   --fs-uirow: var(--fs-3);
   --fs-meta: var(--fs-2);
   --sp-row: var(--sp-5);
@@ -879,7 +884,7 @@ input, textarea {
    aliases move, so the type and spacing ladders stay theme-independent and the
    transcript's rhythm is the thing that changes. */
 [data-density="compact"] {
-  --fs-read: var(--fs-3);
+  --fs-read: var(--fs-4);
   --fs-uirow: var(--fs-2);
   --fs-meta: var(--fs-1);
   --sp-row: var(--sp-3);
@@ -887,7 +892,7 @@ input, textarea {
   --sp-gap: var(--sp-7);
 }
 [data-density="roomy"] {
-  --fs-read: var(--fs-5);
+  --fs-read: var(--fs-7);
   --fs-uirow: var(--fs-4);
   --fs-meta: var(--fs-2);
   --sp-row: var(--sp-6);
@@ -1792,7 +1797,7 @@ body.compacting #sendBtn { opacity: .55; cursor: progress; }
 }
 .msg-content p {
   text-wrap: pretty;
-  margin: 0 0 var(--sp-6);
+  margin: 0 0 var(--sp-7);
 }
 .msg-content p:last-child {
   margin-bottom: 0;
