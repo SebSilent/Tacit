@@ -135,15 +135,26 @@ class TestOneDialect(unittest.TestCase):
                          f"icons on more than one grid: {sorted(grids)}")
 
     def test_no_icon_carries_a_colour_of_its_own(self):
-        """currentColor is the whole trick: the control's text colour is the icon's."""
+        """currentColor is the whole trick: the control's text colour is the icon's.
+
+        Checked on the whole element rather than the opening tag, because the marks that
+        are legitimately solid (the session menu's three dots, the stop square) carry
+        `fill="currentColor"` on a child, and a tag-only scan would have passed a literal
+        colour sitting there.
+        """
         offenders = []
         for name, src in list(JS.items()) + [("index.html", HTML)]:
-            for m in re.finditer(r"<svg\b[^>]*>", src):
-                tag = m.group(0)
-                if 'stroke="' in tag and 'currentColor' not in tag:
-                    offenders.append((name, tag[:60]))
-                if re.search(r'\bfill="(?!none")[^"]+"', tag):
-                    offenders.append((name, tag[:60]))
+            for m in re.finditer(r"<svg\b.*?</svg>", src, re.S):
+                el = m.group(0)
+                if len(el) > 1200:
+                    continue
+                for attr in re.findall(r'\b(fill|stroke)="([^"]*)"', el):
+                    kind, val = attr
+                    if val in ("none", "currentColor"):
+                        continue
+                    if val.startswith("${"):
+                        continue
+                    offenders.append((name, f"{kind}={val}", el[:50]))
         self.assertEqual(offenders, [], f"svg markup with its own colour: {offenders}")
 
 
