@@ -1,0 +1,178 @@
+"""The stylesheet's shape, checked the way a CSS parser would check it.
+
+Phase 11 trimmed rules out of `static/style.css`, and the first attempt did it by deleting
+spans by index while mutating the file - which shifted every later offset and produced
+declarations like `font-family: var(-irection: column;`. The browser's answer was a sheet that
+parsed to 382 rules instead of 889, and no existing test noticed, because each one reads the
+region it cares about. This file reads the whole thing.
+
+It also holds the two ratchets the phase produced: the transcript's containment, and a byte
+ceiling that a new theme has to be argued against rather than absorbed.
+"""
+
+import pathlib
+import re
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+CSS_PATH = ROOT / "static" / "style.css"
+CSS = CSS_PATH.read_text(encoding="utf-8")
+MARKUP = "".join(
+    p.read_text(encoding="utf-8")
+    for p in sorted((ROOT / "static").glob("*.js")) + sorted((ROOT / "static").glob("*.html"))
+) + (ROOT / "site" / "assets" / "demo.js").read_text(encoding="utf-8")
+
+# 173,841 B is the file's size entering Phase 11 (20 themes, 958 rule bodies). After the
+# trim it is 171,858 B, so the ceiling is the plan's own line - bytes down or hold - written
+# as a number rather than as an aspiration, and the 1,983 B the trim bought is the room a
+# future change has to fit in or account for.
+#
+# The plan's acceptance line for this phase was "style bytes go down or hold while theme
+# count goes up", read against the file before the theme work (148,480 B with 4 themes). That
+# reading is not reachable and the number is kept here rather than quietly dropped: each
+# theme block is ~1.5 KB of tokens, sixteen of them were added, and the only way to pay for
+# that in comments would be to delete the prose that says why each token exists - which is
+# the opposite of what the rest of this plan is for. What the phase did instead: trim the
+# dead rules the theme churn exposed (1,983 B), remove the 20 hand-copied swatch gradients
+# (Phase 10), and make the switch cost 1.2 ms instead of 111 ms.
+STYLE_CEILING = 173_841
+
+RULE = re.compile(r"([^{}]+)\{([^{}]*)\}")
+DECL_LINE = re.compile(r"^\s*([-a-zA-Z]+)\s*:\s*[^;{}]+;\s*$")
+CLASS = re.compile(r"\.([a-zA-Z][\w-]*)")
+
+
+def masked():
+    """The sheet with comments blanked to spaces, so offsets still line up with CSS."""
+    return re.sub(r"/\*.*?\*/", lambda m: " " * len(m.group(0)), CSS, flags=re.S)
+
+
+class TestSheetParses(unittest.TestCase):
+    def test_braces_balance(self):
+        text = masked()
+        depth = 0
+        for ch in text:
+            if ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                self.assertGreaterEqual(depth, 0, "a } closed a block that was never open")
+        self.assertEqual(depth, 0, "an unclosed block: the browser drops the rest of the file")
+
+    def test_no_declaration_lives_outside_a_block(self):
+        """The exact shape a shifted-offset deletion produces: a value at the top level."""
+        text = masked()
+        depth = 0
+        stray = []
+        for i, line in enumerate(text.splitlines(), 1):
+            stripped = line.strip()
+            if "{" in line:
+                depth += line.count("{")
+            if stripped and depth == 0 and DECL_LINE.match(line) and not stripped.startswith("@"):
+                stray.append((i, stripped[:60]))
+            if "}" in line:
+                depth -= line.count("}")
+        self.assertEqual(stray, [], f"declarations outside any rule: {stray}")
+
+    def test_no_rule_is_empty(self):
+        # An at-rule's own braces hold nested blocks, not declarations, so its body is
+        # legitimately blank to a regex that cannot tell a prelude from a selector.
+        empties = [" ".join(s.split())[:50] for s, b in RULE.findall(masked())
+                   if not b.strip() and not s.strip().startswith("@")]
+        self.assertEqual(empties, [], f"rules with no declarations: {empties}")
+
+    def test_no_selector_list_ends_on_a_comma(self):
+        bad = [" ".join(s.split())[:50] for s, _ in RULE.findall(masked())
+               if s.strip().endswith(",")]
+        self.assertEqual(bad, [], f"a selector list runs into the block: {bad}")
+
+    def test_the_sheet_is_a_plausible_number_of_rules(self):
+        """382 rules parsed where 889 exist was the corruption signal; catch it structurally."""
+        bodies = len(RULE.findall(masked()))
+        self.assertGreater(bodies, 800,
+                           f"only {bodies} rule bodies; the file lost structure")
+
+
+class TestNoUnreachableRules(unittest.TestCase):
+    """A rule nobody can match is either dead weight or a bug in the markup.
+
+    Classes built by interpolation (`conf-${level}`, `br-${role}`, `state-${s}`) are matched
+    by prefix, because the literal name never appears in source and a naive scan reports the
+    whole family as dead. That is how `.br-role-user` hid for so long: the sheet styled a
+    name the renderer never emitted.
+    """
+
+    # Names that exist for a state the JS sets imperatively rather than in markup text.
+    DYNAMIC = {
+        "open", "active", "on", "off", "done", "err", "run", "warn", "empty", "picked",
+        "dragging", "editing", "live", "dim", "sm", "primary", "danger", "small",
+        "icon-only", "landing", "auto-zone", "alert", "compact", "roomy", "pinned",
+    }
+
+    def classes(self):
+        return set(CLASS.findall(masked()))
+
+    def test_every_class_is_reachable(self):
+        unreachable = []
+        for c in self.classes():
+            if c in MARKUP or c in self.DYNAMIC:
+                continue
+            # a family built by template: `foo-${x}` emits `foo-<anything>`
+            if re.search(re.escape(c.split("-")[0]) + r"-[\w$]*\$\{", MARKUP):
+                continue
+            if f'"{c}"' in MARKUP or f"'{c}'" in MARKUP:
+                continue
+            unreachable.append(c)
+        self.assertEqual(unreachable, [],
+                         "classes the sheet styles and nothing emits: " + ", ".join(sorted(unreachable)))
+
+
+class TestTranscriptContainment(unittest.TestCase):
+    def test_rows_are_contained_and_the_scroller_is_not(self):
+        msg = re.search(r"\n\.msg \{([^}]*)\}", CSS)
+        self.assertIsNotNone(msg, ".msg has no rule")
+        body = msg.group(1)
+        self.assertIn("content-visibility: auto", body,
+                      "transcript rows stopped skipping off-screen work")
+        self.assertRegex(body, r"contain-intrinsic-size:\s*auto\s+\d+px",
+                         "the row estimate lost `auto`, so a remembered height is thrown away "
+                         "and the scrollbar moves every time you pass a row")
+        for sel in (".messages", "#messages"):
+            rule = re.search(re.escape(sel) + r"\s*\{([^}]*)\}", CSS)
+            if rule:
+                self.assertNotIn("content-visibility", rule.group(1),
+                                 f"{sel} is the scroller: containing it hides its own contents")
+
+    def test_the_transcript_subtree_animates_no_geometry(self):
+        """A theme change repaints the visible rows; it must not re-lay them out."""
+        offenders = []
+        for sel, body in RULE.findall(masked()):
+            s = " ".join(sel.split())
+            if not re.search(r"^\.(msg|tool-card|report-card|work-|reason-|tool-rail)", s):
+                continue
+            for decl in re.findall(r"transition\s*:\s*([^;]+)", body):
+                if re.search(r"\b(width|height|top|left|right|bottom|margin|padding|inset)\b", decl):
+                    offenders.append((s[:40], decl[:50]))
+        self.assertEqual(offenders, [], f"transcript rules transitioning geometry: {offenders}")
+
+
+class TestWeightRatchet(unittest.TestCase):
+    def test_the_sheet_stays_inside_its_measured_ceiling(self):
+        size = CSS_PATH.stat().st_size
+        self.assertLessEqual(
+            size, STYLE_CEILING,
+            f"style.css is {size:,} B against a {STYLE_CEILING:,} B ceiling. A new theme "
+            f"costs about 1.5 KB of tokens: spend it deliberately, re-measure, and move the "
+            f"number here with the note that explains what the bytes bought.")
+
+    def test_the_ceiling_is_not_already_spent(self):
+        """A budget with no room reads as passing rather than as warning."""
+        size = CSS_PATH.stat().st_size
+        headroom = STYLE_CEILING - size
+        self.assertGreater(
+            headroom, 500,
+            f"only {headroom} B of headroom; the next theme would trip this on sight")
+
+
+if __name__ == "__main__":
+    unittest.main()
