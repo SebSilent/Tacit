@@ -327,6 +327,23 @@ class TestThemeSets(unittest.TestCase):
                 hi / lo, MIN_RAISE,
                 f"[{theme_id}] --bg-2 against --bg is {hi / lo:.3f}, below {MIN_RAISE}")
 
+    def test_the_focus_ring_is_visible_on_every_ground(self):
+        """A keyboard ring is non-text contrast, so its bar is 3:1, not 4.5:1.
+
+        The ring is drawn from `--accent` (`static/style.css:795`), which means a theme
+        whose accent is close to its ground has an invisible focus indicator while every
+        text ratio still passes. Both accents are checked because a control can take the
+        second colour.
+        """
+        th = themes()
+        for theme_id, t in sorted(th.items()):
+            for tok in ("--accent", "--accent-2"):
+                ratio = contrast(t[tok], t["--bg"])
+                self.assertGreaterEqual(
+                    ratio, 3.0,
+                    f"[{theme_id}] {tok} on --bg is {ratio:.2f}:1; a focus ring drawn "
+                    f"from it is not visible")
+
     def test_body_and_secondary_text_clear_wcag_aa(self):
         """--text/--bg and --muted/--bg must reach 4.5:1 in every theme."""
         for ident, tokens in sorted(themes().items()):

@@ -145,22 +145,40 @@ Four durations and three curves, all in `:root` (`static/style.css:84`):
 | `--ease-out` | `cubic-bezier(.16, 1, .3, 1)` | default; arriving things decelerate |
 | `--ease-soft` | `cubic-bezier(.33, 1, .68, 1)` | larger travel |
 | `--ease-in-out` | `cubic-bezier(.65, 0, .35, 1)` | state that returns |
+| `--cad-status` | 1.4s | how often a *still running* indicator repeats |
+| `--cad-brief` | 1.1s | a one-shot cue that asks for attention and stops |
+| `--cad-stagger` | 40ms | the offset between siblings arriving as a group |
 
-- Only `transform` and `opacity` animate. A transition on `width` or `height` re-lays out
-  every frame. **Open:** three of those exist today.
-- One authored moment per surface. The transcript's is the work card: it opens when a
-  turn starts, stays open while it runs, closes under the answer when it finishes. The
-  behaviour predates this page; what is specified here is the choreography, and the rule
-  that nothing else competes with it.
+The cadences are not durations. A duration is how long a state change takes; a cadence is
+how often a status repeats while you watch it, and folding the two into one scale is how you
+end up with a pulse that reads as a transition nobody asked for.
+
+- Only `transform` and `opacity` animate, with one exception written down rather than
+  granted: the two shell columns transit `width` because their width *is* the interaction,
+  and both declare `contain` so the frame cost is bounded to the panel instead of the
+  transcript (`tests/test_motion_contract.py:118` fails a box-property transition that
+  does not). The token meter and the tool rail are `scaleX` on a unitless custom property.
+- One authored moment, and it belongs to the turn. A turn's work opens as a card, stays
+  open while it runs, and closes under the answer (`static/style.css:5965`). Three beats:
+  the fold expands on a `grid-template-rows` track over `--dur-3` while the calls rise into
+  it staggered by `--cad-stagger` and capped at three; nothing animates while it runs except
+  status; then the collapse lands and the answer rises one `--dur-2` later, so the collapse
+  reads as what made the room. It is interruptible because it is transitions and not a
+  queue: a new turn arriving mid-collapse retargets from the current frame. The landing
+  keyframe moves position only: an answer caught mid-fade is an answer nobody can read.
+  Measured in a browser: at half the collapse the box is 5px of its 163px, the ring's
+  animation delay is 150ms, and under `prefers-reduced-motion` the same toggle collapses in
+  .01ms with the delay zeroed, still hiding its content, still a disclosure.
 - Status pulses stay, because they are a state and not an effect: the session dot, the
   delegation dot and the context meter pulse only while something is genuinely running.
 - One blanket `prefers-reduced-motion` rule at the end of the sheet
-  (`static/style.css:5705`) switches animations and transitions off in a single place.
+  (`static/style.css:6088`) switches animations and transitions off in a single place.
   The per-selector version is the one that rots, and it had already rotted here: the
   session dot had an off state while the meter, the delegation dot and every width
   transition did not.
-- **Open:** 22 raw durations and curves sit outside the scale across 11 lines. That is
-  the difference between a system and a habit.
+- Raw durations and curves are gone from the sheet: 22 across 11 lines became zero, and a
+  guard counts them (`tests/test_motion_contract.py:87`). The blanket reduced-motion rule is
+  the only place a time is written, because its job is to overwrite them.
 
 ## Icons
 

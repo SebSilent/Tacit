@@ -90,6 +90,14 @@
   --dur-2: 150ms;     /* standard: colour, border, small transform */
   --dur-3: 220ms;     /* structural: cards, expansion, panels */
   --dur-4: 320ms;     /* large: overlays, sidebar */
+  /* Cadence, not duration. The four steps above are how long a state change takes;
+     these are how often a *status* repeats while you watch it. Nothing here is a
+     transition, so they stay out of the --dur scale rather than pretending a pulse is
+     a state change. One value for everything that means "still running", one for a
+     cue that fires once. */
+  --cad-status: 1.4s;   /* the dots, the meter, the delegation rail: still working */
+  --cad-brief: 1.1s;    /* a one-shot cue that asks for attention and stops */
+  --cad-stagger: 40ms;  /* the offset between siblings arriving as a group */
   --ease-out: cubic-bezier(.16, 1, .3, 1);
   --ease-soft: cubic-bezier(.33, 1, .68, 1);
   --ease-in-out: cubic-bezier(.65, 0, .35, 1);
@@ -960,7 +968,7 @@ input, textarea {
 .session-item.folder .s-icon { color: var(--accent-2); opacity: .85; }
 .s-chev {
   width: 10px; height: 10px; flex: none; opacity: .55;
-  transition: transform .12s ease;
+  transition: transform var(--dur-2) var(--ease-out);
 }
 .session-item.folder.open .s-chev { transform: rotate(90deg); }
 .s-count {
@@ -1052,7 +1060,7 @@ input, textarea {
 .session-item.working .s-dot {
   background: var(--accent);
   opacity: 1;
-  animation: s-dot-pulse 1.4s ease-in-out infinite;
+  animation: s-dot-pulse var(--cad-status) var(--ease-in-out) infinite;
 }
 .session-item.working {
   color: var(--text);
@@ -1375,10 +1383,16 @@ input, textarea {
 .tok-fill {
   display: block;
   height: 100%;
-  width: 0;
+  width: 100%;
+  /* scaleX, not width: the meter sits above a composer that is already reflowing as
+     tokens arrive, and a layout-driving transition on a bar nobody measures with a
+     ruler is the worst trade in the file. One unitless custom property drives it. */
+  transform-origin: left;
+  transform: scaleX(var(--tok, 0));
   background: var(--accent-2);
   border-radius: var(--rd-2);
-  transition: width .4s ease, background .3s ease;
+  transition: transform var(--dur-3) var(--ease-out),
+              background-color var(--dur-2) var(--ease-out);
 }
 .tok-fill.warn {
   background: var(--warn);
@@ -1389,7 +1403,10 @@ input, textarea {
 .tok-fill.auto-zone {
   background: var(--ok);
 }
-.tok-meter.compacting .tok-fill { animation: tokPulse 1s ease-in-out infinite; width: 100%; }
+.tok-meter.compacting .tok-fill {
+  animation: tokPulse var(--cad-status) var(--ease-in-out) infinite;
+  transform: scaleX(1);
+}
 /* A hand compaction runs with no turn in flight, so the composer needs its own
    quiet state rather than the busy one: the input is shut while the record is
    folded, and the meter above it pulses instead of filling. */
@@ -1908,7 +1925,7 @@ body.compacting #sendBtn { opacity: .55; cursor: progress; }
   15%, 55% { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(var(--accent-rgb), .30); }
   35%, 75% { border-color: var(--line-2); box-shadow: 0 0 0 0 rgba(var(--accent-rgb), 0); }
 }
-.composer.ask-hint { animation: ask-hint-flicker 1.1s ease-in-out 1; }
+.composer.ask-hint { animation: ask-hint-flicker var(--cad-brief) var(--ease-in-out) 1; }
 .ask-hint { font-size: var(--fs-2); color: var(--fadetext); }
 .tool-card {
   /* The card's own turn margin is right in transcript flow and wrong in a padded
@@ -1982,7 +1999,7 @@ body.compacting #sendBtn { opacity: .55; cursor: progress; }
   transform-origin: left;
   transform: scaleX(var(--dur, 0));
   background: var(--muted);
-  transition: transform 180ms cubic-bezier(.16, 1, .3, 1);
+  transition: transform var(--dur-2) var(--ease-out);
 }
 .tool-card.run .tool-rail::after {
   background: var(--accent);
@@ -3714,7 +3731,7 @@ body.compacting #sendBtn { opacity: .55; cursor: progress; }
   color: var(--muted);
   cursor: pointer;
   opacity: 0;
-  transition: opacity .12s;
+  transition: opacity var(--dur-2) var(--ease-out);
   border-radius: var(--rd-3);
 }
 .msg-edit svg {
@@ -4916,7 +4933,13 @@ body.compacting #sendBtn { opacity: .55; cursor: progress; }
   border-left: 1px solid var(--line);
   display: flex;
   flex-direction: column;
-  transition: width .16s ease;
+  /* The one layout-driving transition that stays, and the reason it is allowed: this
+     panel is a column of the shell, so its width is the thing that moves - a transform
+     would slide the panel out of sync with the neighbours it pushes. `contain` is what
+     makes that a bounded frame cost rather than a reflow of the transcript, and the
+     motion guard permits a width transition only where the element declares it. */
+  contain: layout inline-size;
+  transition: width var(--dur-3) var(--ease-out);
 }
 .dg-panel.open {
   width: min(400px, 40vw);
@@ -4934,7 +4957,7 @@ body.compacting #sendBtn { opacity: .55; cursor: progress; }
   border-radius: 50%;
   background: var(--accent);
   flex: 0 0 auto;
-  animation: dgPulse 1.2s ease-in-out infinite;
+  animation: dgPulse var(--cad-status) var(--ease-in-out) infinite;
 }
 .dg-card.done .dg-dot {
   animation: none;
@@ -4987,7 +5010,7 @@ body.compacting #sendBtn { opacity: .55; cursor: progress; }
   border: 1px solid var(--line);
   border-radius: var(--rd-3);
   color: var(--muted);
-  transition: transform .12s ease;
+  transition: transform var(--dur-2) var(--ease-out);
 }
 .dg-toggle:hover {
   background: var(--bg-hover);
@@ -4995,7 +5018,7 @@ body.compacting #sendBtn { opacity: .55; cursor: progress; }
   border-color: var(--accent);
 }
 .dg-toggle svg {
-  transition: transform .12s ease;
+  transition: transform var(--dur-2) var(--ease-out);
 }
 .dg-trace {
   margin-top: var(--sp-5);
@@ -5155,7 +5178,13 @@ body.compacting #sendBtn { opacity: .55; cursor: progress; }
   border-left: 1px solid var(--line);
   display: flex;
   flex-direction: column;
-  transition: width .16s ease;
+  /* The one layout-driving transition that stays, and the reason it is allowed: this
+     panel is a column of the shell, so its width is the thing that moves - a transform
+     would slide the panel out of sync with the neighbours it pushes. `contain` is what
+     makes that a bounded frame cost rather than a reflow of the transcript, and the
+     motion guard permits a width transition only where the element declares it. */
+  contain: layout inline-size;
+  transition: width var(--dur-3) var(--ease-out);
 }
 .as-panel.open {
   width: min(400px, 40vw);
@@ -5933,17 +5962,74 @@ input, textarea, .ctl-select, .as-input, .rename-input, .mcp-in {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
-/* Indentation carries the containment, the way the reasoning body does it. The
+/* ── the authored moment ─────────────────────────────────────────────────
+   A turn's work opens as a card, stays open while it runs, and closes under the
+   answer when it finishes. That sequence was already the behaviour; what it lacked was
+   one rhythm. It is now three beats on the scale rather than a pop:
+
+     open    the body expands over --dur-3, and the calls that arrive inside it rise
+             with a stagger, so a burst of tool calls lands as a pile and not a wall
+     running nothing animates except status (the rail, the dots) - the container is
+             settled and stops asking for attention while the work is being done
+     close   the body collapses over --dur-3 and the answer rises one --dur-2 later,
+             so the collapse is visibly what made room rather than two things that
+             happened to occur together
+
+   It is interruptible because nothing here is an animation with a queue: the collapse
+   and the rise are transitions on the same properties, so a new turn arriving
+   mid-collapse retargets from wherever the frame currently is. The one keyframe is a
+   transform-only rise, deliberately without an opacity step - an answer that could be
+   caught mid-fade is an answer nobody can read. Under prefers-reduced-motion the
+   blanket rule collapses every duration to .01ms, so the same three beats happen at
+   once: still a sequence in the code, instant on the screen.
+
+   Indentation carries the containment, the way the reasoning body does it. The
    hairline is --line and not --accent: it separates, it does not mean. */
 .work-body {
-  display: none;
+  display: grid;
+  grid-template-rows: 0fr;
   width: 100%;
   box-sizing: border-box;
   margin: var(--sp-5) 0 0 var(--sp-9);
+  /* The track is the only thing that changes size, and it is a bounded change: one
+     column of one panel, not the transcript. */
+  contain: layout;
+  transition: grid-template-rows var(--dur-3) var(--ease-out);
+}
+.work-inner {
+  min-height: 0;
+  overflow: hidden;
   padding-left: var(--sp-7);
   border-left: 1px solid var(--line);
+  /* A collapsed fold must not be a trap: its controls are still in the tab order while
+     it has zero height. visibility drops it out at the END of the collapse, so the
+     content stays on screen while the box shrinks around it. */
+  visibility: hidden;
+  /* `0s` is the duration, not a curve: visibility is discrete, so the only thing that
+     matters is when it flips. A timing function here would be a word with no meaning. */
+  transition: visibility 0s var(--dur-3);
 }
-.work-fold.open .work-body { display: block; }
+.work-fold.open .work-body { grid-template-rows: 1fr; }
+.work-fold.open .work-inner { visibility: visible; transition-delay: 0s; }
+/* The calls rising into the open fold. Staggered by index and capped: past the third
+   card the box scrolls anyway, and a stagger that runs to twenty is a queue. */
+.work-body .tool-card {
+  transform: translateY(var(--sp-4));
+  opacity: 0;
+  transition: transform var(--dur-2) var(--ease-out),
+              opacity var(--dur-2) var(--ease-out);
+}
+.work-fold.open .work-body .tool-card { transform: none; opacity: 1; }
+.work-fold.open .work-body .tool-card:nth-child(2) { transition-delay: var(--cad-stagger); }
+.work-fold.open .work-body .tool-card:nth-child(3) { transition-delay: calc(var(--cad-stagger) * 2); }
+/* The third beat: the answer rises after the collapse, not beside it. */
+@keyframes answer-land {
+  from { transform: translateY(var(--sp-4)); }
+  to { transform: none; }
+}
+.report-card.landing {
+  animation: answer-land var(--dur-3) var(--ease-out) var(--dur-2) 1 both;
+}
 /* The tool pile already sums itself inside the fold. Two lines under one
    disclosure saying how many calls there were is the duplication this feature is
    meant to be reducing, not producing. */

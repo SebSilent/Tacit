@@ -125,6 +125,14 @@ const THEME_CARRIED = {
   monotype: 'kinpaku', foxglove: 'kinpaku', sorrel: 'kinpaku',
   'contrast-light': 'kinpaku',
 };
+// The blanket rule at the end of the stylesheet makes every transition .01ms under
+// prefers-reduced-motion, which covers anything expressed as a transition. This probe is
+// only for the two places where a class is *added* to start a one-shot animation, where
+// the honest degradation is not to add it at all.
+function prefersReducedMotion() {
+  return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
 function resolveTheme(stored) {
   if (stored && THEMES.some(t => t.id === stored)) return stored;
   return THEME_CARRIED[stored] || DEFAULT_THEME;
@@ -257,7 +265,7 @@ const REASON_TOOLS_HTML = `<div class="reason-block"><button class="reason-toggl
 const WORK_TEMPLATE = `
   <div class="work-fold">
     <button class="work-toggle" type="button"><span class="work-label">Working</span><span class="work-count"></span></button>
-    <div class="work-body">${REASON_TOOLS_HTML}</div>
+    <div class="work-body"><div class="work-inner">${REASON_TOOLS_HTML}</div></div>
   </div>
   <div class="report-card" hidden>
     <div class="report-head">
@@ -372,7 +380,19 @@ function closeWork(body) {
   if (card && card.classList.contains('empty')) return;
   // A fold someone opened by hand stays open. The automatic collapse is a guess
   // about what the reader still needs, and they overrode it when they clicked it.
-  if (fold.dataset.manual !== '1') fold.classList.remove('open');
+  if (fold.dataset.manual !== '1') {
+    fold.classList.remove('open');
+    // The third beat, and the only place it is triggered: the answer rises one step
+    // after the collapse starts, so the collapse reads as what made the room. Replayed
+    // history must not animate, so this is gated on the turn that just ended -
+    // `closeWork` runs from both live paths and never from the rebuild.
+    const card = body.querySelector('.report-card');
+    if (card && !prefersReducedMotion()) {
+      card.classList.remove('landing');
+      void card.offsetWidth;          // restart the beat on a second close
+      card.classList.add('landing');
+    }
+  }
   paintWorkCount(body);
 }
 
@@ -3561,7 +3581,9 @@ function renderTokMeter() {
     label = `${pct.toFixed(0)}%`;
   }
   tokPct.textContent = label;
-  tokFill.style.width = fillPct + '%';
+  // A unitless 0-1 property, not a length: the fill is a scaleX, so the composer's
+  // meter composites on the GPU instead of laying out on every token count.
+  tokFill.style.setProperty('--tok', (fillPct / 100).toFixed(4));
   // compaction fires when context > window − reserve; that boundary is the
   // alert zone. With auto-compaction on it is a calm "will compact" zone.
   const compactAt = win && ctx.reserve ? (1 - ctx.reserve / win) * 100 : 90;

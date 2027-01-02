@@ -182,8 +182,10 @@ class TestReducedMotion(unittest.TestCase):
                          "a second motion block went unnoticed")
 
         # a typo'd animation name: the rule parses, the pulse simply never runs
-        ghost = self.css.replace(".tok-meter.compacting .tok-fill { animation: tokPulse 1s",
-                                 ".tok-meter.compacting .tok-fill { animation: tokPuls 1s", 1)
+        # Phase 6 moved this declaration onto the cadence token and onto its own line;
+        # the anchor follows it, because the point of the plant is the name, not the time.
+        ghost = self.css.replace(".tok-meter.compacting .tok-fill {\n  animation: tokPulse var(--cad-status)",
+                                 ".tok-meter.compacting .tok-fill {\n  animation: tokPuls var(--cad-status)", 1)
         self.assertNotEqual(ghost, self.css, "the animation anchor moved")
         declared = {n.lower() for n in KEYFRAMES.findall(ghost)}
         self.assertIn("tokpuls", animation_names(ghost))

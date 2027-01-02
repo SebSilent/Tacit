@@ -270,6 +270,38 @@ Acceptance:
   both the ground and the raised surface.
 - The high-contrast pair still clears AAA in both directions.
 
+## Phase 6 - Motion contract - DONE (2.35.1)
+
+The 22 raw durations and curves are zero. `--dur-*`/`--ease-*` are the only timing
+vocabulary in `transition` and `animation` declarations, guarded by
+`tests/test_motion_contract.py` (12 tests, 13 plants caught: a raw `.3s`, a bare `ease-in`,
+an undeclared `var(--dur-9)`, a width transition with no `contain`, a stagger typed in
+milliseconds, an answer that fades, a blanket rewritten as `animation: none`, a rail moved
+back to width, and the closing beat taken off its reduced-motion gate).
+
+Three cadence tokens joined the scale rather than being smuggled into `--dur-*`: a duration
+is how long a change takes, a cadence is how often a status repeats, and the four pulses in
+the sheet (session dot, delegation dot, compaction meter, ask hint) now share two values
+instead of four.
+
+The authored moment is now a sequence: the fold opens on a bounded `grid-template-rows`
+track over `--dur-3`, calls rise into it staggered by `--cad-stagger` capped at three, the
+container settles while the work runs, then the collapse lands and the answer rises one
+`--dur-2` later. It is transitions, not a queue, so it interrupts by construction. Verified
+in headless Chromium by seeking the real transition: at half the collapse the box measures
+5px of 163, `answer-land` carries a 150ms delay and moves 6px to 0, `visibility` ends
+hidden, and the shell's width never moves. Under `--force-prefers-reduced-motion` the same
+toggle reports duration .01ms, delay 0, content hidden, disclosure intact.
+
+The token meter and the tool rail are `scaleX` on a unitless custom property; the two shell
+columns keep a width transition and are the only ones, each declaring `contain: layout
+inline-size` so the exception is a claim the test can check.
+
+Not done here, deferred to Phase 7 where it belongs: the full hover/active/focus-visible/
+disabled audit per control. What this phase took from that acceptance line is the part that
+is a theme property, and it is tested: both accents clear 3:1 on all 20 grounds, so the
+palette-drawn focus ring is visible in every world.
+
 ## Phase 6 - Motion contract
 
 Goal: motion that reads as one author, with a single moment that belongs to Tacit.
