@@ -42,6 +42,28 @@ directory itself (`backend/config.py:83-84`). The defaults are your home and `~/
 | `audit.jsonl` | `backend/config.py:118` | the ledger |
 | `tacit.pid` | `backend/config.py:105` | the server's process id |
 
+## What the browser holds
+
+Nothing in this table reaches the server, and none of it survives a browser profile you delete.
+It is listed because "what does Tacit store about me" has two answers, and the second one lives
+on the machine that rendered the page (`static/app.js:140-152`, `static/harness.js:129`).
+
+| Key | Written at | What it is, and why it is here rather than in `prefs.json` |
+|---|---|---|
+| `tacit.theme` | `static/app.js:491` | the world the interface is drawn in. Per browser, so two machines on one install can wear different themes |
+| `tacit.tone` | `static/harness.js:244` | the Appearance panel's Dark / Light filter: which half of the picker you are working through |
+| `tacit.density` | `static/app.js:152` | the transcript's rhythm. A view preference that changes no stored content, so the common case deletes the attribute instead of writing a third value |
+| `tacit.reportView` | `static/app.js:437` | which half of a reply this window shows. The mode itself is server-side; the view is not |
+| `tacit.sessions` | `static/app.js:523` | the last 120 messages of each session, so a reload paints before the socket answers |
+| `tacit.active` | `static/app.js:526` | the session this window had open |
+| `tacit.model`, `tacit.mode`, `tacit.thinking` | `static/app.js:3849`, `static/app.js:3891`, `static/app.js:3786` | this browser's defaults for a new session. The session's own values come from the server; these are what the pickers open on |
+| `tacit.seen` | `static/app.js:3820` | that the first-run notice has been dismissed here |
+| `tacit.assistantOpen`, `tacit.delegationOpen` | `static/assistant.js:629`, `static/delegation.js:335` | whether those panels were last open in this window |
+
+The two that change what the agent sends are deliberately **not** here: report mode and the
+memory budget live in `prefs.json`, because every device pointed at one install should get the
+same instruction (`site/md/settings.md:127`), and the memory budget with it (`site/md/settings.md:14`).
+
 ## What a session is made of
 
 The index is resolved on every call rather than cached at import (`backend/store.py:9-17`). It used to
