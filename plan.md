@@ -571,6 +571,53 @@ Acceptance:
   does not grow.
 - The panel is usable at 390 px without horizontal scroll, with keyboard only.
 
+## Phase 11 - Performance and weight - DONE (2.35.7)
+
+Measured first, on a 240-row transcript at 1440px built to the shape a long session actually
+reaches (each row a work fold with three tool cards and a report). Theme switch, forced style +
+layout flush: median 111ms, max 146ms.
+
+Two candidate causes, separated by A/B rather than guessed. Suppressing transitions for the
+frame took it to 36.7ms, so the mass colour transition was about two thirds. `content-visibility:
+auto` on `.msg` took it to 0.7ms, and with that in place the transition question stopped mattering
+at all. The rule went on the rows, never on `.messages`: a contained scroller hides the contents
+it exists to scroll. After the change, same probe: median 1.2ms, max 2.4ms.
+
+Checked for the damage containment can do, in the browser: row geometry unchanged, a deep row
+scrolled to lands at the top with its real height (291px), the message body stays inside its row,
+the absolutely positioned edit control stays on its row rather than the scroller (26x26), opening
+a tool card costs 1.9ms, and layout shift across 30 streamed insertions is 0. The honest cost is
+recorded in the design page: scrollHeight is an estimate until a row is reached (49,019px for 240
+rows, 69,744px after all have rendered once), which is why the intrinsic size carries `auto`.
+
+The plan's other line for this phase - the 540px floor against a 390px viewport - turned out not
+to be a floor problem. Dropping the floor made things worse in kind: the box stopped overflowing
+and eleven 44px controls started spilling 182px past the viewport. The bar now wraps below 820px
+(264 sidebar + 540 floor = 804, so 760 was a 44px trap that measured as 40px of overflow at 768),
+the title keeps its line, and the workspace chip and snapshot button shed. Zero overflow and no
+spill at 360, 390, 768, 820, 900 and 1440.
+
+Dead rules: 18 classes nothing emits, 16 rules, 1,983 bytes. One of them was a bug rather than
+weight - the sheet styled `.br-role-user` and three siblings while brain.js emits
+`br-role br-${role}`, so the prompt console's role chips have been uncoloured since that markup
+was written. Renamed, confirmed in a browser.
+
+Weight budgets re-measured and re-pinned at the file's own convention (measured + ~4%): the page
+is 660,389 / 185,612 and the four budgets had drifted to 1.1-1.8% of headroom, which the file's
+notes call "spent, not warning".
+
+`tests/test_css_integrity.py` (10 tests) exists because this phase's first trim deleted rule spans
+by index while mutating the file, shifting every later offset and producing
+`font-family: var(-irection: column;` in three places. The browser read 382 rules where 889
+existed and no test noticed, because each test reads only its own region. Nine plants caught.
+
+**Against the acceptance line "style bytes go down or hold while theme count goes up":** read as
+"smaller than before the theme work" (148,480 B with 4 themes) it is unreachable, and the number
+is recorded rather than quietly dropped. Sixteen theme blocks at ~1.5 KB each are the product
+this plan asked for. What the phase did instead: -1,983 B of dead rules, the 20 swatch gradients
+whose removal closed the stylesheet's colour-literal exception, a style.css ceiling pinned at its
+size entering the phase, and a switch 90x cheaper.
+
 ## Phase 11 - Performance and weight
 
 Goal: smoother, and smaller than the budget allows.

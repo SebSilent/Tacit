@@ -35,7 +35,16 @@ MARKUP = "".join(
 # the opposite of what the rest of this plan is for. What the phase did instead: trim the
 # dead rules the theme churn exposed (1,983 B), remove the 20 hand-copied swatch gradients
 # (Phase 10), and make the switch cost 1.2 ms instead of 111 ms.
-STYLE_CEILING = 173_841
+#
+# The narrow top bar then cost 2,508 B: a wrapping bar below 820px, two controls shed at phone
+# width, and the arithmetic of why the breakpoint is 820 rather than the drawer's 760. Those
+# bytes bought a shell that stops pushing four controls 182px past a phone viewport, so they
+# were spent rather than absorbed - which is what this number is for.
+#
+# The ceiling is today's measurement plus one theme's worth of tokens (~1.5 KB). The room is
+# deliberate and it is exactly one world; `test_the_ceiling_is_not_already_spent` fails when it
+# is gone, which is the condition every note in test_frontend_weight.py keeps naming.
+STYLE_CEILING = 175_900
 
 RULE = re.compile(r"([^{}]+)\{([^{}]*)\}")
 DECL_LINE = re.compile(r"^\s*([-a-zA-Z]+)\s*:\s*[^;{}]+;\s*$")

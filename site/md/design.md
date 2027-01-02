@@ -279,9 +279,21 @@ workspace glyph and the context bar, with the model line and running total alrea
 An earlier 400px floor was 90px short, and the controls landed on the panel beside them.
 Below the floor the panels give, and the controls follow them.
 
-**Open:** that floor is wider than the narrowest viewport the shell supports. Rendered at
-390px the main column overflows by about 150px. The fix is a second, smaller top bar, not
-a smaller floor.
+Below 820px the bar takes a second form instead of a second problem: it wraps, the title keeps
+its line, and the workspace chip and snapshot button shed. 820 is arithmetic, not taste - the
+sidebar is 264px while in flow and the column needs 540, so a breakpoint at the drawer's 760
+leaves a 44px band where the bar neither wraps nor fits. Measured at 360, 390, 768, 820, 900 and
+1440: document overflow 0, no control outside the viewport, bar height 165 / 115 / 91 / 91 / 53 /
+53. The desktop floor is untouched, because that is the case it was derived from
+(`tests/test_surfaces.py:260`).
+
+Transcript rows carry `content-visibility: auto` with `contain-intrinsic-size: auto 200px`
+(`static/style.css:1633`), so the cost of a long session is proportional to the rows a person can
+see rather than the rows a session holds. A theme switch on a 240-row transcript measured 111ms
+before this and 1.2ms after. The scroller itself is never contained, because a scroller that
+skips its contents has nothing left to scroll. The estimate is the price, and it stays honest
+about being one: a row keeps its real height once rendered, so the scrollbar is an estimate only
+until you arrive.
 
 ## Copy
 
